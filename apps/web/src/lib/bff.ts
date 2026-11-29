@@ -17,6 +17,7 @@ import type {
   UpdateEmailAccountPayload,
 } from "@crm/shared";
 import { stripMediaName } from "@crm/shared";
+import type { PushState, PushTestResult, RegisterPushDeviceInput, UpdatePushPrefsInput } from "@crm/shared";
 import type {
   BookingDto,
   BookingServiceDto,
@@ -2962,3 +2963,36 @@ export const applyImprovement = (botId: string, runId: string, variant: number, 
 
 export const restorePromptVersion = (botId: string, versionId: string) =>
   improveCall<ImproveOverview>(botId, `/versions/${versionId}/restore`, "No se pudo restaurar esa versión", { method: "POST" });
+
+// ── Avisos al celular (la app) ──
+export async function fetchPushState(): Promise<PushState> {
+  const res = await bffFetch("/api/bff/push");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron cargar los avisos"));
+  return res.json();
+}
+
+export async function updatePushPrefs(input: UpdatePushPrefsInput): Promise<PushState> {
+  const res = await bffFetch("/api/bff/push/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo guardar"));
+  return res.json();
+}
+
+/** La app del celular se apunta a los avisos. */
+export async function registerPushDevice(input: RegisterPushDeviceInput): Promise<void> {
+  const res = await bffFetch("/api/bff/push/devices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo apuntar este celular a los avisos"));
+}
+
+export async function sendPushTest(): Promise<PushTestResult> {
+  const res = await bffFetch("/api/bff/push/test", { method: "POST" });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo enviar el aviso de prueba"));
+  return res.json();
+}

@@ -527,6 +527,9 @@ export class MessagingService {
       inbound: {
         contactName: contact.name ?? contact.phone,
         preview: (text ?? msg.note ?? PREVIEW_LABEL[msg.type] ?? msg.type.toLowerCase()).slice(0, 120),
+        // Para los avisos al celular: «chat nuevo» no es lo mismo que «responde».
+        isNew: isNewConversation,
+        ...(stale ? { stale: true } : {}),
       },
     });
     if (stale) {

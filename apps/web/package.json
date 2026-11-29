@@ -12,7 +12,8 @@
     "test:promptmarks": "tsx --test test/prompt-marks.test.ts",
     "test:promptdiff": "tsx --test test/prompt-diff.test.ts",
     "test:theme": "tsx --test test/theme.test.ts",
-    "test:blog": "tsx --test test/blog.test.ts"
+    "test:blog": "tsx --test test/blog.test.ts",
+    "test:back": "tsx --test test/native-back.test.ts"
   },
   "dependencies": {
     "@crm/shared": "*",

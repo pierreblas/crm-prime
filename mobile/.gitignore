@@ -1,0 +1,20 @@
+node_modules/
+
+# Lo que genera Android al compilar
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml
+*.apk
+*.aab
+
+# La firma de la app y el archivo de Firebase: cada quien pone los suyos, nunca al repositorio.
+*.jks
+*.keystore
+keystore.properties
+android/app/google-services.json

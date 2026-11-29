@@ -25,6 +25,7 @@ export * from "./schemas/flow.schema.js";
 export * from "./schemas/template.schema.js";
 export * from "./schemas/quick-reply.schema.js";
 export * from "./schemas/payment-method.schema.js";
+export * from "./schemas/push.schema.js";
 export * from "./schemas/email.schema.js";
 export * from "./schemas/campaign.schema.js";
 export * from "./schemas/source.schema.js";

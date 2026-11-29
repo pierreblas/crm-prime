@@ -225,6 +225,12 @@ export const es: Messages = {
   alerts: {
     newMessage: "Nuevo mensaje de {name}",
     aiHandoff: "La IA te pasó el chat de {name}",
+    // La app del celular
+    pushAskTitle: "Activa los avisos en este celular",
+    pushAskBody: "Entérate al momento cuando un cliente escribe o la IA te pasa un chat.",
+    pushEnable: "Activar",
+    pushLater: "Ahora no",
+    pushChannel: "Chats",
   },
   // Llamadas telefónicas
   calls: {

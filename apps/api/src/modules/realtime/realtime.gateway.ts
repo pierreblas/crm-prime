@@ -17,7 +17,16 @@ export interface InboxChangedPayload {
   /** Empresa a la que pertenece el cambio. Decide a qué sala se emite. */
   orgId?: string;
   /** Solo cuando entró un mensaje del cliente: para avisar con nombre y texto. */
-  inbound?: { contactName: string; preview: string };
+  inbound?: {
+    contactName: string;
+    preview: string;
+    /** Es el primer mensaje de un chat nuevo. */
+    isNew?: boolean;
+    /** Mensaje viejo que Meta reenvía: se guarda, pero no es para hacer sonar nada. */
+    stale?: boolean;
+  };
+  /** Solo cuando la IA pasa el chat a una persona. */
+  handoff?: { contactName: string; reason: string };
 }
 
 /** La IA empieza (on) o termina (off) de redactar en una conversación. */

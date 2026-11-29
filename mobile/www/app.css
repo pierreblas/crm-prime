@@ -1,0 +1,60 @@
+/* La pantalla de arranque: el color y la marca de Driony, nada más. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #07303a;
+  color: #e9f3f1;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+main {
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px calc(24px + env(safe-area-inset-right, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
+  text-align: center;
+}
+
+.mark {
+  width: 84px;
+  height: 84px;
+}
+
+#status {
+  margin: 0;
+  max-width: 280px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #a9c6c4;
+}
+
+#retry {
+  padding: 12px 26px;
+  border: 0;
+  border-radius: 12px;
+  background: #e2f80d;
+  color: #06262e;
+  font: inherit;
+  font-weight: 700;
+}
+
+#home {
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: #a9c6c4;
+  font: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+#retry[hidden],
+#home[hidden] {
+  display: none;
+}

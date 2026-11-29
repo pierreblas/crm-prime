@@ -7,6 +7,7 @@ import type { PublicUser } from "@crm/shared";
 import { changePassword, fetchMe, updateProfile } from "@/lib/bff";
 import { toast } from "@/lib/toast";
 import { PasswordStrength, scorePassword } from "@/components/PasswordStrength";
+import { PushCard } from "@/features/mobile/PushCard";
 
 const ROLE_LABEL: Record<string, string> = {
   ADMIN: "Administrador",
@@ -24,6 +25,7 @@ export function AccountManager({ initial }: { initial: PublicUser }) {
     <div style={wrap}>
       <ProfileCard me={me} />
       <PasswordCard />
+      <PushCard />
       <section style={card}>
         <h3 style={cardTitle}>Sesiones y dispositivos</h3>
         <p style={muted}>

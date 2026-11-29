@@ -226,6 +226,12 @@ export const en = {
   alerts: {
     newMessage: "New message from {name}",
     aiHandoff: "The AI handed {name}'s chat to you",
+    // The phone app
+    pushAskTitle: "Turn on notifications on this phone",
+    pushAskBody: "Know right away when a customer writes or the AI hands you a chat.",
+    pushEnable: "Turn on",
+    pushLater: "Not now",
+    pushChannel: "Chats",
   },
   // Llamadas telefónicas
   calls: {

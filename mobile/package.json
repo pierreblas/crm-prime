@@ -1,0 +1,21 @@
+{
+  "name": "driony-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "La app de Driony para el celular: la web envuelta en una app de tienda (Capacitor).",
+  "scripts": {
+    "configure": "node scripts/configure.mjs",
+    "sync": "node scripts/configure.mjs && cap sync android",
+    "open": "cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/preferences": "8.0.1",
+    "@capacitor/push-notifications": "8.1.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.3"
+  }
+}

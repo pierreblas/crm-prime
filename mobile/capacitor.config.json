@@ -1,0 +1,17 @@
+{
+  "appId": "com.driony.app",
+  "appName": "Driony",
+  "webDir": "www",
+  "backgroundColor": "#07303a",
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "driony.com",
+      "*.driony.com"
+    ],
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "backgroundColor": "#07303a"
+  }
+}

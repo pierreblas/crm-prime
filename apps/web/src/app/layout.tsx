@@ -7,6 +7,7 @@ import { getLocale, getMessages } from "@/i18n/server";
 import { cookies } from "next/headers";
 import { serverTheme, THEME_COOKIE, THEME_SCRIPT, themeFrom } from "@/lib/theme";
 import { siteUrl } from "@/lib/site";
+import { NativeBackButton } from "@/features/mobile/NativeBackButton";
 
 export const metadata: Metadata = {
   // Con esto el canónico y la imagen al compartir llevan la dirección pública
@@ -40,6 +41,7 @@ export default async function RootLayout({
       <body>
         <I18nProvider locale={locale} messages={getMessages(locale)}>
           <Providers>{children}</Providers>
+          <NativeBackButton />
         </I18nProvider>
       </body>
     </html>

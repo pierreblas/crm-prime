@@ -45,7 +45,7 @@ Por defecto los archivos se guardan en el disco del servidor. Puedes guardarlos 
 
 1. En Cloudflare, **R2 Object Storage › Create bucket** (por ejemplo `driony-media`). Déjalo privado: Driony entrega los archivos por su API, con sesión, y no hace falta una dirección pública.
 2. En la misma página, **API Tokens › Manage › Create Account API token**, con el permiso **Object Read & Write** aplicado solo a ese bucket. Copia el **Access Key ID** y el **Secret Access Key** (el secreto solo se enseña esa vez) y la dirección S3 de tu cuenta: `https://<cuenta>.r2.cloudflarestorage.com`.
-3. Ponlos en el `.env`:
+3. Ponlos en `.env.production`, con el resto de variables:
 
 ```bash
 STORAGE_DRIVER=s3

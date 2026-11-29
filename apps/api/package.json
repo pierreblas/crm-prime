@@ -8,6 +8,8 @@
     "start": "node dist/main.js",
     "storage": "tsx src/scripts/storage.ts",
     "test:storage": "tsx --test test/storage.test.ts",
+    "push": "tsx src/scripts/push.ts",
+    "test:push": "tsx --test test/push.test.ts",
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

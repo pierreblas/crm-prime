@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El fondo de Driony y el de su icono. -->
+    <color name="driony_petrol">#07303A</color>
+    <color name="driony_panel">#0B3A45</color>
+    <color name="driony_lime">#E2F80D</color>
+</resources>

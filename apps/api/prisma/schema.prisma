@@ -375,6 +375,7 @@ model User {
   // Qué ve y qué puede hacer (ver packages/shared/src/permissions.ts). null = lo de su rol.
   permissions  Json?
   toursSeen    String[] @default([])
+  pushPrefs    Json? // qué avisos quiere en el celular (ver push.schema.ts); null = los de por defecto
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -429,6 +430,7 @@ model Session {
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   refreshTokens RefreshToken[]
+  devices       Device[]
 
   @@index([userId])
   @@map("sessions")
@@ -503,13 +505,17 @@ model Device {
   platform       Platform
   pushToken      String   @unique // token FCM/APNs
   installationId String? // id estable de instalación del cliente
+  locale         String? // idioma del celular: en ese idioma se escribe el aviso
+  sessionId      String? // la sesión con la que se apuntó: si se cierra, deja de recibir avisos
   isActive       Boolean  @default(true)
   lastSeenAt     DateTime @default(now())
   createdAt      DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([sessionId])
   @@map("devices")
 }
 

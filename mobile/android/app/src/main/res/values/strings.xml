@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Driony</string>
+    <string name="title_activity_main">Driony</string>
+    <string name="package_name">com.driony.app</string>
+    <string name="custom_url_scheme">com.driony.app</string>
+</resources>
