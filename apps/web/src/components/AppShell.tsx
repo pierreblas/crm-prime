@@ -14,6 +14,7 @@ import { CallProvider } from "@/features/calls/CallProvider";
 import { TourHost } from "@/features/onboarding/TourHost";
 import { AiQuotaNotice, AiUsageMeter, AiUsageRing } from "@/features/plans/AiUsageMeter";
 import { AdminCopilot } from "@/features/copilot/AdminCopilot";
+import { BillingNotice } from "@/features/plans/BillingPanel";
 import { NativeApp } from "@/features/mobile/NativeApp";
 import { platformConsoleUrl } from "@/lib/org";
 import { getTranslator } from "@/i18n/server";
@@ -127,6 +128,7 @@ export async function AppShell({
         </header>
 
         <AiQuotaNotice isAdmin={role === "ADMIN"} />
+        {role === "ADMIN" && <BillingNotice />}
         <div className="app-content" style={content}>{children}</div>
         <TourHost />
         <NativeApp />

@@ -2755,6 +2755,61 @@ code {
   font-size: 12px;
   color: var(--muted);
 }
+/* Cobro en línea (BillingPanel): estado de la suscripción dentro del plan
+   actual, el pago del plan elegido, la vuelta de la pasarela y los pagos. */
+.plan-billing { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.plan-billing__line { margin: 0; font-size: 13.5px; line-height: 1.5; max-width: 72ch; }
+.plan-billing__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-billing__actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+.plan-billing__cancel { color: var(--muted); }
+.plan-billing__due { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--warning-border); background: var(--warning-soft); font-size: 13.5px; line-height: 1.45; }
+.plan-billing__due > svg { flex: none; color: var(--warning); }
+.plan-billing__due > span { flex: 1 1 280px; }
+.plan-card__choose { margin-top: auto; align-self: flex-start; }
+.plan-card.is-chosen { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.plan-checkout { margin-top: 12px; padding: 16px 18px; border-radius: var(--r-lg); border: 1px solid rgb(var(--cyan-rgb) / 0.48); background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
+.plan-checkout__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.plan-checkout__head .plan-all__title { margin: 0; }
+.plan-checkout__lede { margin: 0; font-size: 13.5px; line-height: 1.5; max-width: 70ch; }
+.plan-checkout__methods { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.plan-checkout__methods legend { padding: 0; margin-bottom: 8px; font-size: 12.5px; color: var(--muted); }
+.plan-checkout__methods label { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+.plan-checkout__methods label.is-on { border-color: rgb(var(--cyan-rgb) / 0.7); background: rgb(var(--cyan-rgb) / 0.08); }
+.plan-checkout__methods input { margin: 3px 0 0; accent-color: var(--cyan); }
+.plan-checkout__methods span { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.plan-checkout__methods small { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.plan-checkout__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.plan-checkout__foot small { font-size: 12px; color: var(--muted); }
+.plan-direct { margin-top: 10px; }
+.plan-extra__buy { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.plan-extra__other { padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.plan-extra__other:hover:not(:disabled) { color: var(--text); }
+.plan-watch { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); font-size: 13.5px; line-height: 1.45; }
+.plan-watch > span { flex: 1; }
+.plan-watch.is-ok { border-color: color-mix(in srgb, var(--positive) 50%, transparent); }
+.plan-watch.is-ok > svg { color: var(--positive); }
+.plan-watch.is-wait > svg { color: var(--accent-text); }
+.plan-watch.is-bad { border-color: var(--warning-border); background: var(--warning-soft); }
+.plan-watch.is-bad > svg { color: var(--warning); }
+.plan-payments ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.plan-payments li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; align-items: baseline; gap: 4px 14px; padding: 10px 14px; font-size: 13.5px; }
+.plan-payments li + li { border-top: 1px solid var(--border); }
+.plan-payments__date { color: var(--muted); font-variant-numeric: tabular-nums; }
+.plan-payments__what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.plan-payments__what small { font-size: 12px; color: var(--muted); }
+.plan-payments__amount { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.plan-payments__status { font-size: 12.5px; color: var(--muted); text-align: right; }
+.plan-payments li.is-paid .plan-payments__status { color: var(--positive); }
+.plan-payments li.is-failed .plan-payments__status { color: var(--warning); }
+@container (max-width: 560px) {
+  .plan-payments li { grid-template-columns: 1fr auto; }
+  .plan-payments__date { grid-column: 1 / -1; }
+  .plan-payments__status { grid-column: 1 / -1; text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-checkout__methods label { transition: none; }
+}
+
 /* Cuatro planes: 2×2 o una fila de cuatro, nunca tres y uno suelto. */
 .plan {
   container-type: inline-size;

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AI_PACKS,
   AI_PACK_MONTHS,
@@ -17,18 +18,22 @@ import {
   periodPrice,
   planWithFeature,
   type BillingPeriodKey,
+  type BillingStateDto,
   type MyPlanDto,
+  type PaidPlanKey,
   type PlanDef,
   formatTokens,
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { useMyPlan } from "./usePlan";
+import { BillingStatus, PackBuy, PaymentWatch, PaymentsList, PlanCheckout } from "./BillingPanel";
 import { useAiStatus } from "@/features/copilot/useAiStatus";
 
 /**
  * Ajustes › Plan: qué plan tiene la empresa, cuánto lleva usado y qué
- * incluye cada uno. No hay cobro automático: cambiar de plan es escribir al
- * operador, que lo hace desde la consola de plataforma.
+ * incluye cada uno. Con pasarela de pagos configurada, un administrador elige
+ * y paga su plan y sus tokens extra aquí mismo (ver BillingPanel); sin ella,
+ * cambiar de plan es escribir al operador, que lo hace desde la consola.
  *
  * Durante la prueba del alta el plan que se ve es el que se prueba (Pro), con
  * los días que quedan; al terminar, un aviso de que sigue en Gratis.
@@ -45,6 +50,20 @@ export function PlanSettings() {
   // Cada cuánto se paga: cambia los precios de abajo y va en el correo para que se sepa qué pide.
   const [period, setPeriod] = useState<BillingPeriodKey>("month");
   const pays = BILLING_PERIODS.find((p) => p.key === period)!;
+  // Plan elegido para pagar, y el pago que se está esperando (al volver de la pasarela).
+  const [choice, setChoice] = useState<PaidPlanKey | null>(null);
+  const params = useSearchParams();
+  const [watch, setWatch] = useState<{ paymentId: string | null; card: string | null } | null>(null);
+  useEffect(() => {
+    const pago = params.get("pago");
+    const tarjeta = params.get("tarjeta");
+    if (!pago && !tarjeta) return;
+    setWatch({ paymentId: pago, card: tarjeta });
+    const url = new URL(window.location.href);
+    url.searchParams.delete("pago");
+    url.searchParams.delete("tarjeta");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, [params]);
 
   // El medidor de la cabecera enlaza a #extra, que no existe hasta que carga el plan.
   useEffect(() => {
@@ -96,6 +115,12 @@ export function PlanSettings() {
 
   const { plan, usage, plans, trial } = data;
   const trialing = !!trial?.active;
+  const billing: BillingStateDto | null = data.billing?.enabled ? data.billing : null;
+  const sub = billing?.subscription && billing.subscription.status !== "ended" ? billing.subscription : null;
+  const choose = (key: PaidPlanKey, p: BillingPeriodKey = period) => {
+    setPeriod(p);
+    setChoice(key);
+  };
   const subject = encodeURIComponent(
     `${trialing ? `Quiero quedarme con ${plan.name} (estoy en la prueba)` : `Cambio de plan (ahora: ${plan.name})`}${period === "month" ? "" : `, pagando ${pays.label.toLowerCase()} (−${pays.discountPct} %)`}`,
   );
@@ -106,10 +131,14 @@ export function PlanSettings() {
         <h3>Tu plan</h3>
         <p>
           Los límites se aplican al añadir números o usuarios; lo que ya tienes no se
-          toca. Para cambiar de plan, escríbenos y lo activamos el mismo día.
+          toca.{" "}
+          {billing
+            ? "Elige tu plan y págalo aquí: se activa en cuanto se confirma el pago."
+            : "Para cambiar de plan, escríbenos y lo activamos el mismo día."}
         </p>
       </header>
 
+      {watch && <PaymentWatch paymentId={watch.paymentId} card={watch.card} onDone={() => setWatch(null)} />}
       {trial && <TrialNotice trial={trial} />}
 
       <section className="plan-current">
@@ -121,12 +150,23 @@ export function PlanSettings() {
             </span>
             <p className="plan-current__tagline">{plan.tagline}</p>
           </div>
-          {data.contactEmail && (
+          {billing && trialing && !sub && (
+            <button type="button" className="btn btn-primary" onClick={() => choose(plan.key as PaidPlanKey)}>
+              Quedarme con {plan.name}
+            </button>
+          )}
+          {!billing && data.contactEmail && (
             <a className="btn btn-primary" href={`mailto:${data.contactEmail}?subject=${subject}`}>
               {trialing ? `Quedarme con ${plan.name}` : "Cambiar de plan"}
             </a>
           )}
         </div>
+        {billing && (
+          <BillingStatus
+            billing={billing}
+            onPay={() => sub && choose((sub.pendingPlan ?? sub.plan) as PaidPlanKey, (sub.pendingPeriod ?? sub.period) as BillingPeriodKey)}
+          />
+        )}
 
         <div className="plan-usage">
           <Usage label="Números de WhatsApp" used={usage.numbers} limit={plan.limits.numbers} />
@@ -172,7 +212,9 @@ export function PlanSettings() {
         </ul>
       </section>
 
-      {plan.aiTokens !== null && !ownKey && <AiExtra packs={data.aiPacks} contactEmail={data.contactEmail} />}
+      {plan.aiTokens !== null && !ownKey && (
+        <AiExtra packs={data.aiPacks} contactEmail={data.contactEmail} billing={billing} onPending={(id) => setWatch({ paymentId: id, card: null })} />
+      )}
 
       <section>
         <div className="plan-all__head">
@@ -188,15 +230,46 @@ export function PlanSettings() {
         </div>
         {period !== "month" && (
           <p className="plan-fairuse" style={{ marginBottom: 12 }}>
-            Se paga por adelantado y no se renueva solo. Si cancelas antes, tu plan sigue hasta el final de lo pagado y esa parte no se devuelve. Para pedirlo, usa «{trialing ? `Quedarme con ${plan.name}` : "Cambiar de plan"}»: el correo ya dice que pagas {pays.label.toLowerCase()}.
+            {billing
+              ? "Se paga por adelantado. Con tarjeta se renueva sola; con pago único te avisamos antes de vencer. Si cancelas, tu plan sigue hasta el final de lo pagado y esa parte no se devuelve."
+              : <>Se paga por adelantado y no se renueva solo. Si cancelas antes, tu plan sigue hasta el final de lo pagado y esa parte no se devuelve. Para pedirlo, usa «{trialing ? `Quedarme con ${plan.name}` : "Cambiar de plan"}»: el correo ya dice que pagas {pays.label.toLowerCase()}.</>}
           </p>
         )}
         <div className="plan-grid">
-          {plans.map((p) => (
-            <PlanCard key={p.key} plan={p} period={period} current={p.key === plan.key} trialing={trialing} />
-          ))}
+          {plans.map((p) => {
+            const isSub = !!sub && sub.plan === p.key && sub.period === period;
+            const canChoose = !!billing && p.priceUsd !== null && p.priceUsd > 0 && !(isSub && sub!.status === "active" && !sub!.pendingPlan && !sub!.pendingPeriod);
+            return (
+              <PlanCard
+                key={p.key}
+                plan={p}
+                period={period}
+                current={p.key === plan.key}
+                trialing={trialing}
+                onChoose={canChoose ? () => choose(p.key as PaidPlanKey) : undefined}
+                chosen={choice === p.key}
+              />
+            );
+          })}
         </div>
+        {billing && choice && (
+          <PlanCheckout
+            billing={billing}
+            plan={choice}
+            period={period}
+            onClose={() => setChoice(null)}
+            onPending={(id) => setWatch({ paymentId: id, card: null })}
+          />
+        )}
+        {billing && data.contactEmail && (
+          <p className="plan-fairuse plan-direct">
+            ¿Prefieres pagar por transferencia directa o necesitas factura?{" "}
+            <a href={`mailto:${data.contactEmail}?subject=${subject}`}>Escríbenos</a>.
+          </p>
+        )}
       </section>
+
+      {billing && <PaymentsList payments={billing.payments} />}
     </div>
   );
 }
@@ -255,7 +328,17 @@ function TrialNotice({ trial }: { trial: NonNullable<MyPlanDto["trial"]> }) {
  * Sin cobro en línea todavía: se piden por correo y el operador las añade
  * desde la consola al recibir el pago.
  */
-function AiExtra({ packs, contactEmail }: { packs: MyPlanDto["aiPacks"]; contactEmail: string | null }) {
+function AiExtra({
+  packs,
+  contactEmail,
+  billing,
+  onPending,
+}: {
+  packs: MyPlanDto["aiPacks"];
+  contactEmail: string | null;
+  billing: BillingStateDto | null;
+  onPending: (paymentId: string) => void;
+}) {
   const left = packs.reduce((n, p) => n + Math.max(0, p.tokens - p.used), 0);
   return (
     <section className="plan-extra" id="extra" data-ai-extra>
@@ -298,18 +381,23 @@ function AiExtra({ packs, contactEmail }: { packs: MyPlanDto["aiPacks"]; contact
                   USD {o.priceUsd}, una vez · USD {((o.priceUsd / o.tokens) * 1_000_000).toLocaleString("es", { maximumFractionDigits: 2 })} por millón
                 </small>
               </span>
-              {contactEmail && (
-                <a className="btn btn-ghost btn-sm" href={`mailto:${contactEmail}?subject=${subject}`}>
-                  Pedir
-                </a>
+              {billing ? (
+                <PackBuy billing={billing} pack={o.key} onPending={onPending} />
+              ) : (
+                contactEmail && (
+                  <a className="btn btn-ghost btn-sm" href={`mailto:${contactEmail}?subject=${subject}`}>
+                    Pedir
+                  </a>
+                )
               )}
             </div>
           );
         })}
       </div>
       <p className="plan-fairuse">
-        Todavía no hay pago en línea: pídelas y te enviamos cómo pagar. Las activamos el mismo día y aparecen aquí y
-        en el medidor de la cabecera.
+        {billing
+          ? "Aparecen aquí y en el medidor de la cabecera en cuanto se confirma el pago."
+          : "Todavía no hay pago en línea: pídelas y te enviamos cómo pagar. Las activamos el mismo día y aparecen aquí y en el medidor de la cabecera."}
       </p>
     </section>
   );
@@ -333,12 +421,26 @@ function Usage({ label, used, limit, format = String }: { label: string; used: n
   );
 }
 
-function PlanCard({ plan, period, current, trialing }: { plan: PlanDef; period: BillingPeriodKey; current: boolean; trialing: boolean }) {
+function PlanCard({
+  plan,
+  period,
+  current,
+  trialing,
+  onChoose,
+  chosen = false,
+}: {
+  plan: PlanDef;
+  period: BillingPeriodKey;
+  current: boolean;
+  trialing: boolean;
+  onChoose?: () => void;
+  chosen?: boolean;
+}) {
   const price = periodPrice(plan, period);
   const lim = (n: number | null, one: string, many: string) =>
     n === null ? `${many} sin límite` : `${n} ${n === 1 ? one : many}`;
   return (
-    <article className={`plan-card${current ? " is-current" : ""}`}>
+    <article className={`plan-card${current ? " is-current" : ""}${chosen ? " is-chosen" : ""}`}>
       <div className="plan-card__head">
         <span className="plan-card__name">{plan.name}</span>
         {current && <span className="plan-card__badge">{trialing ? "En prueba" : "Tu plan"}</span>}
@@ -384,6 +486,11 @@ function PlanCard({ plan, period, current, trialing }: { plan: PlanDef; period: 
           </li>
         ))}
       </ul>
+      {onChoose && (
+        <button type="button" className={`btn ${chosen ? "btn-primary" : "btn-ghost"} btn-sm plan-card__choose`} onClick={onChoose} aria-pressed={chosen}>
+          {current && !trialing ? "Renovar o cambiar" : current && trialing ? `Quedarme con ${plan.name}` : `Elegir ${plan.name}`}
+        </button>
+      )}
     </article>
   );
 }

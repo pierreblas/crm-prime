@@ -53,6 +53,9 @@ import type {
   ContactMemory,
   AdminCopilotReply,
   AdminCopilotRequest,
+  BillingPaymentDto,
+  CheckoutResultDto,
+  StartCheckoutInput,
   CopilotAskInput,
   CopilotAskResult,
   CopilotRewriteInput,
@@ -2258,6 +2261,37 @@ export async function fetchMyPlan(): Promise<MyPlanDto> {
   const res = await bffFetch("/api/bff/plans/me");
   if (!res.ok) throw new Error("No se pudo cargar tu plan");
   return res.json();
+}
+
+// ── Cobro del plan (Ajustes › Plan) ────────────────────────
+
+export async function startBillingCheckout(input: StartCheckoutInput): Promise<CheckoutResultDto> {
+  const res = await bffFetch("/api/bff/billing/checkout", json(input));
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo iniciar el pago"));
+  return res.json();
+}
+
+export async function fetchBillingPayment(id: string): Promise<BillingPaymentDto> {
+  const res = await bffFetch(`/api/bff/billing/payments/${encodeURIComponent(id)}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo consultar el pago"));
+  return res.json();
+}
+
+/** Guardar o cambiar la tarjeta: devuelve la página de la pasarela adonde ir. */
+export async function startCardRegistration(): Promise<{ url: string }> {
+  const res = await bffFetch("/api/bff/billing/card", json({}));
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo abrir el registro de la tarjeta"));
+  return res.json();
+}
+
+export async function removeBillingCard(): Promise<void> {
+  const res = await bffFetch("/api/bff/billing/card", { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo quitar la tarjeta"));
+}
+
+export async function setBillingRenewal(on: boolean): Promise<void> {
+  const res = await bffFetch(`/api/bff/billing/${on ? "reactivate" : "cancel"}`, json({}));
+  if (!res.ok) throw new Error(await errorMessage(res, on ? "No se pudo reactivar la renovación" : "No se pudo cancelar la renovación"));
 }
 
 export async function fetchPlatformOverview(): Promise<PlatformOverview> {

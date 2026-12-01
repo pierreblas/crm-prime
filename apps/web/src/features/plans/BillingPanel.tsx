@@ -1,0 +1,417 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  PLANS,
+  formatCents,
+  periodPrice,
+  type AiPackKey,
+  type BillingPaymentDto,
+  type BillingPeriodKey,
+  type BillingStateDto,
+  type CheckoutResultDto,
+  type PaidPlanKey,
+  type PlanKey,
+  type StartCheckoutInput,
+} from "@crm/shared";
+import { NavIcon } from "@/components/NavIcons";
+import { fetchBillingPayment, removeBillingCard, setBillingRenewal, startBillingCheckout, startCardRegistration } from "@/lib/bff";
+import { toast } from "@/lib/toast";
+import { MY_PLAN_KEY, useMyPlan } from "./usePlan";
+
+/**
+ * El cobro en línea en Ajustes › Plan (solo administradores y con pasarela):
+ * el estado de la suscripción, elegir y pagar un plan, comprar tokens extra,
+ * la tarjeta guardada y los pagos. El plan se activa cuando la pasarela
+ * confirma el pago, no al volver de ella: por eso, al volver, se espera.
+ */
+
+const PERIOD_WORDS: Record<BillingPeriodKey, string> = { month: "1 mes", half: "6 meses", year: "1 año" };
+const STATUS_WORDS: Record<BillingPaymentDto["status"], string> = {
+  pending: "Por confirmar",
+  paid: "Pagado",
+  failed: "No se pudo",
+  canceled: "Anulado",
+  expired: "Sin terminar",
+};
+
+function longDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("es", { day: "numeric", month: "long" });
+}
+
+/** Lo que hace la pantalla con la respuesta de un pago. */
+function useCheckout(onPending: (paymentId: string) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: StartCheckoutInput) => startBillingCheckout(input),
+    onSuccess: (r: CheckoutResultDto) => {
+      if (r.status === "redirect") {
+        window.location.assign(r.url);
+        return;
+      }
+      if (r.status === "paid") toast.success(r.message ?? "Pago recibido: ya está activo.");
+      else if (r.status === "scheduled") toast.success(r.message ?? "Listo.");
+      else if (r.status === "failed") toast.error(r.message ?? "La pasarela rechazó el pago.");
+      else if (r.paymentId) onPending(r.paymentId);
+      void queryClient.invalidateQueries({ queryKey: MY_PLAN_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+}
+
+// ── Estado de la suscripción ────────────────────────────────
+
+/** En la tarjeta del plan actual: hasta cuándo está pagado, cómo se renueva y la tarjeta. */
+export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; onPay: () => void }) {
+  const queryClient = useQueryClient();
+  const sub = billing.subscription;
+  const live = sub && sub.status !== "ended";
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: MY_PLAN_KEY });
+
+  const card = useMutation({
+    mutationFn: startCardRegistration,
+    onSuccess: (r) => window.location.assign(r.url),
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const removeCard = useMutation({
+    mutationFn: removeBillingCard,
+    onSuccess: () => {
+      toast.success("Tarjeta quitada: la próxima vez te avisamos para pagar.");
+      refresh();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const renewal = useMutation({
+    mutationFn: (on: boolean) => setBillingRenewal(on),
+    onSuccess: (_r, on) => {
+      toast.success(on ? "Renovación reactivada." : "Renovación cancelada: tu plan sigue hasta el final de lo pagado.");
+      refresh();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const nextPlan = sub ? PLANS[(sub.pendingPlan ?? sub.plan) as PlanKey] : null;
+  const nextPeriod = sub ? ((sub.pendingPeriod ?? sub.period) as BillingPeriodKey) : "month";
+  const nextAmount = nextPlan ? periodPrice(nextPlan, nextPeriod) : null;
+
+  return (
+    <div className="plan-billing" data-billing-status={sub?.status ?? "none"}>
+      {sub?.status === "past_due" && (
+        <div className="plan-billing__due" role="alert">
+          <NavIcon name="alert" size={15} />
+          <span>
+            <strong>Tu plan está pendiente de pago.</strong> {sub.lastFailure ? `La pasarela dijo: «${sub.lastFailure}». ` : ""}
+            Lo conservas hasta el {sub.graceEndsAt ? longDate(sub.graceEndsAt) : "final de la gracia"}; después pasa a Gratis sin borrar nada.
+          </span>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onPay}>
+            Pagar ahora
+          </button>
+        </div>
+      )}
+
+      {live && sub.status === "active" && (
+        <p className="plan-billing__line">
+          Pagado hasta el <strong>{longDate(sub.periodEnd)}</strong>.{" "}
+          {sub.cancelAtPeriodEnd
+            ? "Cancelaste la renovación: ese día pasa a Gratis."
+            : billing.card
+              ? `Se renueva sola ese día por ${nextAmount ? formatCents(nextAmount.total * 100, billing.currency) : ""} con ${billing.card.brand} ••${billing.card.last4}.`
+              : "No se renueva sola: te avisaremos para pagar antes de esa fecha."}
+          {(sub.pendingPlan || sub.pendingPeriod) && !sub.cancelAtPeriodEnd && nextPlan && (
+            <> En la renovación pasas a {nextPlan.name}, {PERIOD_WORDS[nextPeriod]}.</>
+          )}
+        </p>
+      )}
+      {!live && billing.card && (
+        <p className="plan-billing__line">
+          Tarjeta guardada: {billing.card.brand} ••{billing.card.last4}.
+        </p>
+      )}
+
+      <div className="plan-billing__actions">
+        <button type="button" className="btn btn-ghost btn-sm" disabled={card.isPending} onClick={() => card.mutate()}>
+          <NavIcon name="card" size={14} />
+          {billing.card ? "Cambiar tarjeta" : "Guardar una tarjeta"}
+        </button>
+        {billing.card && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={removeCard.isPending}
+            onClick={() => {
+              if (window.confirm("¿Quitar la tarjeta? Tu plan dejará de renovarse solo: te avisaremos para pagar.")) removeCard.mutate();
+            }}
+          >
+            Quitar tarjeta
+          </button>
+        )}
+        {sub?.status === "active" &&
+          (sub.cancelAtPeriodEnd ? (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={renewal.isPending} onClick={() => renewal.mutate(true)}>
+              Reactivar la renovación
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm plan-billing__cancel"
+              disabled={renewal.isPending}
+              onClick={() => {
+                if (window.confirm(`¿Cancelar la renovación? Tu plan sigue hasta el ${longDate(sub.periodEnd)} y ese día pasa a Gratis. No se devuelve lo pagado.`)) renewal.mutate(false);
+              }}
+            >
+              Cancelar renovación
+            </button>
+          ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Elegir y pagar un plan ──────────────────────────────────
+
+/**
+ * Debajo de los planes, al pulsar «Elegir»: qué se cobra y cómo pagarlo.
+ * Con una suscripción en marcha, subir de plan cobra la diferencia; bajar o
+ * cambiar de periodo se deja para la renovación.
+ */
+export function PlanCheckout({
+  billing,
+  plan,
+  period,
+  onClose,
+  onPending,
+}: {
+  billing: BillingStateDto;
+  plan: PaidPlanKey;
+  period: BillingPeriodKey;
+  onClose: () => void;
+  onPending: (paymentId: string) => void;
+}) {
+  const sub = billing.subscription;
+  const live = sub && sub.status !== "ended" ? sub : null;
+  const [method, setMethod] = useState<"card" | "link">(billing.card ? "card" : "link");
+  const checkout = useCheckout(onPending);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), [plan, period]);
+
+  const def = PLANS[plan];
+  const price = periodPrice(def, period);
+  const total = price ? formatCents(price.total * 100, billing.currency) : "";
+  const current = live ? PLANS[live.plan as PlanKey] : null;
+  const isRenewal = live && (live.status === "past_due" || (plan === (live.pendingPlan ?? live.plan) && period === (live.pendingPeriod ?? live.period)));
+  const isUpgrade = live && !isRenewal && live.status === "active" && period === live.period && (def.priceUsd ?? 0) > (current?.priceUsd ?? 0);
+  const atRenewal = live && live.status === "active" && !isRenewal && !isUpgrade;
+
+  let lede: string;
+  if (atRenewal) lede = `Sin cobro ahora: el cambio se aplica en tu renovación del ${longDate(live.periodEnd)}, al precio de ${def.name} (${total}).`;
+  else if (isUpgrade) lede = `Cambias a ${def.name} ahora mismo y pagas solo la diferencia por lo que queda hasta el ${longDate(live.periodEnd)}. La fecha de renovación no cambia.`;
+  else if (isRenewal) lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}: el nuevo periodo empieza el ${longDate(live.periodEnd)}.`;
+  else lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}. El plan empieza hoy, en cuanto se confirme el pago.`;
+
+  const payLabel = atRenewal
+    ? "Cambiar en la renovación"
+    : method === "card" && billing.card
+      ? `Pagar${isUpgrade ? " la diferencia" : ` ${total}`} con ${billing.card.brand} ••${billing.card.last4}`
+      : method === "card"
+        ? "Guardar tarjeta y pagar"
+        : `Ir a pagar${isUpgrade ? " la diferencia" : ` ${total}`}`;
+
+  return (
+    <section className="plan-checkout" ref={ref} aria-label={`Pagar ${def.name}`} data-plan-checkout={plan}>
+      <div className="plan-checkout__head">
+        <h4 className="plan-all__title">
+          {def.name} · {PERIOD_WORDS[period]}
+        </h4>
+        <button type="button" className="icon-btn" aria-label="Cerrar" title="Cerrar" onClick={onClose}>
+          <NavIcon name="x" size={15} />
+        </button>
+      </div>
+      <p className="plan-checkout__lede">{lede}</p>
+
+      {!atRenewal && (
+        <fieldset className="plan-checkout__methods">
+          <legend>¿Cómo quieres pagar?</legend>
+          <label className={method === "card" ? "is-on" : ""}>
+            <input type="radio" name="pay-method" checked={method === "card"} onChange={() => setMethod("card")} />
+            <span>
+              <strong>Con tarjeta</strong>
+              <small>{billing.card ? `${billing.card.brand} ••${billing.card.last4}. ` : ""}Se renueva sola al final de cada periodo.</small>
+            </span>
+          </label>
+          <label className={method === "link" ? "is-on" : ""}>
+            <input type="radio" name="pay-method" checked={method === "link"} onChange={() => setMethod("link")} />
+            <span>
+              <strong>Pago único</strong>
+              <small>Yape, transferencia o tarjeta, en la página de pago. Te avisamos antes de vencer.</small>
+            </span>
+          </label>
+        </fieldset>
+      )}
+
+      <div className="plan-checkout__foot">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={checkout.isPending}
+          onClick={() => checkout.mutate({ kind: "plan", plan, period, method }, { onSuccess: (r) => r.status !== "redirect" && r.status !== "failed" && onClose() })}
+        >
+          {checkout.isPending ? "Un momento…" : payLabel}
+        </button>
+        <small>Pago seguro con Flow. Se cobra el precio publicado, sin cargos aparte.</small>
+      </div>
+    </section>
+  );
+}
+
+// ── Tokens extra ────────────────────────────────────────────
+
+/** El botón de comprar un paquete: con tarjeta guardada, un clic; si no, a la página de pago. */
+export function PackBuy({ billing, pack, onPending }: { billing: BillingStateDto; pack: AiPackKey; onPending: (id: string) => void }) {
+  const checkout = useCheckout(onPending);
+  const blocked = billing.subscription?.status === "past_due";
+  return (
+    <span className="plan-extra__buy">
+      {billing.card ? (
+        <button
+          type="button"
+          className="btn btn-soft btn-sm"
+          disabled={checkout.isPending || blocked}
+          onClick={() => checkout.mutate({ kind: "pack", pack, method: "card" })}
+          title={`Se cobra a ${billing.card.brand} ••${billing.card.last4}`}
+        >
+          {checkout.isPending ? "Un momento…" : `Comprar con ••${billing.card.last4}`}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className={billing.card ? "plan-extra__other" : "btn btn-soft btn-sm"}
+        disabled={checkout.isPending || blocked}
+        onClick={() => checkout.mutate({ kind: "pack", pack, method: "link" })}
+      >
+        {billing.card ? "u otro medio" : "Comprar"}
+      </button>
+    </span>
+  );
+}
+
+// ── Pagos ───────────────────────────────────────────────────
+
+export function PaymentsList({ payments }: { payments: BillingPaymentDto[] }) {
+  if (!payments.length) return null;
+  return (
+    <section className="plan-payments" aria-label="Tus pagos">
+      <h4 className="plan-all__title">Pagos</h4>
+      <ul>
+        {payments.map((p) => (
+          <li key={p.id} className={`is-${p.status}`} data-payment-status={p.status}>
+            <span className="plan-payments__date">{new Date(p.paidAt ?? p.createdAt).toLocaleDateString("es", { day: "numeric", month: "short" })}</span>
+            <span className="plan-payments__what">
+              {p.description}
+              {p.failureReason && p.status !== "paid" && <small>{p.failureReason}</small>}
+            </span>
+            <span className="plan-payments__amount">{formatCents(p.amountCents, p.currency)}</span>
+            <span className="plan-payments__status">
+              {STATUS_WORDS[p.status]}
+              {p.mediaLabel && p.status === "paid" ? ` · ${p.mediaLabel}` : ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ── La vuelta desde la pasarela ─────────────────────────────
+
+/**
+ * Al volver de la pasarela (?pago=<id>, ?tarjeta=ok|error): espera a que el
+ * pago se confirme (hasta 2 minutos, preguntando cada 3 segundos) y dice cómo
+ * quedó. También la usa un cobro a tarjeta que quedó «por confirmar».
+ */
+export function PaymentWatch({ paymentId, card, onDone }: { paymentId: string | null; card: string | null; onDone: () => void }) {
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<{ status: BillingPaymentDto["status"] | "timeout"; payment?: BillingPaymentDto } | null>(null);
+
+  useEffect(() => {
+    if (!paymentId) return;
+    let stop = false;
+    const started = Date.now();
+    const tick = async () => {
+      if (stop) return;
+      try {
+        const p = await fetchBillingPayment(paymentId);
+        if (p.status !== "pending") {
+          setState({ status: p.status, payment: p });
+          void queryClient.invalidateQueries({ queryKey: MY_PLAN_KEY });
+          void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
+          return;
+        }
+        setState({ status: "pending", payment: p });
+      } catch {
+        /* un fallo de red: se vuelve a intentar */
+      }
+      if (Date.now() - started > 120_000) setState((s) => ({ status: "timeout", payment: s?.payment }));
+      else setTimeout(() => void tick(), 3000);
+    };
+    void tick();
+    return () => {
+      stop = true;
+    };
+  }, [paymentId, queryClient]);
+
+  if (!paymentId && card) {
+    return (
+      <div className={`plan-watch ${card === "ok" ? "is-ok" : "is-bad"}`} role="status">
+        <NavIcon name={card === "ok" ? "check" : "alert"} size={16} />
+        <span>{card === "ok" ? "Tarjeta guardada." : "No se guardó la tarjeta. Puedes intentarlo de nuevo."}</span>
+        <button type="button" className="icon-btn" aria-label="Cerrar" onClick={onDone}>
+          <NavIcon name="x" size={14} />
+        </button>
+      </div>
+    );
+  }
+  if (!paymentId) return null;
+  const s = state?.status ?? "pending";
+  const text =
+    s === "paid"
+      ? `Pago recibido: ${state?.payment?.description ?? "listo"}.`
+      : s === "pending"
+        ? "Estamos confirmando tu pago con la pasarela…"
+        : s === "timeout"
+          ? "La pasarela aún no confirma el pago. Si pagaste, se activará solo en unos minutos; te avisaremos por correo."
+          : `El pago no se completó${state?.payment?.failureReason ? `: ${state.payment.failureReason}` : ""}.`;
+  return (
+    <div className={`plan-watch ${s === "paid" ? "is-ok" : s === "pending" || s === "timeout" ? "is-wait" : "is-bad"}`} role="status" aria-live="polite" data-payment-watch={s}>
+      <NavIcon name={s === "paid" ? "check" : s === "pending" ? "clock" : "alert"} size={16} />
+      <span>{text}</span>
+      {s !== "pending" && (
+        <button type="button" className="icon-btn" aria-label="Cerrar" onClick={onDone}>
+          <NavIcon name="x" size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ── Aviso en todo el panel ──────────────────────────────────
+
+/** Para los administradores, en todas las pantallas: el plan pendiente de pago. */
+export function BillingNotice() {
+  const { data } = useMyPlan();
+  const sub = data?.billing?.subscription;
+  if (!sub || sub.status !== "past_due") return null;
+  return (
+    <div className="ai-notice is-high" role="status" data-billing-notice>
+      <NavIcon name="alert" size={16} />
+      <span className="ai-notice__text">
+        <strong>Tu plan está pendiente de pago.</strong> Lo conservas hasta el {sub.graceEndsAt ? longDate(sub.graceEndsAt) : "final de la gracia"}; después pasa a Gratis.
+      </span>
+      <Link href="/settings?tab=plan" className="btn btn-primary btn-sm">
+        Pagar ahora
+      </Link>
+    </div>
+  );
+}
