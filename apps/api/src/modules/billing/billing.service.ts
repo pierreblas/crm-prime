@@ -439,10 +439,13 @@ export class BillingService {
   /** Tras un pago confirmado: aviso con lo pagado y hasta cuándo. */
   protected async onPaid(payment: PaymentRow): Promise<void> {
     const sub = payment.kind === "plan" ? await this.prisma.billingSubscription.findUnique({ where: { orgId: payment.orgId } }) : null;
+    const isPack = payment.kind === "pack";
+    const paidAt = payment.paidAt ?? new Date();
     await this.notify(payment.orgId, "paid", payment.id, {
-      planName: payment.kind === "pack" ? paymentDescription(payment) : (PLANS[payment.plan as PlanKey]?.name ?? ""),
+      planName: isPack ? paymentDescription(payment) : (PLANS[payment.plan as PlanKey]?.name ?? ""),
       amount: formatCents(payment.amountCents, payment.currency),
-      date: this.day(sub?.periodEnd ?? payment.paidAt ?? new Date()),
+      date: this.day(isPack ? addCalendarMonths(paidAt, AI_PACK_MONTHS) : (sub?.periodEnd ?? paidAt)),
+      isPack,
     });
   }
 

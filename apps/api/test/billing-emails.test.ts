@@ -28,3 +28,10 @@ test("cada aviso del cobro dice el importe o la fecha, en español y con el bot�
   assert.match(billingEmail("downgraded", data).subject, /Gratis/);
   assert.match(billingEmail("paid", data).subject, /Recibimos tu pago/);
 });
+
+test("el correo de un paquete de tokens habla de los tokens y su vencimiento, no del plan", () => {
+  const m = billingEmail("paid", { ...data, planName: "Tokens extra, 20 M", amount: "USD 12", date: "31 de mayo", isPack: true });
+  assert.match(m.text, /tokens/i);
+  assert.match(m.text, /31 de mayo/);
+  assert.doesNotMatch(m.text, /plan está pagado/);
+});

@@ -206,7 +206,11 @@ export function PlanCheckout({
   const [method, setMethod] = useState<"card" | "link">(billing.card ? "card" : "link");
   const checkout = useCheckout(onPending);
   const ref = useRef<HTMLElement>(null);
-  useEffect(() => ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), [plan, period]);
+  useEffect(() => {
+    // En llaves: scrollIntoView devuelve una promesa en Chrome reciente, y un
+    // efecto que devuelve algo que no es una función rompe la página.
+    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [plan, period]);
 
   const def = PLANS[plan];
   const price = periodPrice(def, period);
@@ -271,7 +275,7 @@ export function PlanCheckout({
         >
           {checkout.isPending ? "Un momento…" : payLabel}
         </button>
-        <small>Pago seguro con Flow. Se cobra el precio publicado, sin cargos aparte.</small>
+        {!atRenewal && <small>Pago seguro con Flow. Se cobra el precio publicado, sin cargos aparte.</small>}
       </div>
     </section>
   );

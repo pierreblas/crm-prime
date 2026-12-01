@@ -20,6 +20,8 @@ export interface BillingNoticeData {
   reason?: string;
   /** Ajustes › Plan en el subdominio de la empresa. */
   url: string;
+  /** El pago fue de tokens extra: `date` es hasta cuándo valen. */
+  isPack?: boolean;
 }
 
 export function billingEmail(kind: BillingNoticeKind, d: BillingNoticeData): RenderedEmail {
@@ -33,7 +35,9 @@ export function billingEmail(kind: BillingNoticeKind, d: BillingNoticeData): Ren
         subject: `Recibimos tu pago de ${d.amount}`,
         preheader: `${d.planName}: listo.`,
         title: "Pago recibido",
-        paragraphs: [`Recibimos tu pago de ${d.amount} por ${d.planName}. Ya está activo.`, `Tu plan está pagado hasta el ${d.date}.`],
+        paragraphs: d.isPack
+          ? [`Recibimos tu pago de ${d.amount} por ${d.planName}.`, `Los tokens ya están en tu cuenta y valen hasta el ${d.date}. Se gastan cuando se acaba el cupo de tu plan.`]
+          : [`Recibimos tu pago de ${d.amount} por ${d.planName}. Ya está activo.`, `Tu plan está pagado hasta el ${d.date}.`],
         action: { ...action, label: "Ver mis pagos" },
       });
     case "renews_soon":
