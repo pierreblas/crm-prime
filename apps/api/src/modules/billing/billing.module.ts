@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { BillingController } from "./billing.controller";
+import { BillingPublicController } from "./billing-public.controller";
 import { BillingService } from "./billing.service";
 import { BILLING_GATEWAY, createGateway } from "./gateway";
 
@@ -8,6 +10,7 @@ import { BILLING_GATEWAY, createGateway } from "./gateway";
  * queda inerte y Ajustes › Plan sigue como antes.
  */
 @Module({
+  controllers: [BillingController, BillingPublicController],
   providers: [{ provide: BILLING_GATEWAY, useFactory: createGateway }, BillingService],
   exports: [BillingService],
 })
