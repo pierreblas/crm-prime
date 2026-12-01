@@ -1,0 +1,161 @@
+import { z } from "zod";
+import { AI_PACKS, type AiPackKey } from "./ai-usage.js";
+import { BILLING_PERIODS, PLANS, periodPrice, type BillingPeriodKey, type PlanKey } from "./plans.js";
+
+/**
+ * Cobro de los planes y de los tokens extra.
+ *
+ * Driony lleva la suscripción (qué plan, hasta cuándo, cuándo toca cobrar) y la
+ * pasarela de pagos (hoy Flow) solo guarda la tarjeta y mueve el dinero. Aquí
+ * están las reglas que no dependen de ninguna pasarela: meses de calendario,
+ * precios en centavos, la diferencia al subir de plan y los plazos de la
+ * gracia. Los precios no se copian: salen de PLANS, BILLING_PERIODS y AI_PACKS.
+ *
+ * Todo importe va en centavos (enteros): nada de decimales flotantes con dinero.
+ */
+
+/** Días que una empresa conserva su plan tras vencer sin pagar; después pasa a Gratis. */
+export const BILLING_GRACE_DAYS = 7;
+/** Días de la gracia en que se vuelve a intentar el cobro de la tarjeta guardada. */
+export const BILLING_RETRY_DAYS = [3, 6] as const;
+/** Sin tarjeta: avisos de que toca pagar, en días antes del vencimiento (0 = el mismo día). */
+export const BILLING_LINK_REMINDER_DAYS = [7, 3, 0] as const;
+/** Con tarjeta y periodo largo (6 meses o un año): aviso del cobro que viene, días antes. */
+export const BILLING_CARD_NOTICE_DAYS = 7;
+/** Una subida de plan por menos de esto no se cobra: se aplica sin más. */
+export const BILLING_MIN_CHARGE_CENTS = 100;
+
+export const PAID_PLAN_KEYS = ["starter", "pro", "business"] as const;
+export type PaidPlanKey = (typeof PAID_PLAN_KEYS)[number];
+export const BILLING_PERIOD_KEYS = BILLING_PERIODS.map((p) => p.key) as [BillingPeriodKey, ...BillingPeriodKey[]];
+export const AI_PACK_KEYS = AI_PACKS.map((p) => p.key) as [AiPackKey, ...AiPackKey[]];
+
+/**
+ * Suma meses de calendario en UTC, conservando la hora. Si el día no existe en
+ * el mes de llegada se queda en el último (31 ene + 1 mes = 28 o 29 feb), y el
+ * siguiente periodo cuenta desde esa fecha.
+ */
+export function addCalendarMonths(d: Date, months: number): Date {
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const out = new Date(d.getTime());
+  out.setUTCFullYear(y, m, Math.min(d.getUTCDate(), lastDay));
+  return out;
+}
+
+export function periodMonths(period: BillingPeriodKey): number {
+  return BILLING_PERIODS.find((p) => p.key === period)!.months;
+}
+
+/** Lo que se cobra por un plan en un periodo, en centavos (0 si el plan no se paga). */
+export function planPriceCents(plan: PlanKey, period: BillingPeriodKey): number {
+  const price = periodPrice(PLANS[plan], period);
+  return price ? price.total * 100 : 0;
+}
+
+export function packPriceCents(pack: AiPackKey): number {
+  return AI_PACKS.find((p) => p.key === pack)!.priceUsd * 100;
+}
+
+export function packTokens(pack: AiPackKey): number {
+  return AI_PACKS.find((p) => p.key === pack)!.tokens;
+}
+
+/**
+ * Subir de plan a mitad de periodo: la diferencia entre los dos precios del
+ * mismo periodo, por la parte del periodo que queda. La fecha de renovación no
+ * cambia. Bajar, repetir, venir de Gratis (eso es un primer pago) o un importe
+ * de menos de un dólar dan 0.
+ */
+export function upgradeCents(a: {
+  from: PlanKey;
+  to: PlanKey;
+  period: BillingPeriodKey;
+  periodStart: Date;
+  periodEnd: Date;
+  now: Date;
+}): number {
+  const from = planPriceCents(a.from, a.period);
+  const to = planPriceCents(a.to, a.period);
+  if (!from || to <= from) return 0;
+  const total = a.periodEnd.getTime() - a.periodStart.getTime();
+  const left = a.periodEnd.getTime() - a.now.getTime();
+  if (total <= 0 || left <= 0) return 0;
+  const cents = Math.round(((to - from) * Math.min(left, total)) / total);
+  return cents < BILLING_MIN_CHARGE_CENTS ? 0 : cents;
+}
+
+/** «USD 49», «USD 15,50», «USD 1.430»: como se escriben los precios en la web. */
+export function formatCents(cents: number, currency: string): string {
+  const whole = Math.trunc(cents / 100);
+  const rest = Math.abs(cents % 100);
+  const int = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${currency} ${int}${rest ? `,${String(rest).padStart(2, "0")}` : ""}`;
+}
+
+// ── Lo que pide la pantalla ─────────────────────────────────
+
+/** «card»: guarda la tarjeta y se renueva sola. «link»: paga en la página de la pasarela cada vez. */
+export const billingMethodSchema = z.enum(["card", "link"]);
+export type BillingMethod = z.infer<typeof billingMethodSchema>;
+
+export const startCheckoutSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("plan"), plan: z.enum(PAID_PLAN_KEYS), period: z.enum(BILLING_PERIOD_KEYS), method: billingMethodSchema }),
+  z.object({ kind: z.literal("pack"), pack: z.enum(AI_PACK_KEYS), method: billingMethodSchema }),
+]);
+export type StartCheckoutInput = z.infer<typeof startCheckoutSchema>;
+
+export const BILLING_PAYMENT_STATUSES = ["pending", "paid", "failed", "canceled", "expired"] as const;
+export type BillingPaymentStatus = (typeof BILLING_PAYMENT_STATUSES)[number];
+export const BILLING_PAYMENT_REASONS = ["first", "renewal", "upgrade", "pack"] as const;
+export type BillingPaymentReason = (typeof BILLING_PAYMENT_REASONS)[number];
+export const BILLING_SUBSCRIPTION_STATUSES = ["active", "past_due", "ended"] as const;
+export type BillingSubscriptionStatus = (typeof BILLING_SUBSCRIPTION_STATUSES)[number];
+
+export const billingPaymentSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["plan", "pack"]),
+  reason: z.enum(BILLING_PAYMENT_REASONS),
+  /** «Plan Pro, 1 mes», «Tokens extra, 20 M». */
+  description: z.string(),
+  amountCents: z.number(),
+  currency: z.string(),
+  status: z.enum(BILLING_PAYMENT_STATUSES),
+  /** «auto»: cobro a la tarjeta guardada. «checkout»: pagado en la página de la pasarela. */
+  method: z.enum(["auto", "checkout"]),
+  /** Con qué se pagó, como lo dice la pasarela («Visa», «Yape»). */
+  mediaLabel: z.string().nullable(),
+  failureReason: z.string().nullable(),
+  createdAt: z.string(),
+  paidAt: z.string().nullable(),
+});
+export type BillingPaymentDto = z.infer<typeof billingPaymentSchema>;
+
+export const billingStateSchema = z.object({
+  /** Hay pasarela configurada en el servidor y la empresa puede pagar desde Ajustes. */
+  enabled: z.boolean(),
+  currency: z.string(),
+  subscription: z
+    .object({
+      plan: z.string(),
+      period: z.enum(BILLING_PERIOD_KEYS),
+      status: z.enum(BILLING_SUBSCRIPTION_STATUSES),
+      periodEnd: z.string(),
+      cancelAtPeriodEnd: z.boolean(),
+      pendingPlan: z.string().nullable(),
+      pendingPeriod: z.enum(BILLING_PERIOD_KEYS).nullable(),
+      /** Hasta cuándo conserva el plan sin pagar (solo en «past_due»). */
+      graceEndsAt: z.string().nullable(),
+      /** El motivo del último cobro fallido, como lo dio la pasarela. */
+      lastFailure: z.string().nullable(),
+    })
+    .nullable(),
+  card: z.object({ brand: z.string(), last4: z.string() }).nullable(),
+  payments: z.array(billingPaymentSchema),
+});
+export type BillingStateDto = z.infer<typeof billingStateSchema>;
+
+export type CheckoutResultDto =
+  | { status: "redirect"; url: string; paymentId: string }
+  | { status: "paid" | "failed" | "pending" | "scheduled"; paymentId: string | null; message?: string };
