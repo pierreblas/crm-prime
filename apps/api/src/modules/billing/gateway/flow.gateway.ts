@@ -134,7 +134,7 @@ export class FlowGateway implements BillingGateway {
 
   private async call(method: "GET" | "POST", path: string, params: Params): Promise<Record<string, unknown>> {
     const all: Params = { apiKey: this.cfg.apiKey, ...params };
-    const body = new URLSearchParams(Object.entries(all).map(([k, v]) => [k, String(v)]));
+    const body = new URLSearchParams(Object.entries(all).map(([k, v]): [string, string] => [k, String(v)]));
     body.set("s", flowSign(all, this.cfg.secretKey));
     const base = `${this.cfg.apiUrl.replace(/\/+$/, "")}/${path}`;
     let res: Response;
