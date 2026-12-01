@@ -253,10 +253,11 @@ model AiUsage {
   @@map("ai_usage")
 }
 
-// Una pregunta al copiloto del administrador. Las primeras de cada mes son
-// gratis (ADMIN_COPILOT_FREE_QUESTIONS en @crm/shared): de aquí sale el contador
-// que ve la empresa. Una pregunta puede ser varias llamadas al modelo; lo que
-// gastan está en ai_usage (source = courtesy si fue gratis).
+// Una pregunta al copiloto de la cabecera, de cuando las primeras 200 de cada
+// mes eran gratis (hasta noviembre de 2026): de aquí salía el contador. Ya no
+// se escribe: el copiloto gasta la IA de la empresa como el resto. Se conserva
+// para que el consumo de un mes anterior siga diciendo cuántas fueron gratis
+// (lo que gastaron está en ai_usage con source = courtesy).
 model AdminCopilotQuestion {
   id        String   @id @default(cuid())
   orgId     String

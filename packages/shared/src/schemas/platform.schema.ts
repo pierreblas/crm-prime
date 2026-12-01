@@ -190,7 +190,8 @@ export const platformOrgDetailSchema = z.object({
   ),
   /**
    * Consumo de IA del mes por función, modelo y de quién era la clave. «courtesy»:
-   * preguntas gratis del copiloto del administrador, que paga Driony y no cuentan en el cupo.
+   * las preguntas gratis que tuvo el copiloto hasta noviembre de 2026 (las pagó
+   * Driony, fuera del cupo); ya no se generan, solo quedan en meses anteriores.
    */
   ai: z.array(
     z.object({

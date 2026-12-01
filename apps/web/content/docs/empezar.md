@@ -56,12 +56,13 @@ Los contactos que entran por WhatsApp reciben la fuente **WhatsApp** automática
 
 ## El copiloto
 
-Si eres administrador, en la cabecera tienes **Copiloto**: un chat al que preguntarle cómo se configura algo («¿cómo conecto los formularios de Facebook?») o por qué algo no va («¿por qué no entró el lead de Juan?», «¿hubo algún problema esta semana?»).
+En la cabecera tienes **Copiloto**: un chat con la IA para todo el equipo. Ayuda a vender («¿a quién le escribo primero hoy?», «¿qué le respondo a este cliente?», «¿cómo voy este mes?») y a usar Driony («¿cómo conecto los formularios de Facebook?», «¿por qué no entró el lead de Juan?»).
 
-- Responde con esta documentación y mirando tu cuenta: números, agentes, equipo, embudos, formularios y los últimos errores.
-- **Solo consulta**: no cambia nada. Te dice los pasos y te enlaza la pantalla donde se hace.
-- La conversación sigue abierta mientras te mueves por el panel; «Nueva conversación» la empieza de cero.
-- **Las primeras 200 preguntas de cada mes son gratis**: las paga Driony y no gastan tus tokens ni tu clave. El anillo del botón se vacía a medida que las usas, y al abrirlo ves cuántas te quedan. Pasadas las 200, usa tu IA como el resto de Driony (tu clave o la IA incluida en tu plan) y su gasto aparece en Ajustes › Consumo de IA como «Copiloto del administrador».
+- Responde mirando tus datos y esta documentación. Un vendedor ve a través de él lo mismo que ve en Driony; un administrador, además, la configuración de la cuenta.
+- **Solo consulta**: no envía mensajes ni cambia nada. Los mensajes que propone se llevan al chat con un botón y los envías tú.
+- Usa la IA de tu empresa como el resto de Driony (los tokens de tu plan o tu clave); su gasto aparece en Ajustes › Consumo de IA como «Copiloto».
+
+Todo lo que sabe hacer está en [Copiloto](/docs/copiloto).
 
 ## Idioma
 

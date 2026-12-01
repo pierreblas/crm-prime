@@ -87,7 +87,7 @@ export async function AppShell({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            {role === "ADMIN" && <AdminCopilot />}
+            <AdminCopilot role={role} />
             <AiUsageMeter isAdmin={role === "ADMIN"} />
             <AlertsBell />
             <HelpMenu />

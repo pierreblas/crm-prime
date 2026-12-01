@@ -25,21 +25,20 @@ export interface UsageEvent {
    * (`ResolvedCredentials.billingMode`), nunca se deduce aquí del modelo.
    */
   billingMode: OrgAiBillingMode;
-  /** Pregunta gratis del copiloto del administrador: la paga Driony y no cuenta para el cupo. */
-  courtesy?: boolean;
   /** Id de la respuesta del proveedor, si lo da: la misma respuesta no se registra dos veces. */
   requestId?: string | null;
 }
 
 /**
  * De quién era la clave: own (la empresa o el servidor propio) | platform (la
- * de Driony, dentro del cupo) | courtesy (la de Driony, regalada: fuera del cupo).
+ * de Driony, dentro del cupo). Hay filas antiguas con «courtesy»: las preguntas
+ * gratis del copiloto, que Driony pagó fuera del cupo hasta noviembre de 2026.
+ * Ya no se escribe ninguna; los informes las siguen leyendo aparte.
  */
-export type UsageSource = "own" | "platform" | "courtesy";
+export type UsageSource = "own" | "platform";
 
-/** De dónde sale una fila de consumo, según quién pagó y si fue de cortesía. */
-export function usageSource(billingMode: OrgAiBillingMode, courtesy = false): UsageSource {
-  if (courtesy) return "courtesy";
+/** De dónde sale una fila de consumo, según quién pagó. */
+export function usageSource(billingMode: OrgAiBillingMode): UsageSource {
   return billingMode === "MANAGED" ? "platform" : "own";
 }
 
@@ -67,7 +66,7 @@ export class AiUsageService {
   record(e: UsageEvent): void {
     const orgId = currentOrgId();
     if (!orgId || /^fake/i.test(e.model) || (e.inputTokens <= 0 && e.outputTokens <= 0)) return;
-    const source = usageSource(e.billingMode, e.courtesy);
+    const source = usageSource(e.billingMode);
     void this.prisma.aiUsage
       .create({
         data: {
@@ -170,8 +169,8 @@ export class AiUsageService {
 
     // Agrupado en la base: por función y modelo, y por día y modelo (el
     // precio depende del modelo, así que el coste se calcula aquí después).
-    // Las preguntas gratis del copiloto del administrador (source courtesy) las
-    // paga Driony: no entran en el informe de lo que gasta la empresa, van aparte.
+    // Las preguntas gratis que tuvo el copiloto hasta noviembre de 2026 (source
+    // courtesy) las pagó Driony: no entran en lo que gastó la empresa, van aparte.
     const byFM = await this.prisma.aiUsage.groupBy({
       by: ["feature", "model", "source"],
       where: { createdAt: { gte: from, lt: to }, source: { not: "courtesy" } },

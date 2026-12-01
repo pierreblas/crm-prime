@@ -14,7 +14,7 @@ const FEATURE_LABEL: Record<string, string> = {
   agent: "Agente",
   classify: "Clasificación",
   copilot: "Copiloto",
-  admin_copilot: "Copiloto del administrador",
+  admin_copilot: "Copiloto",
   playground: "Playground",
   simulator: "Simulador de conversaciones",
   prompt_assistant: "Asistente de prompts",

@@ -17,7 +17,7 @@ Elige su **alcance**:
 | Solo los de sus fuentes | Los contactos (y sus chats y oportunidades) de las fuentes que le marques: Facebook Ads, Web, Referidos… |
 | Solo los chats asignados | Únicamente las conversaciones que tiene asignadas, y los contactos de esas conversaciones. |
 
-El alcance se aplica en la bandeja, en Contactos y en el embudo, y también en la API: aunque alguien conozca el enlace de un chat que no es suyo, no lo abre.
+El alcance se aplica en la bandeja, en Contactos y en el embudo, y también en la API: aunque alguien conozca el enlace de un chat que no es suyo, no lo abre. El [Copiloto](/docs/copiloto) de la cabecera lo respeta igual: a cada persona le responde solo con lo que puede ver, y sin las secciones que no tiene.
 
 ## Qué secciones abre
 

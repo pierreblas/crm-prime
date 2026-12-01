@@ -13,6 +13,8 @@ import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
 import { AiSettingsService } from "./ai-settings.service";
 import { docsDir, loadDocs, type CopilotDoc } from "./admin-copilot.docs";
+import { CopilotSalesTools } from "./copilot-sales.tools";
+import { phoneFor, type CopilotViewer } from "./copilot-viewer";
 import type { LlmTool } from "./llm.types";
 
 const DAY = 86_400_000;
@@ -38,9 +40,17 @@ const hostOf = (url: string) => {
   }
 };
 
+/** La configuración de la cuenta la mira solo un administrador. */
+const ADMIN_ONLY = new Set(["account_overview", "ai_agents", "team", "pipelines", "meta_leads", "recent_problems"]);
+
 /**
- * Herramientas del copiloto del administrador. TODAS leen y ninguna escribe:
- * el copiloto explica y diagnostica, los cambios los hace la persona.
+ * Herramientas del copiloto. TODAS leen y ninguna escribe: el copiloto
+ * explica, diagnostica y aconseja; los cambios y los envíos los hace la persona.
+ *
+ * Tres grupos: la documentación y buscar contactos (todo el equipo), las de
+ * ventas (CopilotSalesTools, todo el equipo según sus secciones) y las de
+ * configuración de la cuenta (solo administradores). Lo que ve un vendedor se
+ * acota a su alcance (CopilotViewer).
  *
  * Nunca devuelven claves, tokens ni secretos: de las integraciones solo se
  * dice si están configuradas. Las consultas van por el cliente de Prisma con
@@ -56,6 +66,7 @@ export class AdminCopilotTools {
     private readonly prisma: PrismaService,
     private readonly settings: AiSettingsService,
     private readonly tenant: TenantService,
+    private readonly sales: CopilotSalesTools,
   ) {}
 
   docs(): CopilotDoc[] {
@@ -68,10 +79,11 @@ export class AdminCopilotTools {
     return this.docsCache;
   }
 
-  definitions(): LlmTool[] {
+  /** Las consultas que tiene quien pregunta: las de configuración, solo un administrador. */
+  definitions(viewer: CopilotViewer): LlmTool[] {
     const slugs = this.docs().map((d) => d.slug);
     const none = { type: "object", properties: {}, additionalProperties: false };
-    return [
+    const all: LlmTool[] = [
       ...(slugs.length
         ? [
             {
@@ -138,11 +150,14 @@ export class AdminCopilotTools {
           additionalProperties: false,
         },
       },
+      ...this.sales.definitions(viewer),
     ];
+    return viewer.isAdmin ? all : all.filter((t) => !ADMIN_ONLY.has(t.name));
   }
 
-  /** Cómo se le enseña al administrador lo que se consultó. */
+  /** Cómo se le enseña a la persona lo que se consultó. */
   label(name: string, input: Record<string, unknown>): string {
+    if (this.sales.has(name)) return this.sales.label(name, input);
     switch (name) {
       case "read_doc": {
         const doc = this.docs().find((d) => d.slug === input.slug);
@@ -167,9 +182,13 @@ export class AdminCopilotTools {
     }
   }
 
-  async run(name: string, input: Record<string, unknown>): Promise<string> {
+  async run(name: string, input: Record<string, unknown>, viewer: CopilotViewer): Promise<string> {
+    // El modelo solo recibe las consultas de su rol, pero no se confía en eso.
+    if (ADMIN_ONLY.has(name) && !viewer.isAdmin) {
+      return "Esta consulta es solo para administradores: la configuración de la cuenta la lleva un administrador.";
+    }
     try {
-      const out = await this.dispatch(name, input);
+      const out = await this.dispatch(name, input, viewer);
       const text = typeof out === "string" ? out : JSON.stringify(out);
       return text.length > MAX_OUTPUT ? `${text.slice(0, MAX_OUTPUT)}… (recortado)` : text;
     } catch (e) {
@@ -178,7 +197,8 @@ export class AdminCopilotTools {
     }
   }
 
-  private dispatch(name: string, input: Record<string, unknown>): Promise<unknown> | unknown {
+  private dispatch(name: string, input: Record<string, unknown>, viewer: CopilotViewer): Promise<unknown> | unknown {
+    if (this.sales.has(name)) return this.sales.run(name, input, viewer);
     switch (name) {
       case "read_doc":
         return this.readDoc(String(input.slug ?? ""));
@@ -193,7 +213,7 @@ export class AdminCopilotTools {
       case "meta_leads":
         return this.metaLeads();
       case "find_contacts":
-        return this.findContacts(String(input.query ?? ""));
+        return this.findContacts(String(input.query ?? ""), viewer);
       case "recent_problems":
         return this.recentProblems(Number(input.days) || 7);
       default:
@@ -627,21 +647,27 @@ export class AdminCopilotTools {
   }
 
   // ── Contactos ───────────────────────────────────────────────
-  private async findContacts(raw: string) {
+  private async findContacts(raw: string, viewer: CopilotViewer) {
     const q = raw.trim().slice(0, 80);
     if (q.length < 2) return "Escribe al menos 2 letras o 6 dígitos.";
     const digits = q.replace(/\D/g, "");
     const byPhone = digits.length >= 6;
 
+    // Un vendedor solo encuentra los contactos de su alcance, y de ellos los chats que puede abrir.
     const contacts = await this.prisma.contact.findMany({
-      where: byPhone
-        ? { phone: { contains: digits } }
-        : {
-            OR: [
-              { name: { contains: q, mode: "insensitive" } },
-              { waUsername: { contains: q, mode: "insensitive" } },
-            ],
-          },
+      where: {
+        AND: [
+          ...(viewer.contactWhere ? [viewer.contactWhere] : []),
+          byPhone
+            ? { phone: { contains: digits } }
+            : {
+                OR: [
+                  { name: { contains: q, mode: "insensitive" as const } },
+                  { waUsername: { contains: q, mode: "insensitive" as const } },
+                ],
+              },
+        ],
+      },
       take: 5,
       orderBy: { updatedAt: "desc" },
       select: {
@@ -654,6 +680,7 @@ export class AdminCopilotTools {
         source: { select: { name: true } },
         tags: { select: { tag: { select: { name: true } } } },
         conversations: {
+          where: viewer.conversationWhere ?? {},
           orderBy: { updatedAt: "desc" },
           take: 3,
           select: {
@@ -696,8 +723,11 @@ export class AdminCopilotTools {
       },
     });
 
-    // Leads de formularios que no llegaron a contacto (sin teléfono o con error).
-    const pageIds = (await this.prisma.metaPage.findMany({ select: { pageId: true } })).map((p) => p.pageId);
+    // Leads de formularios que no llegaron a contacto (sin teléfono o con error):
+    // no son de nadie todavía, así que los mira solo el administrador.
+    const pageIds = viewer.isAdmin
+      ? (await this.prisma.metaPage.findMany({ select: { pageId: true } })).map((p) => p.pageId)
+      : [];
     const orphanLeads = pageIds.length
       ? await this.prisma.metaLead.findMany({
           where: {
@@ -719,7 +749,7 @@ export class AdminCopilotTools {
     return {
       contactos: contacts.map((c) => ({
         nombre: c.name,
-        telefono: c.phone,
+        telefono: phoneFor(viewer, c.phone),
         procedencia: c.originDetail ? `${c.origin}: ${c.originDetail}` : c.origin,
         fuente: c.source?.name ?? null,
         etiquetas: c.tags.map((t) => t.tag.name),
@@ -758,15 +788,19 @@ export class AdminCopilotTools {
           cuando: iso(l.createdAt),
         })),
       })),
-      leadsSinContacto: orphanLeads.map((l) => ({
-        formulario: l.formName,
-        estado: l.status,
-        error: l.error,
-        nombre: l.name,
-        telefono: l.phone,
-        email: l.email,
-        cuando: iso(l.createdAt),
-      })),
+      ...(viewer.isAdmin
+        ? {
+            leadsSinContacto: orphanLeads.map((l) => ({
+              formulario: l.formName,
+              estado: l.status,
+              error: l.error,
+              nombre: l.name,
+              telefono: l.phone,
+              email: l.email,
+              cuando: iso(l.createdAt),
+            })),
+          }
+        : {}),
       ...(contacts.length === 5 ? { nota: "Hay más coincidencias: pide un dato más concreto." } : {}),
     };
   }

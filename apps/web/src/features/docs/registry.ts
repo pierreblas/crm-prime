@@ -22,6 +22,7 @@ export const DOCS: DocEntry[] = [
   { group: "Primeros pasos", slug: "equipo", file: "equipo.md", title: "Equipo y permisos", summary: "Qué ve cada persona: fuentes, chats asignados, secciones y teléfono." },
   { group: "Primeros pasos", slug: "planes", file: "planes.md", title: "Planes y límites", summary: "Qué incluye cada plan en la nube y cómo cambiarlo." },
   { group: "Uso diario", slug: "bandeja", file: "bandeja.md", title: "Bandeja", summary: "Conversaciones, asignación, etiquetas y los dos modos de la IA." },
+  { group: "Uso diario", slug: "copiloto", file: "copiloto.md", title: "Copiloto", summary: "La IA que ayuda a tu equipo a vender: a quién atender, qué responder y cómo va el mes." },
   { group: "Uso diario", slug: "embudos", file: "embudos.md", title: "Embudos", summary: "Varios embudos, entrada automática desde WhatsApp y descarte." },
   { group: "Uso diario", slug: "agenda", file: "agenda.md", title: "Agenda", summary: "Servicios, horarios y citas, también reservadas por la IA." },
   { group: "Uso diario", slug: "catalogo", file: "catalogo.md", title: "Catálogo de productos", summary: "Productos y campos, importar desde Excel y conectar WooCommerce, Shopify o Google Sheets." },

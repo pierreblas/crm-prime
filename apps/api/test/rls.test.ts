@@ -2443,16 +2443,14 @@ test("correo: el buzón, el envío desde la cola y la baja pública funcionan co
   }
 });
 
-test("copiloto gratis: con el rol restringido no entra al cupo ni al informe, se cuenta aparte y otra empresa no lo ve", async () => {
+// Las preguntas gratis del copiloto dejaron de darse en noviembre de 2026, pero
+// lo ya guardado se sigue leyendo así: un mes anterior se ve como fue.
+test("preguntas gratis antiguas del copiloto: con el rol restringido no entran al cupo ni al informe, se cuentan aparte y otra empresa no las ve", async () => {
   const { AiUsageService } = await import("../src/modules/ai/ai-usage.service");
-  const { AiSettingsService } = await import("../src/modules/ai/ai-settings.service");
   const { PlatformService } = await import("../src/modules/platform/platform.service");
   const env = { AI_INCLUDED: process.env.AI_INCLUDED, OPENAI_API_KEY: process.env.OPENAI_API_KEY, AI_SHARED_KEYS: process.env.AI_SHARED_KEYS };
   Object.assign(process.env, { AI_INCLUDED: "true", OPENAI_API_KEY: "sk-de-la-plataforma", AI_SHARED_KEYS: "" });
-  const packs = { extra: async () => ({ remaining: 0, usedThisMonth: 0, nextExpiresAt: null }), settle: async () => 0 };
   const usageA = new AiUsageService(prisma, { orgId: () => "o_a" } as any);
-  const settingsA = new AiSettingsService(prisma, { orgId: () => "o_a" } as any, usageA, packs as any);
-  const settingsB = new AiSettingsService(prisma, { orgId: () => "o_b" } as any, new AiUsageService(prisma, { orgId: () => "o_b" } as any), packs as any);
   const colaRota = { getJobCounts: async () => { throw new Error("sin redis"); } } as any;
   const consola = new PlatformService(prisma, {} as any, colaRota, colaRota, colaRota, colaRota, colaRota, colaRota, colaRota);
   try {
@@ -2490,11 +2488,8 @@ test("copiloto gratis: con el rol restringido no entra al cupo ni al informe, se
     assert.equal(informe.courtesy.questions - informeAntes.courtesy.questions, 2);
     assert.equal(informe.courtesy.tokens - informeAntes.courtesy.tokens, 22_000);
 
-    // El contador de la empresa y el de otra empresa.
-    const libreA = await ctx.runInOrg("o_a", () => settingsA.copilotFree());
-    assert.equal(libreA?.used, 2);
-    assert.equal(libreA?.limit, 200);
-    assert.equal((await ctx.runInOrg("o_b", () => settingsB.copilotFree()))?.used, 0, "otra empresa empieza en cero");
+    // Otra empresa no ve nada de esto.
+    assert.equal((await ctx.runInOrg("o_b", () => new AiUsageService(prisma, { orgId: () => "o_b" } as any).report("month"))).courtesy.questions, 0);
     await ctx.runInOrg("o_b", async () => {
       const filas: any[] = await prisma.$queryRawUnsafe(`SELECT id FROM admin_copilot_questions`);
       assert.equal(filas.length, 0, "ni con SQL crudo ve las preguntas de otra empresa");

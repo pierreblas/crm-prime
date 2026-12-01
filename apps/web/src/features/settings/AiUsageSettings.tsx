@@ -139,8 +139,9 @@ function MonthCounter() {
 }
 
 /**
- * Las preguntas gratis del copiloto del administrador: las paga Driony, así que
- * no están en el informe. Se dicen en una línea para que nadie piense que faltan.
+ * Las preguntas gratis que tuvo el copiloto hasta noviembre de 2026: las pagó
+ * Driony, así que no están en el informe. Solo aparece al mirar un periodo que
+ * las tenga, para que nadie piense que faltan; hoy el copiloto gasta como el resto.
  */
 function CourtesyNote({ data }: { data: AiUsageReport }) {
   if (!data.courtesy.questions) return null;
@@ -152,7 +153,7 @@ function CourtesyNote({ data }: { data: AiUsageReport }) {
         <strong>
           {num(n)} {n === 1 ? "pregunta gratis" : "preguntas gratis"} al copiloto
         </strong>{" "}
-        en este periodo. Las paga Driony: no gastan tus tokens ni tu clave, y por eso no aparecen abajo.
+        en este periodo. Las pagó Driony: no gastaron tus tokens ni tu clave, y por eso no aparecen abajo.
       </span>
     </p>
   );

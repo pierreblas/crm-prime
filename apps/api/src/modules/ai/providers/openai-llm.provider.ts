@@ -56,19 +56,15 @@ export class OpenAILLMProvider implements LLMProvider {
     private readonly usage: AiUsageService,
   ) {}
 
-  private async config(courtesy = false): Promise<{
+  private async config(): Promise<{
     apiKey: string;
     model: string;
     baseUrl: string;
     included: boolean;
     billingMode: OrgAiBillingMode;
-    courtesy: boolean;
   }> {
-    // Una pregunta gratis del copiloto del administrador va con la IA de Driony,
-    // y si no la hay se dice: nunca cae en la clave de la empresa sin avisar.
     // Este adaptador es el chat: con clave propia nunca se le presta la de Driony.
-    const c = courtesy ? this.settings.courtesyCreds() : await this.settings.resolveFor("openai", { purpose: "chat" });
-    if (!c) throw new Error("La IA gratis del copiloto no está disponible en este servidor.");
+    const c = await this.settings.resolveFor("openai", { purpose: "chat" });
     if (!c.apiKey) {
       throw new Error(
         "Falta la API key de OpenAI. Configúrala en Ajustes › Inteligencia Artificial.",
@@ -81,12 +77,11 @@ export class OpenAILLMProvider implements LLMProvider {
         (c.baseUrl ?? env("OPENAI_BASE_URL") ?? "https://api.openai.com/v1").replace(/\/+$/, ""),
       included: !!c.included,
       billingMode: c.billingMode,
-      courtesy: !!c.courtesy,
     };
   }
 
   async generate(req: LlmRequest): Promise<LlmResponse> {
-    const cfg = await this.config(!!req.courtesy);
+    const cfg = await this.config();
     // Lo fijo primero y lo variable (contacto, conocimiento) al final: OpenAI
     // cachea el prefijo idéntico a partir de 1.024 tokens y cobra la mitad.
     const knowledgeText = req.knowledge?.length
@@ -149,7 +144,6 @@ export class OpenAILLMProvider implements LLMProvider {
       },
       model: data.model ?? cfg.model,
       billingMode: cfg.billingMode,
-      courtesy: cfg.courtesy,
       requestId: data.id ?? null,
     };
   }

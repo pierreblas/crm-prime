@@ -1,6 +1,5 @@
 import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from "@nestjs/common";
 import {
-  Role,
   adminCopilotRequestSchema,
   copilotAskSchema,
   copilotRewriteSchema,
@@ -16,9 +15,7 @@ import {
   type CopilotSummary,
 } from "@crm/shared";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
-import { Roles } from "../../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
-import { RolesGuard } from "../../common/guards/roles.guard";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
 import { AdminCopilotService } from "./admin-copilot.service";
 import { CopilotService } from "./copilot.service";
@@ -38,11 +35,13 @@ export class CopilotController {
     return this.copilot.status();
   }
 
-  /** Copiloto del administrador: el chat de ayuda de toda la app. Solo lee. */
+  /**
+   * El copiloto de la cabecera: ventas y ayuda, para todo el equipo. Solo lee,
+   * y a cada uno le enseña lo que puede ver (el servicio acota por sus
+   * permisos). La ruta conserva el nombre de cuando era solo del administrador.
+   */
   @Post("admin-copilot")
   @HttpCode(200)
-  @UseGuards(RolesGuard)
-  @Roles(Role.ADMIN)
   askAdmin(
     @Body(new ZodValidationPipe(adminCopilotRequestSchema)) body: AdminCopilotRequest,
     @CurrentUser() user: AccessTokenClaims,

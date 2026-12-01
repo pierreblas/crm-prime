@@ -2536,7 +2536,7 @@ export async function copilotSummary(conversationId: string): Promise<CopilotSum
   return res.json();
 }
 
-/** Copiloto del administrador (solo ADMIN): pregunta con el hilo entero. */
+/** El Copiloto de la cabecera (todo el equipo): pregunta con el hilo entero. */
 export async function askAdminCopilot(input: AdminCopilotRequest): Promise<AdminCopilotReply> {
   const res = await bffFetch("/api/bff/ai/admin-copilot", json(input));
   if (!res.ok) throw new Error(await errorMessage(res, "El copiloto no pudo responder"));

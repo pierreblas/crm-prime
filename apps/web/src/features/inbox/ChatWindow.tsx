@@ -50,6 +50,7 @@ import { AdReferralCard } from "./AdReferralCard";
 import { AiModeSwitch } from "./AiModeSwitch";
 import { Composer } from "./Composer";
 import { ContactPanel, type ContactPanelTab } from "./ContactPanel";
+import { COPILOT_DRAFT_EVENT } from "@/features/copilot/draftEvent";
 import { useAiStatus } from "@/features/copilot/useAiStatus";
 import { copilotRewrite } from "@/lib/bff";
 import type { RewriteMode } from "@crm/shared";
@@ -132,6 +133,20 @@ export function ChatWindow({
   const [beforeRewrite, setBeforeRewrite] = useState<string | null>(null);
   const { data: aiStatus } = useAiStatus();
   const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  // Un mensaje que propuso el copiloto de la cabecera llega al cuadro de
+  // mensaje como cualquier reescritura: se puede deshacer, y enviarlo es cosa
+  // de quien atiende.
+  useEffect(() => {
+    function onDraft(e: Event) {
+      const draft = (e as CustomEvent<{ text?: unknown }>).detail?.text;
+      if (typeof draft !== "string" || !draft.trim()) return;
+      setBeforeRewrite(text || null);
+      setText(draft);
+    }
+    window.addEventListener(COPILOT_DRAFT_EVENT, onDraft);
+    return () => window.removeEventListener(COPILOT_DRAFT_EVENT, onDraft);
+  }, [text]);
 
   // La cuenta atrás de la ventana se recalcula cada minuto; si no, un "quedan
   // 3 h" se queda congelado toda la tarde en la pantalla de quien no recarga.

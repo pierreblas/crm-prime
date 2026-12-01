@@ -6759,7 +6759,7 @@ code {
 }
 .admin-copilot__example:hover { border-color: rgb(var(--cyan-rgb) / 0.7); background: var(--accent-soft); }
 .admin-copilot__note {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 6px;
   margin: 0 !important;
@@ -6888,24 +6888,17 @@ code {
 .admin-copilot__send:disabled { opacity: 0.45; cursor: not-allowed; }
 .admin-copilot__hint { margin: 0; padding: 0 14px 12px; font-size: 11.5px; color: var(--muted); }
 
-/* Preguntas gratis del mes: en el botón, un anillo como el de la foto (se vacía
-   al gastarlas); en el panel, una franja encima de donde se escribe. */
-.admin-copilot-trigger__ring { flex-shrink: 0; }
-.admin-copilot-trigger__ring .ring__inner { color: var(--cyan); }
-.admin-copilot-trigger[data-copilot-ring="none"] .ring__inner { color: var(--warning); }
-.admin-copilot__free { display: flex; flex-direction: column; gap: 7px; margin: 0 14px 10px; padding: 9px 11px; border: 1px solid rgb(var(--cyan-rgb) / 0.32); background: rgb(var(--cyan-rgb) / 0.06); }
-.admin-copilot__free-text { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
-.admin-copilot__free-text strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-.admin-copilot__free-track { display: block; height: 3px; background: rgb(var(--cyan-rgb) / 0.18); overflow: hidden; }
-.admin-copilot__free-track > i { display: block; height: 100%; background: var(--cyan-fill); transform-origin: left center; transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
-.admin-copilot__free.is-low,
-.admin-copilot__free.is-none { border-color: var(--warning-border); background: var(--warning-soft); }
-.admin-copilot__free.is-low .admin-copilot__free-track > i { background: var(--warning); }
-.admin-copilot__free.is-low .admin-copilot__free-track { background: rgb(var(--amber-rgb) / 0.2); }
-.admin-copilot__free.is-none .admin-copilot__free-text { color: var(--warning); }
-@media (prefers-reduced-motion: reduce) {
-  .admin-copilot__free-track > i { transition: none; }
-}
+/* Un mensaje que el copiloto propone para el cliente: se ve como saldrá (el
+   color de lo que envía el equipo) y debajo, qué hacer con él. Nunca se envía solo. */
+.admin-copilot__a pre { margin: 0 0 10px; padding: 10px 12px; background: var(--surface); overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+.admin-copilot__a pre code { padding: 0; background: none; }
+.admin-copilot__draft { display: grid; justify-items: start; gap: 7px; margin: 4px 0 12px; }
+.admin-copilot__draft-label { font-size: 12px; color: var(--muted); }
+.admin-copilot__a .admin-copilot__draft-text { margin: 0; max-width: 100%; padding: 9px 12px; border-radius: var(--bubble-out-r); background: var(--bubble-out); font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.admin-copilot__draft-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-copilot__draft-actions .btn { display: inline-flex; align-items: center; gap: 5px; }
+.admin-copilot__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.admin-copilot__note + .admin-copilot__note { margin-top: 6px !important; }
 
 @media (max-width: 640px) {
   .admin-copilot { width: 100vw; border-left: none; }
@@ -6991,8 +6984,7 @@ button[style*="background:var(--accent)"]:focus-visible {
 .chat-review__track,
 .theme-seg,
 .docs-theme,
-.sim__bar,
-.admin-copilot__free-track { border-radius: var(--r-pill); }
+.sim__bar { border-radius: var(--r-pill); }
 .prod-card__check,
 .prod-card__open,
 .prod-table__thumb,
@@ -7071,7 +7063,7 @@ button[style*="background:var(--accent)"]:focus-visible {
 .correct__chosen,
 .correct__chat,
 .correct__measure,
-.admin-copilot__free,
+.admin-copilot__a pre,
 .ad-sales__total,
 .ad-sales__meta,
 .sw-facts > div,

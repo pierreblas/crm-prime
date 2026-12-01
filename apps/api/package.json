@@ -77,6 +77,7 @@
     "test:leadingest": "tsx --test test/lead-ingest.test.ts",
     "test:improve": "tsx --test test/agent-improve.test.ts",
     "test:admincopilot": "tsx --test test/admin-copilot.test.ts",
+    "test:copilotsales": "tsx --test test/copilot-sales.test.ts",
     "test:implpricing": "tsx --test test/implementation-pricing.test.ts",
     "test:implquotes": "tsx --test test/implementation-quotes.test.ts",
     "test:platformguard": "tsx --test test/platform-guard.test.ts",

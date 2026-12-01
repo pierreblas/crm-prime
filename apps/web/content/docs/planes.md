@@ -30,7 +30,7 @@ Al terminar la prueba tu empresa sigue en el plan **Gratis**, sin cortar ni borr
 
 ## IA incluida y tokens extra
 
-Sin configurar nada, el agente usa la **IA de Driony** con el cupo de tu plan. Se mide en **tokens**, los mismos que Driony paga al proveedor: sin créditos inventados ni cobro por conversación. Todo lo que hace la IA sale del mismo cupo: el agente y sus seguimientos, el copiloto del chat, los asistentes de redacción y de flujos, las preguntas sin respuesta, y los audios e imágenes de los clientes (un minuto de audio son unos 25.000 tokens). La única excepción es el copiloto de ayuda (abajo). Entrada y salida cuentan por igual. De media, una conversación atendida por el agente gasta unos 20.000 tokens. El cupo vuelve a empezar el día 1 de cada mes.
+Sin configurar nada, el agente usa la **IA de Driony** con el cupo de tu plan. Se mide en **tokens**, los mismos que Driony paga al proveedor: sin créditos inventados ni cobro por conversación. Todo lo que hace la IA sale del mismo cupo: el agente y sus seguimientos, el Copiloto de la cabecera y el del chat, los asistentes de redacción y de flujos, las preguntas sin respuesta, y los audios e imágenes de los clientes (un minuto de audio son unos 25.000 tokens). Entrada y salida cuentan por igual. De media, una conversación atendida por el agente gasta unos 20.000 tokens. El cupo vuelve a empezar el día 1 de cada mes.
 
 Lo que te queda del mes se ve **arriba a la derecha, junto a tu foto**: «Quedan 7,7 M». Funciona como una batería: la barra de esa ficha y el **círculo alrededor de tu foto** empiezan llenos el día 1 y se vacían a medida que la IA trabaja. Se ponen ámbar cuando queda el 20 %, más al 5 % y rojo al acabarse; al pulsar la ficha ves cuánto te queda, cuánto usaste, cuándo se recarga y, si eres administrador, cómo ampliarlo. Cuando queda el 20 %, el 5 % y al acabarse, los administradores ven también un aviso debajo de la cabecera. El mismo contador está arriba de **Ajustes › Consumo de IA**.
 
@@ -42,13 +42,11 @@ Al gastar el cupo, el agente **termina las conversaciones que ya atendía** ese 
 - **Tu propia clave.** Conecta tu clave de OpenAI, Anthropic o cualquier API compatible en **Ajustes › Inteligencia Artificial**: Driony no le pone límite de tokens, eliges el modelo de cada agente y pagas a tu proveedor a su precio, sin margen nuestro.
 - **Un plan mayor**, con más tokens incluidos.
 
-### El copiloto de ayuda: 200 preguntas gratis al mes
+### El Copiloto gasta del mismo cupo
 
-El botón **Copiloto** de la cabecera (el que explica cómo se configura Driony y mira por qué algo no funciona) es la ayuda del producto: **las primeras 200 preguntas de cada mes son gratis** para tu empresa. Las paga Driony, no gastan tus tokens ni tu clave, sea cual sea tu plan, y funcionan aunque tu cupo esté gastado.
+El botón **Copiloto** de la cabecera (el que ayuda a tu equipo a vender y a usar Driony, ver [Copiloto](/docs/copiloto)) usa la IA de tu empresa como todo lo demás: los tokens de tu plan o tu propia clave, desde la primera pregunta. Una pregunta sencilla gasta unos pocos miles de tokens; una que lee un chat largo, más. Con el cupo gastado se detiene, igual que el copiloto del chat. En **Consumo de IA** aparece como «Copiloto».
 
-El botón lleva un **anillo que se vacía** a medida que se usan, y al abrirlo ves cuántas te quedan («Te quedan 163 de 200 preguntas gratis este mes»). Cuando quedan 20 se pone ámbar. Pasadas las 200, las siguientes salen de tu IA como el resto (tus tokens o tu clave) hasta el día 1, cuando vuelven las 200. En **Consumo de IA** las gratis aparecen aparte, en una línea, porque no te cuestan.
-
-Las preguntas gratis usan siempre la IA de Driony, también si tienes tu propia clave. El copiloto del chat (el de la bandeja, que sugiere respuestas y resume) no es gratis: es trabajo de venta y gasta tu cupo como el agente.
+Hasta noviembre de 2026 las primeras 200 preguntas de cada mes eran gratis; ya no. Si miras un mes anterior en Consumo de IA, esas preguntas siguen apareciendo aparte, porque no te costaron.
 
 Además del cupo hay un **tope de seguridad en dólares** que protege de bucles o abusos (por ejemplo, mucha salida, que cuesta más que la entrada); en un uso normal no se alcanza. Si se alcanzara, la IA de Driony se pausa hasta el mes siguiente y los chats pasan a tu equipo. Los tokens extra suben ese tope.
 
@@ -59,8 +57,7 @@ Una sola modalidad por empresa: **IA incluida** (sin clave propia) o **tu propia
 | Función | Con la IA incluida | Con tu propia clave |
 |---|---|---|
 | Agente automático y seguimientos que redacta la IA | Clave de Driony con su modelo fijo (el mismo para todos los agentes, en modo «Rápido»); sus tokens salen del cupo | Tu clave y el modelo que elijas en cada agente; sin límite de tokens de Driony. Si el modelo es de un proveedor del que no tienes clave, responde con tu otra clave y el modelo de Ajustes, nunca con la de Driony |
-| Copiloto del chat, asistentes de redacción y de flujos, preguntas sin respuesta, memoria del cliente | Clave de Driony; sus tokens salen del cupo | Tu clave |
-| Copiloto de ayuda (botón de la cabecera) | Las primeras 200 preguntas del mes, gratis con la clave de Driony; después, del cupo | Las primeras 200 del mes, gratis con la clave de Driony; después, tu clave |
+| Copiloto de la cabecera, copiloto del chat, asistentes de redacción y de flujos, preguntas sin respuesta, memoria del cliente | Clave de Driony; sus tokens salen del cupo | Tu clave |
 | Indexar y buscar en el conocimiento, transcribir audios, describir imágenes | Clave de OpenAI de Driony; sus tokens salen del cupo (indexar sigue aunque esté gastado) | Tu clave de **OpenAI**. Si solo tienes clave de Anthropic, estas tres funciones siguen usando la de Driony y gastan tu cupo: es la única mezcla entre las dos modalidades |
 
 En **Consumo de IA** lo que corrió con la clave de Driony aparece separado de lo que corrió con la tuya, siempre estimado a precio de lista.

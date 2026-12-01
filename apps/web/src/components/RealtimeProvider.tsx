@@ -21,6 +21,8 @@ interface RealtimeCtx {
   requestPermission: () => Promise<void>;
   /** La bandeja dice qué chat tiene abierto: de ese no se avisa. */
   setOpenConversation: (id: string | null) => void;
+  /** El chat abierto en la bandeja (null fuera de ella): el copiloto lo toma como «este cliente». */
+  openConversation: string | null;
 }
 
 const Ctx = createContext<RealtimeCtx>({
@@ -31,6 +33,7 @@ const Ctx = createContext<RealtimeCtx>({
   setSound: () => undefined,
   requestPermission: async () => undefined,
   setOpenConversation: () => undefined,
+  openConversation: null,
 });
 
 export const useRealtimeCtx = (): RealtimeCtx => useContext(Ctx);
@@ -48,6 +51,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   const t = useT();
   const pathname = usePathname();
   const openRef = useRef<string | null>(null);
+  const [openConversation, setOpenId] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const soundRef = useRef(true);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
@@ -161,10 +165,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
   const setOpenConversation = useCallback((id: string | null) => {
     openRef.current = id;
+    setOpenId(id);
   }, []);
 
   return (
-    <Ctx.Provider value={{ connected, unread, soundEnabled, permission, setSound, requestPermission, setOpenConversation }}>
+    <Ctx.Provider value={{ connected, unread, soundEnabled, permission, setSound, requestPermission, setOpenConversation, openConversation }}>
       {children}
     </Ctx.Provider>
   );

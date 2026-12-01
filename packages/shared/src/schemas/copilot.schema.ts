@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { adminCopilotFreeSchema, aiIncludedSchema } from "../ai-usage.js";
+import { aiIncludedSchema } from "../ai-usage.js";
 
 /**
  * Copiloto de Driony: la IA que ayuda al equipo (no la que responde sola).
@@ -36,8 +36,6 @@ export const aiStatusSchema = z.object({
    * API es anterior y no lo dice.
    */
   keys: z.object({ openai: z.boolean(), anthropic: z.boolean() }).nullable().default(null),
-  /** Preguntas gratis del copiloto del administrador este mes; null donde no aplica (sin IA de Driony). */
-  copilotFree: adminCopilotFreeSchema.nullable().default(null),
 });
 export type AiStatus = z.infer<typeof aiStatusSchema>;
 
@@ -81,10 +79,13 @@ export interface CopilotAskResult {
   answer: string;
 }
 
-// ── Copiloto del administrador ────────────────────────────────
-// Chat de ayuda de toda la app (solo ADMIN): explica Driony con la
-// documentación y mira la configuración de la cuenta para diagnosticar.
-// Solo lee: los cambios los hace el administrador con los pasos que le da.
+// ── Copiloto (el botón de la cabecera) ────────────────────────
+// El chat de toda la app, para administradores y vendedores: ayuda a vender
+// (a quién atender, qué responder, cómo va el embudo) y a usar Driony (con la
+// documentación y, para el administrador, la configuración de la cuenta).
+// Solo lee: redacta y recomienda; los cambios y los envíos los hace la persona.
+// Gasta la IA de la empresa (sus tokens del plan o su clave), como el resto.
+// Los nombres siguen diciendo «admin» porque nació solo para administradores.
 export const adminCopilotTurnSchema = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().trim().min(1).max(8000),
@@ -100,6 +101,13 @@ export const adminCopilotRequestSchema = z.object({
     .refine((m) => m[m.length - 1]?.role === "user", "El último mensaje debe ser una pregunta"),
   /** Pantalla desde la que pregunta (ruta y query), para entender «aquí». */
   path: z.string().max(300).optional(),
+  /** El chat que tiene abierto en la bandeja, para entender «este cliente». Se comprueba su alcance al leerlo. */
+  conversationId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .optional(),
+  /** Zona horaria del navegador: las horas se le dicen en la suya. */
+  timeZone: z.string().max(64).optional(),
 });
 export type AdminCopilotRequest = z.infer<typeof adminCopilotRequestSchema>;
 
@@ -109,8 +117,6 @@ export interface AdminCopilotReply {
   consulted: string[];
   provider: string;
   model: string;
-  /** Esta respuesta fue de las gratis (la pagó Driony). */
-  free: boolean;
 }
 
 // ── Memoria del cliente ───────────────────────────────────────

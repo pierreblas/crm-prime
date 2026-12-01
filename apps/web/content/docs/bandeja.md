@@ -22,7 +22,7 @@ El botón **Detalles** abre, al lado del chat, todo lo que se decide sobre el cl
 - **Etiquetas**: la × quita una; las sugerencias de debajo ponen una existente de un toque; escribe un nombre nuevo y pulsa Enter para crearla. Las etiquetas también disparan los flujos con «Se le pone una etiqueta».
 - **Fuente**, **campos del negocio** (los personalizados de Contactos) y **notas** internas.
 
-La pestaña **Copiloto** del mismo panel resume la conversación y responde preguntas sobre el cliente. En pantallas estrechas el panel se superpone al chat; tócalo fuera para cerrarlo.
+La pestaña **Copiloto** del mismo panel resume la conversación y responde preguntas sobre el cliente. Para que te proponga qué responder, a quién atender primero o cómo va tu mes, usa el botón **Copiloto** de la cabecera (ver [Copiloto](/docs/copiloto)): con este chat abierto, «este cliente» es este. En pantallas estrechas el panel se superpone al chat; tócalo fuera para cerrarlo.
 
 ## Copilot y Autopilot
 

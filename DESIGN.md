@@ -248,8 +248,9 @@ Meta. El robot del piloto automático va en la esquina de arriba. La regla está
 ### Navegación
 Barra lateral con grupos en 12px sin mayúsculas. Activo = lima llena con tinta petróleo; su
 insignia se invierte. Alrededor del avatar va el consumo de IA del mes en un anillo de 2px
-(aguamarina, ámbar desde el 80 %, rojo al tope); el botón «Copiloto» lleva el mismo anillo con
-las preguntas gratis del mes, que se vacía. En el celular el menú sale como cajón (portal).
+(aguamarina, ámbar desde el 80 %, rojo al tope); el botón «Copiloto» va sin anillo, porque gasta
+de ese mismo consumo. Un mensaje que el Copiloto propone para el cliente se ve como saldrá (burbuja
+de lo enviado) con «Usar en el chat» (soft) y «Copiar» (ghost) debajo. En el celular el menú sale como cajón (portal).
 
 ### Correo
 Los del sistema (`system-email.ts`): cabecera petróleo, filete lima, tarjeta blanca y botón lima

@@ -1,21 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AdminCopilotFree, AdminCopilotReply } from "@crm/shared";
+import type { AdminCopilotReply } from "@crm/shared";
 import { askAdminCopilot } from "@/lib/bff";
 import { NavIcon } from "@/components/NavIcons";
-import { useLocale, useT } from "@/i18n/I18nProvider";
+import { useRealtimeCtx } from "@/components/RealtimeProvider";
+import { useT } from "@/i18n/I18nProvider";
+import type { MessageKey } from "@/i18n/translate";
+import { COPILOT_DRAFT_EVENT } from "./draftEvent";
 import { useAiStatus } from "./useAiStatus";
-import { ProgressRing } from "@/features/onboarding/ProgressRing";
-
-/** Quedan pocas: el contador se pone ámbar para que no sorprenda. */
-const FREE_LOW = 20;
-const freeLevel = (f: AdminCopilotFree) => (f.used >= f.limit ? "none" : f.limit - f.used <= FREE_LOW ? "low" : "ok");
 
 type Turn = {
   role: "user" | "assistant";
@@ -31,7 +29,14 @@ type Turn = {
 // se guardan en la pestaña para que navegar desde un enlace no lo borre.
 const STORE = "driony.adminCopilot";
 const MAX_TURNS = 40;
-const EXAMPLES = ["ex1", "ex2", "ex3", "ex4"] as const;
+/** Los bloques ```mensaje de una respuesta son mensajes para el cliente, listos para enviar. */
+const DRAFT_LANG = "language-mensaje";
+
+/** Con qué empezar, según quién pregunta: un vendedor vende; un administrador, además, configura. */
+const EXAMPLES: Record<"admin" | "seller", readonly MessageKey[]> = {
+  seller: ["adminCopilot.exToday", "adminCopilot.exStalled", "adminCopilot.exMonth", "adminCopilot.exWindow"],
+  admin: ["adminCopilot.exTeamToday", "adminCopilot.exTeamMonth", "adminCopilot.exProblems", "adminCopilot.exSetup"],
+};
 
 function load(): { open: boolean; turns: Turn[] } | null {
   try {
@@ -55,20 +60,30 @@ function save(state: { open: boolean; turns: Turn[] }) {
   }
 }
 
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * Copiloto del administrador: el botón de la cabecera y su panel lateral.
- * Responde con la documentación y los datos de la cuenta; solo lee.
+ * El Copiloto: el botón de la cabecera y su panel lateral, para todo el
+ * equipo. Ayuda a vender (a quién atender, qué responder, cómo va el mes) y a
+ * usar Driony; al administrador, además, a configurarlo. Solo lee: lo que
+ * propone para el cliente va como borrador, y lo envía la persona.
  *
  * El panel va en un portal: la cabecera lleva backdrop-filter, que haría de
  * contenedor de un `position: fixed` y lo recortaría a su altura.
  */
-export function AdminCopilot() {
+export function AdminCopilot({ role }: { role?: string }) {
   const t = useT();
-  const locale = useLocale();
   const queryClient = useQueryClient();
   const { data: ai } = useAiStatus();
-  // Las primeras preguntas del mes las paga Driony (null donde no aplica).
-  const free = ai?.copilotFree ?? null;
+  // El chat abierto en la bandeja: «este cliente» para el copiloto, y adonde va un borrador.
+  const { openConversation } = useRealtimeCtx();
+  const kind = role === "ADMIN" ? "admin" : "seller";
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -98,13 +113,15 @@ export function AdminCopilot() {
           .slice(-MAX_TURNS)
           .map(({ role, content }) => ({ role, content: content.slice(0, 8000) })),
         path: `${window.location.pathname}${window.location.search}`,
+        ...(openConversation ? { conversationId: openConversation } : {}),
+        timeZone: browserTimeZone(),
       }),
     onSuccess: (r: AdminCopilotReply) => {
       setTurns((prev) => [
         ...prev,
         { role: "assistant", content: r.reply, consulted: r.consulted, simulated: r.provider === "fake" },
       ]);
-      // El contador de preguntas gratis (y el de tokens, si ya no era gratis) cambió.
+      // Cada pregunta gasta tokens: el medidor de la cabecera cambió.
       void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
     },
     onError: (e) => setTurns((prev) => [...prev, { role: "assistant", content: (e as Error).message, failed: true }]),
@@ -146,44 +163,19 @@ export function AdminCopilot() {
     if (window.matchMedia("(max-width: 640px)").matches) setOpen(false);
   }
 
+  // El borrador pasa al cuadro de mensaje del chat abierto; enviarlo es cosa de la persona.
+  function sendToChat(text: string) {
+    window.dispatchEvent(new CustomEvent(COPILOT_DRAFT_EVENT, { detail: { text } }));
+    onNavigate();
+  }
+
   const last = turns[turns.length - 1];
   const unanswered = !ask.isPending && last?.role === "user";
-
-  const left = free ? Math.max(0, free.limit - free.used) : 0;
-  const level = free ? freeLevel(free) : "ok";
-  // Lo que gastan las preguntas cuando se acaban las gratis: la clave propia o los tokens del plan.
+  // Con un chat abierto, lo primero que se ofrece es ayudar con ese cliente.
+  const examples: readonly MessageKey[] = openConversation
+    ? ["adminCopilot.exThisChat", ...EXAMPLES[kind].slice(0, 3)]
+    : EXAMPLES[kind];
   const usesKey = ai?.source === "own" || ai?.source === "platform";
-  const what = usesKey ? t("adminCopilot.whatKey") : t("adminCopilot.whatTokens");
-  const triggerTitle = !free
-    ? t("adminCopilot.open")
-    : level === "none"
-      ? t("adminCopilot.triggerNone", { limit: free.limit })
-      : t("adminCopilot.triggerFree", { left, limit: free.limit });
-
-  /** El contador del panel, encima de donde se escribe: se ve antes de preguntar. */
-  const freeStrip = free && (
-    <div className={`admin-copilot__free is-${level}`} role="status" data-copilot-free={level}>
-      <p className="admin-copilot__free-text">
-        {level === "none" ? (
-          t("adminCopilot.freeNone", {
-            limit: free.limit,
-            what,
-            date: new Date(free.resetsAt).toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" }),
-          })
-        ) : (
-          <>
-            <strong>{left === 1 ? t("adminCopilot.freeLeftOne", { limit: free.limit }) : t("adminCopilot.freeLeft", { left, limit: free.limit })}</strong>.{" "}
-            {level === "low" ? t("adminCopilot.freeLow", { what }) : usesKey ? t("adminCopilot.freeWhyKey") : t("adminCopilot.freeWhy")}
-          </>
-        )}
-      </p>
-      {level !== "none" && (
-        <span className="admin-copilot__free-track" aria-hidden="true">
-          <i style={{ transform: `scaleX(${Math.min(1, left / free.limit)})` }} />
-        </span>
-      )}
-    </div>
-  );
 
   const panel = (
     <aside
@@ -226,12 +218,12 @@ export function AdminCopilot() {
       <div ref={thread} className="admin-copilot__thread" aria-live="polite">
         {turns.length === 0 ? (
           <div className="admin-copilot__empty">
-            <p>{t("adminCopilot.intro")}</p>
+            <p>{t(kind === "admin" ? "adminCopilot.introAdmin" : "adminCopilot.introSeller")}</p>
             <span className="admin-copilot__try">{t("adminCopilot.tryWith")}</span>
             <div className="admin-copilot__examples">
-              {EXAMPLES.map((k) => (
-                <button key={k} type="button" className="admin-copilot__example" onClick={() => send(t(`adminCopilot.${k}`))}>
-                  {t(`adminCopilot.${k}`)}
+              {examples.map((k) => (
+                <button key={k} type="button" className="admin-copilot__example" onClick={() => send(t(k))}>
+                  {t(k)}
                 </button>
               ))}
             </div>
@@ -239,6 +231,12 @@ export function AdminCopilot() {
               <NavIcon name="lock" size={12} />
               {t("adminCopilot.readOnly")}
             </p>
+            {ai?.ready && (
+              <p className="admin-copilot__note">
+                <NavIcon name="sparkles" size={12} />
+                {t(usesKey ? "adminCopilot.costKey" : "adminCopilot.costTokens")}
+              </p>
+            )}
           </div>
         ) : (
           turns.map((turn, i) =>
@@ -257,7 +255,18 @@ export function AdminCopilot() {
               </div>
             ) : (
               <div key={i} className="admin-copilot__a">
-                <Markdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <CopilotLink href={href} onNavigate={onNavigate}>{children}</CopilotLink> }}>
+                <Markdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    a: ({ href, children }) => <CopilotLink href={href} onNavigate={onNavigate}>{children}</CopilotLink>,
+                    pre: ({ children }) =>
+                      isDraft(children) ? (
+                        <DraftMessage text={textOf(children)} onUse={openConversation ? sendToChat : undefined} />
+                      ) : (
+                        <pre>{children}</pre>
+                      ),
+                  }}
+                >
                   {turn.content}
                 </Markdown>
                 {!!turn.consulted?.length && (
@@ -291,8 +300,6 @@ export function AdminCopilot() {
           </button>
         )}
       </div>
-
-      {freeStrip}
 
       <form
         className="admin-copilot__composer"
@@ -343,30 +350,86 @@ export function AdminCopilot() {
         className="btn btn-soft admin-copilot-trigger"
         aria-expanded={open}
         aria-controls="admin-copilot"
-        title={triggerTitle}
-        aria-label={triggerTitle}
-        data-copilot-ring={free ? level : undefined}
+        title={t("adminCopilot.open")}
+        aria-label={t("adminCopilot.open")}
         onClick={() => (open ? close() : setOpen(true))}
       >
-        {/* Como el anillo de la foto: se vacía a medida que se gastan las preguntas gratis. */}
-        {free ? (
-          <ProgressRing
-            pct={level === "none" ? null : left / free.limit}
-            size={22}
-            stroke={2}
-            color={level === "low" ? "var(--warning)" : "var(--cyan)"}
-            track={level === "none" ? "var(--warning)" : "rgb(var(--cyan-rgb) / 0.22)"}
-            className="admin-copilot-trigger__ring"
-          >
-            <NavIcon name="sparkles" size={12} />
-          </ProgressRing>
-        ) : (
-          <NavIcon name="sparkles" size={16} />
-        )}
+        <NavIcon name="sparkles" size={16} />
         <span className="admin-copilot-trigger__label">{t("adminCopilot.open")}</span>
       </button>
       {mounted && open && createPortal(panel, document.body)}
     </>
+  );
+}
+
+/** El texto de lo que hay dentro de un bloque de código de la respuesta. */
+function textOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement(node)) return textOf((node.props as { children?: ReactNode }).children);
+  return "";
+}
+
+/** ¿Es un mensaje para el cliente (```mensaje) y no un bloque de código cualquiera? */
+function isDraft(children: ReactNode): boolean {
+  const code = Array.isArray(children) ? children[0] : children;
+  if (!isValidElement(code)) return false;
+  const cls = (code.props as { className?: string }).className ?? "";
+  return cls.split(" ").includes(DRAFT_LANG);
+}
+
+/**
+ * Un mensaje que el copiloto propone para el cliente: se ve como saldrá (con
+ * el color de lo que envía el equipo) y se lleva al chat abierto o se copia.
+ * Nunca se envía solo.
+ */
+function DraftMessage({ text: raw, onUse }: { text: string; onUse?: (text: string) => void }) {
+  const t = useT();
+  const text = raw.replace(/\n+$/, "");
+  const [done, setDone] = useState<"used" | "copied" | null>(null);
+
+  useEffect(() => {
+    if (!done) return;
+    const id = setTimeout(() => setDone(null), 2200);
+    return () => clearTimeout(id);
+  }, [done]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setDone("copied");
+    } catch {
+      /* sin permiso para el portapapeles: el texto sigue ahí para seleccionarlo */
+    }
+  }
+
+  return (
+    <div className="admin-copilot__draft">
+      <span className="admin-copilot__draft-label">{t("adminCopilot.draftLabel")}</span>
+      <p className="admin-copilot__draft-text">{text}</p>
+      <div className="admin-copilot__draft-actions">
+        {onUse && (
+          <button
+            type="button"
+            className="btn btn-soft btn-sm"
+            onClick={() => {
+              onUse(text);
+              setDone("used");
+            }}
+          >
+            <NavIcon name={done === "used" ? "check" : "reply"} size={13} />
+            {t(done === "used" ? "adminCopilot.draftUsed" : "adminCopilot.draftUse")}
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={copy}>
+          <NavIcon name={done === "copied" ? "check" : "copy"} size={13} />
+          {t(done === "copied" ? "adminCopilot.draftCopied" : "adminCopilot.draftCopy")}
+        </button>
+        <span className="admin-copilot__sr" role="status">
+          {done === "used" ? t("adminCopilot.draftUsed") : done === "copied" ? t("adminCopilot.draftCopied") : ""}
+        </span>
+      </div>
+    </div>
   );
 }
 
