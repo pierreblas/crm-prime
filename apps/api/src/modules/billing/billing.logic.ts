@@ -1,7 +1,10 @@
 import {
+  BILLING_RETRY_DAYS,
   addCalendarMonths,
   packTokens,
   periodMonths,
+  planPriceCents,
+  upgradeCents,
   type AiPackKey,
   type BillingPeriodKey,
   type BillingSubscriptionStatus,
@@ -81,4 +84,81 @@ export function paymentEffect(a: { sub: SubState | null; payment: PaymentSpec; p
     orgPaidUntil: end,
     pack: null,
   };
+}
+
+// ── Renovaciones ────────────────────────────────────────────
+
+const DAY_MS = 86_400_000;
+const addDays = (d: Date, days: number) => new Date(d.getTime() + days * DAY_MS);
+
+export type RenewalAction =
+  | { kind: "none" }
+  | { kind: "charge"; attempt: number }
+  | { kind: "await_link" }
+  | { kind: "end"; reason: "canceled" | "unpaid" };
+
+/**
+ * Qué toca hacer con una suscripción en un barrido:
+ * - vencida y activa: cobrar la tarjeta (intento 1) o, sin tarjeta, quedar a la
+ *   espera del pago; si se canceló la renovación, terminar (sin gracia).
+ * - pendiente de pago: reintentar con tarjeta cuando toca y, al acabar la
+ *   gracia, terminar (pasa a Gratis).
+ */
+export function renewalAction(a: { sub: SubState; hasCard: boolean; now: Date; graceDays: number }): RenewalAction {
+  const { sub, hasCard, now } = a;
+  if (sub.status === "active") {
+    if (sub.periodEnd > now) return { kind: "none" };
+    if (sub.cancelAtPeriodEnd) return { kind: "end", reason: "canceled" };
+    return hasCard ? { kind: "charge", attempt: 1 } : { kind: "await_link" };
+  }
+  if (sub.status === "past_due") {
+    if (sub.graceEndsAt && sub.graceEndsAt <= now) return { kind: "end", reason: "unpaid" };
+    if (hasCard && sub.nextAttemptAt && sub.nextAttemptAt <= now) return { kind: "charge", attempt: sub.attempts + 1 };
+  }
+  return { kind: "none" };
+}
+
+/**
+ * Cómo queda una suscripción vencida sin cobrar: conserva el plan hasta el fin
+ * de la gracia y, si se cobra a tarjeta, el próximo intento es el siguiente día
+ * de BILLING_RETRY_DAYS (3 y 6); pasados esos, no hay más.
+ */
+export function pastDueFields(a: { periodEnd: Date; attempt: number; graceDays: number; auto: boolean; reason: string | null }) {
+  const retries = BILLING_RETRY_DAYS.filter((day) => day < a.graceDays);
+  const next = a.auto ? retries[a.attempt - 1] : undefined;
+  return {
+    status: "past_due" as const,
+    graceEndsAt: addDays(a.periodEnd, a.graceDays),
+    nextAttemptAt: next === undefined ? null : addDays(a.periodEnd, next),
+    attempts: a.attempt,
+    lastFailure: a.reason,
+  };
+}
+
+// ── Cambios de plan ─────────────────────────────────────────
+
+export type PlanChange =
+  | { kind: "upgrade"; cents: number }
+  | { kind: "upgrade_free" }
+  | { kind: "at_renewal" }
+  | { kind: "blocked_past_due" }
+  | { kind: "same" };
+
+/**
+ * Pedir otro plan con una suscripción en marcha:
+ * - con un pago pendiente, nada: primero se paga.
+ * - subir de plan en el mismo periodo: se cobra la diferencia por lo que queda
+ *   (o nada si no llega a un dólar) y cambia al momento.
+ * - bajar de plan o cambiar de periodo: en la próxima renovación.
+ */
+export function planChange(a: { sub: SubState; to: PlanKey; period: BillingPeriodKey; now: Date }): PlanChange {
+  const { sub, to, period, now } = a;
+  if (sub.status === "past_due") return { kind: "blocked_past_due" };
+  if (sub.plan === to && sub.period === period) return { kind: "same" };
+  const samePeriod = sub.period === period;
+  if (samePeriod && planPriceCents(to, period) > planPriceCents(sub.plan as PlanKey, period)) {
+    const cents = upgradeCents({ from: sub.plan as PlanKey, to, period, periodStart: sub.periodStart, periodEnd: sub.periodEnd, now });
+    return cents ? { kind: "upgrade", cents } : { kind: "upgrade_free" };
+  }
+  return { kind: "at_renewal" };
 }

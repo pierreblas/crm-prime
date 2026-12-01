@@ -27,6 +27,7 @@ let base: any;
 let ctx: Ctx;
 let BillingService: typeof import("../src/modules/billing/billing.service").BillingService;
 let FakeGateway: typeof import("../src/modules/billing/gateway/fake.gateway").FakeGateway;
+let BillingRenewalsService: typeof import("../src/modules/billing/billing-renewals.service").BillingRenewalsService;
 
 const A = "bill_a";
 const B = "bill_b";
@@ -39,6 +40,7 @@ before(async () => {
   ctx = await import("../src/infra/tenant/tenant.context");
   ({ BillingService } = await import("../src/modules/billing/billing.service"));
   ({ FakeGateway } = await import("../src/modules/billing/gateway/fake.gateway"));
+  ({ BillingRenewalsService } = await import("../src/modules/billing/billing-renewals.service"));
   base = new PrismaClient({ datasources: { db: { url: DB } } });
   prisma = base.$extends(tenantScopeExtension);
 
@@ -197,4 +199,170 @@ test("quitar la tarjeta y cancelar o reactivar la renovación", async () => {
   assert.equal(c.cardLast4, null);
   assert.equal(s.fake.hasCard(c.gatewayCustomerId), false, "también en la pasarela");
   assert.equal((await s.inA(() => s.svc.state())).card, null);
+});
+
+// ── Renovaciones, gracia, cambios de plan y paquetes ────────
+
+const DAY = 86_400_000;
+/** Acme con Pro mensual pagado y, si se pide, con tarjeta guardada. */
+async function subscribed(s: ReturnType<typeof setup>, card: boolean) {
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: card ? "card" : "link" }, `${A}_admin`));
+  if (card) {
+    s.fake.completeCardRegistration(tokenOf((r as any).url), { brand: "Visa", last4: "0366" });
+    await s.svc.finishCardRegistration(tokenOf((r as any).url), { p: r.paymentId! });
+  } else {
+    s.fake.payCheckout(tokenOf((r as any).url));
+    await s.svc.confirm(tokenOf((r as any).url));
+  }
+  return base.billingSubscription.findFirst({ where: { orgId: A } });
+}
+const subA = () => base.billingSubscription.findFirst({ where: { orgId: A } });
+
+test("renovación con tarjeta: al vencer se cobra sola y el periodo sigue", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, true);
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  const out = await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000));
+  assert.equal(out.charged, 1);
+  const sub1 = await subA();
+  assert.equal(sub1.periodStart.toISOString(), sub0.periodEnd.toISOString());
+  assert.ok(sub1.periodEnd > sub0.periodEnd);
+  assert.equal((await org(A)).planExpiresAt.toISOString(), sub1.periodEnd.toISOString());
+  const renewals = await base.billingPayment.findMany({ where: { orgId: A, reason: "renewal" } });
+  assert.deepEqual(renewals.map((p: any) => [p.status, p.method, p.createdBy]), [["paid", "auto", "system"]]);
+  // Otra pasada el mismo día no vuelve a cobrar.
+  assert.equal((await sweep.sweep(new Date(sub0.periodEnd.getTime() + 120_000))).charged, 0);
+});
+
+test("renovación que falla: gracia, reintentos los días 3 y 6 y, sin pago, Gratis el día 7", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, true);
+  const end = sub0.periodEnd.getTime();
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+
+  s.fake.nextChargeFails = "Fondos insuficientes";
+  await sweep.sweep(new Date(end + 60_000));
+  let sub = await subA();
+  assert.equal(sub.status, "past_due");
+  assert.equal(sub.graceEndsAt.toISOString(), new Date(end + 7 * DAY).toISOString());
+  assert.equal(sub.nextAttemptAt.toISOString(), new Date(end + 3 * DAY).toISOString());
+  assert.equal(sub.lastFailure, "Fondos insuficientes");
+  assert.equal((await org(A)).plan, "pro", "conserva el plan en la gracia");
+
+  await sweep.sweep(new Date(end + 2 * DAY));
+  assert.equal((await subA()).attempts, 1, "antes del día 3 no se reintenta");
+  s.fake.nextChargeFails = "Fondos insuficientes";
+  await sweep.sweep(new Date(end + 3 * DAY + 60_000));
+  sub = await subA();
+  assert.equal(sub.attempts, 2);
+  assert.equal(sub.nextAttemptAt.toISOString(), new Date(end + 6 * DAY).toISOString());
+
+  s.fake.nextChargeFails = "Fondos insuficientes";
+  await sweep.sweep(new Date(end + 6 * DAY + 60_000));
+  assert.equal((await subA()).nextAttemptAt, null);
+  const out = await sweep.sweep(new Date(end + 7 * DAY + 60_000));
+  assert.equal(out.ended, 1);
+  assert.equal((await subA()).status, "ended");
+  assert.equal((await org(A)).plan, "free", "pasa a Gratis sin borrar nada");
+});
+
+test("pagar en la gracia reactiva el plan desde el vencimiento", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, false);
+  const end = sub0.periodEnd.getTime();
+  await new BillingRenewalsService(prisma, s.svc).sweep(new Date(end + 60_000));
+  assert.equal((await subA()).status, "past_due", "sin tarjeta, al vencer queda pendiente de pago");
+
+  // No deja cambiar de plan con la deuda pendiente.
+  await assert.rejects(s.inA(() => s.svc.startCheckout({ kind: "plan", plan: "business", period: "month", method: "link" }, `${A}_admin`)), /pendiente/);
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  s.fake.payCheckout(tokenOf((r as any).url));
+  await s.svc.confirm(tokenOf((r as any).url));
+  const sub1 = await subA();
+  assert.equal(sub1.status, "active");
+  assert.equal(sub1.periodStart.toISOString(), sub0.periodEnd.toISOString());
+  assert.equal(sub1.graceEndsAt, null);
+});
+
+test("sin tarjeta se puede pagar la renovación por adelantado en la última semana", async () => {
+  const s = setup();
+  await subscribed(s, false);
+  await base.billingSubscription.update({ where: { orgId: A }, data: { periodEnd: new Date(Date.now() + 5 * DAY) } });
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  assert.equal(r.status, "redirect");
+  const p = await base.billingPayment.findUnique({ where: { id: r.paymentId! } });
+  assert.equal(p.reason, "renewal");
+  // Antes de la última semana sigue sin hacer falta.
+  await base.billingSubscription.update({ where: { orgId: A }, data: { periodEnd: new Date(Date.now() + 20 * DAY) } });
+  await assert.rejects(s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`)), /Ya tienes este plan/);
+});
+
+test("cancelar la renovación termina en Gratis al vencer, sin gracia ni cobro", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, true);
+  await s.inA(() => s.svc.cancelRenewal(`${A}_admin`));
+  const out = await new BillingRenewalsService(prisma, s.svc).sweep(new Date(sub0.periodEnd.getTime() + 60_000));
+  assert.deepEqual([out.charged, out.ended], [0, 1]);
+  assert.equal((await org(A)).plan, "free");
+});
+
+test("subir de plan cobra la diferencia y cambia al momento; bajar queda para la renovación", async () => {
+  const s = setup();
+  await subscribed(s, true);
+  // Mitad del periodo: de Pro (49) a Empresa (149) son unos 50 dólares.
+  const now = Date.now();
+  await base.billingSubscription.update({ where: { orgId: A }, data: { periodStart: new Date(now - 15 * DAY), periodEnd: new Date(now + 15 * DAY) } });
+  const up = await s.inA(() => s.svc.startCheckout({ kind: "plan", plan: "business", period: "month", method: "card" }, `${A}_admin`));
+  assert.equal(up.status, "paid");
+  const p = await base.billingPayment.findUnique({ where: { id: up.paymentId! } });
+  assert.equal(p.reason, "upgrade");
+  assert.ok(Math.abs(p.amountCents - 5000) <= 10, `diferencia ${p.amountCents}`);
+  assert.equal((await org(A)).plan, "business");
+  assert.equal((await subA()).plan, "business");
+
+  const down = await s.inA(() => s.svc.startCheckout({ kind: "plan", plan: "starter", period: "year", method: "card" }, `${A}_admin`));
+  assert.equal(down.status, "scheduled");
+  const sub = await subA();
+  assert.deepEqual([sub.plan, sub.pendingPlan, sub.pendingPeriod], ["business", "starter", "year"]);
+  assert.equal((await org(A)).plan, "business", "sigue lo pagado hasta la renovación");
+
+  // En la renovación entra lo pedido, al precio de lo pedido.
+  const out = await new BillingRenewalsService(prisma, s.svc).sweep(new Date(sub.periodEnd.getTime() + 60_000));
+  assert.equal(out.charged, 1);
+  const ren = await base.billingPayment.findFirst({ where: { orgId: A, reason: "renewal" } });
+  assert.deepEqual([ren.plan, ren.period, ren.amountCents], ["starter", "year", 18200]);
+  assert.equal((await org(A)).plan, "starter");
+});
+
+test("tokens extra con tarjeta guardada: un clic y aparecen", async () => {
+  const s = setup();
+  await subscribed(s, true);
+  const r = await s.inA(() => s.svc.startCheckout({ kind: "pack", pack: "20m", method: "card" }, `${A}_admin`));
+  assert.equal(r.status, "paid");
+  const packs = await base.aiPack.findMany({ where: { orgId: A } });
+  assert.equal(packs.length, 1);
+  assert.equal(packs[0].tokens, 20_000_000);
+  assert.equal(packs[0].priceCents, 1200);
+  const days = (packs[0].expiresAt.getTime() - Date.now()) / DAY;
+  assert.ok(days > 179 && days < 186, "valen 6 meses");
+});
+
+test("el barrido no toca a las empresas llevadas a mano, y pregunta por los pagos que siguen a medias", async () => {
+  const s = setup();
+  await base.organization.update({ where: { id: B }, data: { plan: "pro", planExpiresAt: new Date(Date.now() - 30 * DAY) } });
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+
+  // Un pago único que se pagó en la pasarela pero cuyo aviso nunca llegó.
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  s.fake.payCheckout(tokenOf((r as any).url));
+  await base.billingPayment.update({ where: { id: r.paymentId! }, data: { createdAt: new Date(Date.now() - 30 * 60_000) } });
+  // Y otro, de otra empresa, abandonado hace más de un día.
+  const old = await s.inB(() => s.svc.startCheckout({ kind: "pack", pack: "20m", method: "link" }, `${B}_admin`));
+  await base.billingPayment.update({ where: { id: old.paymentId! }, data: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+
+  const out = await sweep.sweep(new Date());
+  assert.equal(out.rechecked, 2);
+  assert.equal((await org(A)).plan, "pro", "el pago confirmado por el barrido activa el plan");
+  assert.equal((await base.billingPayment.findUnique({ where: { id: old.paymentId! } })).status, "expired");
+  assert.equal((await org(B)).plan, "pro", "una empresa sin suscripción no baja a Gratis");
 });

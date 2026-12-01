@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { BillingController } from "./billing.controller";
 import { BillingPublicController } from "./billing-public.controller";
+import { BillingRenewalsService } from "./billing-renewals.service";
 import { BillingService } from "./billing.service";
 import { BILLING_GATEWAY, createGateway } from "./gateway";
 
@@ -11,7 +12,7 @@ import { BILLING_GATEWAY, createGateway } from "./gateway";
  */
 @Module({
   controllers: [BillingController, BillingPublicController],
-  providers: [{ provide: BILLING_GATEWAY, useFactory: createGateway }, BillingService],
+  providers: [{ provide: BILLING_GATEWAY, useFactory: createGateway }, BillingService, BillingRenewalsService],
   exports: [BillingService],
 })
 export class BillingModule {}

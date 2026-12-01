@@ -7,7 +7,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { paymentEffect, type SubState } from "../src/modules/billing/billing.logic";
+import { pastDueFields, paymentEffect, planChange, renewalAction, type SubState } from "../src/modules/billing/billing.logic";
 
 const d = (iso: string) => new Date(iso);
 
@@ -105,4 +105,48 @@ test("subir de plan: cambia el plan al momento y la fecha de renovación sigue i
 test("un paquete de tokens no toca la suscripción ni el plan", () => {
   const e = paymentEffect({ sub: sub(), payment: { kind: "pack", reason: "pack", pack: "60m" }, paidAt: d("2026-12-10T00:00:00Z") });
   assert.deepEqual(e, { sub: null, orgPlan: null, orgPaidUntil: null, pack: { tokens: 60_000_000 } });
+});
+
+// ── Barrido de renovaciones ─────────────────────────────────
+
+const END = d("2026-12-30T15:00:00Z");
+const after = (days: number) => new Date(END.getTime() + days * 86_400_000);
+
+test("qué toca en cada barrido: cobrar, esperar el pago, reintentar o terminar", () => {
+  const g = { graceDays: 7 };
+  assert.deepEqual(renewalAction({ ...g, sub: sub(), hasCard: true, now: after(-1) }), { kind: "none" }, "aún no vence");
+  assert.deepEqual(renewalAction({ ...g, sub: sub(), hasCard: true, now: after(0) }), { kind: "charge", attempt: 1 });
+  assert.deepEqual(renewalAction({ ...g, sub: sub(), hasCard: false, now: after(0) }), { kind: "await_link" });
+  assert.deepEqual(renewalAction({ ...g, sub: sub({ cancelAtPeriodEnd: true }), hasCard: true, now: after(0) }), { kind: "end", reason: "canceled" });
+  const late = sub({ status: "past_due", attempts: 1, graceEndsAt: after(7), nextAttemptAt: after(3) });
+  assert.deepEqual(renewalAction({ ...g, sub: late, hasCard: true, now: after(2) }), { kind: "none" });
+  assert.deepEqual(renewalAction({ ...g, sub: late, hasCard: true, now: after(3) }), { kind: "charge", attempt: 2 });
+  assert.deepEqual(renewalAction({ ...g, sub: late, hasCard: false, now: after(3) }), { kind: "none" }, "sin tarjeta no se reintenta");
+  assert.deepEqual(renewalAction({ ...g, sub: late, hasCard: true, now: after(7) }), { kind: "end", reason: "unpaid" });
+  assert.deepEqual(renewalAction({ ...g, sub: sub({ status: "ended" }), hasCard: true, now: after(30) }), { kind: "none" });
+});
+
+test("tras un cobro fallido: 7 días de gracia y reintentos los días 3 y 6", () => {
+  const one = pastDueFields({ periodEnd: END, attempt: 1, graceDays: 7, auto: true, reason: "Tarjeta bloqueada" });
+  assert.equal(one.status, "past_due");
+  assert.equal(one.graceEndsAt.toISOString(), after(7).toISOString());
+  assert.equal(one.nextAttemptAt!.toISOString(), after(3).toISOString());
+  assert.equal(one.attempts, 1);
+  assert.equal(one.lastFailure, "Tarjeta bloqueada");
+  assert.equal(pastDueFields({ periodEnd: END, attempt: 2, graceDays: 7, auto: true, reason: "x" }).nextAttemptAt!.toISOString(), after(6).toISOString());
+  assert.equal(pastDueFields({ periodEnd: END, attempt: 3, graceDays: 7, auto: true, reason: "x" }).nextAttemptAt, null, "tres intentos y no más");
+  assert.equal(pastDueFields({ periodEnd: END, attempt: 1, graceDays: 7, auto: false, reason: null }).nextAttemptAt, null, "sin tarjeta, nada que reintentar");
+});
+
+test("cambiar de plan: subir se cobra ya, bajar o cambiar de periodo espera a la renovación", () => {
+  const s0 = sub({ plan: "starter", periodStart: d("2026-11-01T00:00:00Z"), periodEnd: d("2026-12-01T00:00:00Z") });
+  const mid = d("2026-11-16T00:00:00Z");
+  assert.deepEqual(planChange({ sub: s0, to: "pro", period: "month", now: mid }), { kind: "upgrade", cents: 1500 });
+  assert.deepEqual(planChange({ sub: sub(), to: "starter", period: "month", now: mid }), { kind: "at_renewal" });
+  assert.deepEqual(planChange({ sub: sub(), to: "pro", period: "year", now: mid }), { kind: "at_renewal" }, "cambiar de periodo");
+  assert.deepEqual(planChange({ sub: s0, to: "business", period: "year", now: mid }), { kind: "at_renewal" }, "subir y cambiar de periodo: en la renovación");
+  // Quedan 19 horas: la diferencia no llega a un dólar y se aplica sin cobrar.
+  assert.deepEqual(planChange({ sub: s0, to: "pro", period: "month", now: d("2026-11-30T05:00:00Z") }), { kind: "upgrade_free" });
+  assert.deepEqual(planChange({ sub: sub({ status: "past_due" }), to: "business", period: "month", now: mid }), { kind: "blocked_past_due" });
+  assert.deepEqual(planChange({ sub: sub(), to: "pro", period: "month", now: mid }), { kind: "same" });
 });
