@@ -311,6 +311,22 @@ export class BillingService {
     await this.event(orgId, "card_removed", null, { by: userId });
   }
 
+  /** La consola del operador: el cobro de una empresa (fuera de su contexto). */
+  async forOperator(orgId: string): Promise<BillingStateDto | null> {
+    if (!this.enabled()) return null;
+    return runInOrg(orgId, () => this.state());
+  }
+
+  /** La consola cancela la renovación de una empresa; queda en su bitácora con el operador. */
+  async operatorCancel(orgId: string, actor: string): Promise<void> {
+    await runInOrg(orgId, async () => {
+      const sub = await this.prisma.billingSubscription.findUnique({ where: { orgId } });
+      if (!sub || sub.status !== "active") throw new BadRequestException("Esta empresa no tiene una suscripción activa.");
+      await this.prisma.billingSubscription.update({ where: { orgId }, data: { cancelAtPeriodEnd: true } });
+      await this.event(orgId, "renewal_canceled", null, { by: actor, operator: true });
+    });
+  }
+
   /** Cancelar la renovación: sigue hasta el fin de lo pagado y ese día pasa a Gratis. */
   async cancelRenewal(userId: string): Promise<void> {
     await this.setCancel(true, userId);

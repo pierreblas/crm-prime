@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { BillingModule } from "../billing/billing.module";
 import { JwtModule } from "@nestjs/jwt";
 import { AuthModule } from "../auth/auth.module";
 import { PlatformAdminGuard } from "./platform-admin.guard";
@@ -10,7 +11,7 @@ import { ImplementationsService } from "./implementations.service";
 @Module({
   // El secreto se pasa en cada firma/verificación, como en el resto de la API.
   // AuthModule: el enlace para que alguien de una empresa cambie su contraseña.
-  imports: [JwtModule.register({}), AuthModule],
+  imports: [JwtModule.register({}), AuthModule, BillingModule],
   controllers: [PlatformController, ImplementationsController],
   providers: [PlatformService, ImplementationsService, PlatformAdminGuard],
 })

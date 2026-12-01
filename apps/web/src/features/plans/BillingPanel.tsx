@@ -18,6 +18,7 @@ import {
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { fetchBillingPayment, removeBillingCard, setBillingRenewal, startBillingCheckout, startCardRegistration } from "@/lib/bff";
+import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { MY_PLAN_KEY, useMyPlan } from "./usePlan";
 
@@ -141,9 +142,13 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
             type="button"
             className="btn btn-ghost btn-sm"
             disabled={removeCard.isPending}
-            onClick={() => {
-              if (window.confirm("¿Quitar la tarjeta? Tu plan dejará de renovarse solo: te avisaremos para pagar.")) removeCard.mutate();
-            }}
+            onClick={() =>
+              void confirmDialog({
+                title: "¿Quitar la tarjeta?",
+                message: "Tu plan dejará de renovarse solo: te avisaremos para pagar antes de que venza.",
+                confirmLabel: "Quitar tarjeta",
+              }).then((ok) => ok && removeCard.mutate())
+            }
           >
             Quitar tarjeta
           </button>
@@ -158,9 +163,15 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
               type="button"
               className="btn btn-ghost btn-sm plan-billing__cancel"
               disabled={renewal.isPending}
-              onClick={() => {
-                if (window.confirm(`¿Cancelar la renovación? Tu plan sigue hasta el ${longDate(sub.periodEnd)} y ese día pasa a Gratis. No se devuelve lo pagado.`)) renewal.mutate(false);
-              }}
+              onClick={() =>
+                void confirmDialog({
+                  title: "¿Cancelar la renovación?",
+                  message: `Tu plan sigue hasta el ${longDate(sub.periodEnd)} y ese día pasa a Gratis, sin borrar nada. No se devuelve lo pagado.`,
+                  confirmLabel: "Cancelar renovación",
+                  cancelLabel: "Seguir con mi plan",
+                  danger: true,
+                }).then((ok) => ok && renewal.mutate(false))
+              }
             >
               Cancelar renovación
             </button>

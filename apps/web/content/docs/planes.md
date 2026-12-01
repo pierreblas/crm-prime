@@ -38,7 +38,7 @@ Con tu propia clave Driony no pone límite: la ficha dice lo que llevas con ella
 
 Al gastar el cupo, el agente **termina las conversaciones que ya atendía** ese mes (hasta un 5 % por encima del cupo) y las nuevas pasan a tu equipo hasta el día 1; el copiloto y los asistentes se detienen. Nadie se queda a medias. Para que la IA siga tienes tres caminos:
 
-- **Tokens extra.** Paquetes de **20 M por USD 12** o **60 M por USD 29**, que se pagan una vez. Valen **6 meses** y se gastan solo cuando se acaba el cupo de tu plan, el que vence antes primero. Los pides en **Ajustes › Plan › Tokens extra** y los ves allí con lo que te queda y cuándo vencen.
+- **Tokens extra.** Paquetes de **20 M por USD 12** o **60 M por USD 29**, que se pagan una vez. Valen **6 meses** y se gastan solo cuando se acaba el cupo de tu plan, el que vence antes primero. Los compras en **Ajustes › Plan › Tokens extra** (con tu tarjeta guardada, en un clic) y aparecen al confirmarse el pago, con lo que te queda y cuándo vencen.
 - **Tu propia clave.** Conecta tu clave de OpenAI, Anthropic o cualquier API compatible en **Ajustes › Inteligencia Artificial**: Driony no le pone límite de tokens, eliges el modelo de cada agente y pagas a tu proveedor a su precio, sin margen nuestro.
 - **Un plan mayor**, con más tokens incluidos.
 
@@ -94,4 +94,22 @@ En **Ajustes › Plan** ves tu plan, cuánto llevas usado, tus tokens extra y qu
 
 Se paga por adelantado: **cada mes**, **cada 6 meses** (10 % menos) o **cada año** (20 % menos). En **Ajustes › Plan** eliges el periodo y ves el precio de cada plan. No es obligatorio pagar más de un mes. Si cancelas antes, tu plan sigue hasta el final de lo pagado y esa parte no se devuelve.
 
-Todavía no hay cobro ni renovación automáticos: para cambiar de plan o pedir tokens extra, escríbenos desde **Ajustes › Plan**. Lo activamos el mismo día y te lo confirmamos antes de cobrarte nada.
+### Pagar en línea
+
+Solo los administradores pagan. En **Ajustes › Plan**, en la tarjeta del plan que quieres, pulsa **Elegir** y elige cómo pagar. El pago lo procesa **Flow**; Driony no ve ni guarda el número de tu tarjeta, solo la marca y los últimos cuatro dígitos.
+
+- **Con tarjeta.** La guardas en Flow y se cobra el primer periodo. Desde ahí **se renueva sola** al final de cada periodo. En los planes de 6 meses o un año te avisamos por correo 7 días antes del cobro.
+- **Pago único.** Pagas en la página de Flow con el medio que prefieras (Yape, transferencia o tarjeta). Tu plan queda pagado hasta el final del periodo y te avisamos 7 y 3 días antes, y el mismo día, para pagar el siguiente.
+
+El plan se activa **cuando Flow confirma el pago**, normalmente al momento. Si tarda, la pantalla dice «Estamos confirmando tu pago» y se actualiza sola. En Ajustes › Plan ves tus pagos, la tarjeta guardada (puedes cambiarla o quitarla) y hasta cuándo está pagado.
+
+**Cambiar de plan:**
+
+- **Subir de plan** (mismo periodo) tiene efecto al momento: se cobra solo la diferencia por el tiempo que queda, y la fecha de renovación no cambia. Si la diferencia no llega a un dólar, no se cobra.
+- **Bajar de plan o cambiar de periodo** se aplica en la próxima renovación. Hasta entonces sigues con lo que pagaste. No hay devoluciones.
+
+**Si un cobro no pasa** (tarjeta rechazada o no usaste el aviso para pagar), tienes **7 días de gracia** con tu plan. Con tarjeta lo volvemos a intentar los días 3 y 6, y te avisamos por correo y dentro del panel con el motivo que da Flow. Si pagas en esos días, el nuevo periodo cuenta desde el vencimiento. Pasados los 7 días sin pago, tu empresa pasa a **Gratis**, como al terminar la prueba: no se borra ni se desconecta nada, solo se frena añadir más. Mientras haya un pago pendiente no se puede cambiar de plan.
+
+**Cancelar la renovación:** desde Ajustes › Plan. No se cobra más; tu plan sigue hasta el final de lo pagado y ese día pasa a Gratis. Puedes reactivarla antes de esa fecha.
+
+Se cobra el precio publicado, en dólares, sin cargos aparte. Si prefieres pagar por transferencia directa o necesitas factura, escríbenos desde **Ajustes › Plan** y lo activamos a mano.

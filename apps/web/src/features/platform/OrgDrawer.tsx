@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatTokens, AI_PACKS, AI_PACK_MONTHS, PLANS, PLAN_KEYS, planFor, type GrantAiPackInput, type PasswordResetLink, type PlatformOrgDetail, type UpdatePlatformOrgInput } from "@crm/shared";
+import { formatCents, formatTokens, AI_PACKS, AI_PACK_MONTHS, PLANS, PLAN_KEYS, planFor, type GrantAiPackInput, type PasswordResetLink, type PlatformOrgDetail, type UpdatePlatformOrgInput } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { ResetLinkBox } from "@/components/ResetLinkBox";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
-import { fetchPlatformOrgDetail, grantPlatformAiPack, platformLoginAs, platformPasswordResetLink, removePlatformAiPack, updatePlatformOrg } from "@/lib/bff";
+import { cancelPlatformBilling, fetchPlatformOrgDetail, grantPlatformAiPack, platformLoginAs, platformPasswordResetLink, removePlatformAiPack, updatePlatformOrg } from "@/lib/bff";
 import { date, dateTime, describeAudit, expiry, fromDateInput, money, orgAiCapUsd, relative, toDateInput } from "./platformFormat";
 
 const FEATURE_LABEL: Record<string, string> = {
@@ -297,6 +297,8 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                 )}
               </section>
 
+              {d.billing && <BillingSection orgId={id} billing={d.billing} />}
+
               {/* IA */}
               <section className="pc-section">
                 <h3>Inteligencia artificial · este mes</h3>
@@ -436,6 +438,78 @@ function ActivityBars({ data }: { data: { day: string; inbound: number; outbound
         <span style={{ marginLeft: "auto" }}>{total.toLocaleString("es")} en 14 días</span>
       </div>
     </div>
+  );
+}
+
+const PAY_STATUS: Record<string, string> = { pending: "por confirmar", paid: "pagado", failed: "falló", canceled: "anulado", expired: "sin terminar" };
+const SUB_STATUS: Record<string, string> = { active: "Activa", past_due: "Pendiente de pago", ended: "Terminada" };
+
+/**
+ * El cobro en línea de la empresa: su suscripción, la tarjeta y los últimos
+ * pagos. Cambiar el plan a mano sigue funcionando arriba; aquí se puede además
+ * cancelar la renovación (sigue hasta lo pagado).
+ */
+function BillingSection({ orgId, billing }: { orgId: string; billing: NonNullable<PlatformOrgDetail["billing"]> }) {
+  const queryClient = useQueryClient();
+  const cancel = useMutation({
+    mutationFn: () => cancelPlatformBilling(orgId),
+    onSuccess: (detail) => {
+      queryClient.setQueryData(["platform", "org", orgId], detail);
+      toast.success("Renovación cancelada");
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const sub = billing.subscription;
+  return (
+    <section className="pc-section" data-org-billing>
+      <h3>Cobros en línea</h3>
+      {sub ? (
+        <p className="pc-muted" style={{ margin: "0 0 10px", fontSize: 13 }}>
+          {SUB_STATUS[sub.status] ?? sub.status} · {PLANS[sub.plan as keyof typeof PLANS]?.name ?? sub.plan}, {sub.period === "month" ? "mensual" : sub.period === "half" ? "cada 6 meses" : "anual"} · pagado hasta {date(sub.periodEnd)}
+          {sub.cancelAtPeriodEnd ? " · renovación cancelada" : ""}
+          {sub.graceEndsAt ? ` · gracia hasta ${date(sub.graceEndsAt)}` : ""}
+          {sub.lastFailure ? ` · último fallo: «${sub.lastFailure}»` : ""}
+          {billing.card ? ` · ${billing.card.brand} ••${billing.card.last4}` : " · sin tarjeta"}
+        </p>
+      ) : (
+        <p className="pc-empty">No paga en línea{billing.card ? ` (tiene ${billing.card.brand} ••${billing.card.last4} guardada)` : ""}: su plan se lleva a mano.</p>
+      )}
+      {sub?.status === "active" && !sub.cancelAtPeriodEnd && (
+        <div className="pc-actions" style={{ marginBottom: 10 }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={cancel.isPending}
+            onClick={() =>
+              void confirmDialog({
+                message: `¿Cancelar la renovación? Sigue con su plan hasta el ${date(sub.periodEnd)} y ese día pasa a Gratis. No se le cobra nada más.`,
+                danger: true,
+              }).then((ok) => ok && cancel.mutate())
+            }
+          >
+            Cancelar renovación
+          </button>
+        </div>
+      )}
+      {billing.payments.length > 0 && (
+        <table className="pc-table is-compact">
+          <thead>
+            <tr><th>Fecha</th><th>Qué</th><th className="num">Importe</th><th>Estado</th><th>Medio</th></tr>
+          </thead>
+          <tbody>
+            {billing.payments.slice(0, 10).map((p) => (
+              <tr key={p.id} className={p.status === "paid" ? "" : "is-off"}>
+                <td>{date(p.paidAt ?? p.createdAt)}</td>
+                <td className="wrap">{p.description}</td>
+                <td className="num">{formatCents(p.amountCents, p.currency)}</td>
+                <td title={p.failureReason ?? undefined}>{PAY_STATUS[p.status] ?? p.status}</td>
+                <td className="pc-muted">{p.mediaLabel ?? "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

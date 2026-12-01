@@ -451,3 +451,22 @@ test("el plan de la empresa trae el cobro para los administradores, y nada para 
   const seller = await s.inA(() => plans.mine("AGENT"));
   assert.equal(seller.billing, null);
 });
+
+// ── Consola del operador ────────────────────────────────────
+
+test("la consola ve el cobro de una empresa y puede cancelar su renovación, con constancia de quién", async () => {
+  const s = setup();
+  await subscribed(s, true);
+  // Fuera de cualquier empresa, como la consola.
+  const before = await s.svc.forOperator(A);
+  assert.equal(before?.subscription?.status, "active");
+  assert.deepEqual(before?.card, { brand: "Visa", last4: "0366" });
+  assert.ok(before!.payments.length >= 1);
+
+  await s.svc.operatorCancel(A, "operador@driony.test");
+  assert.equal((await subA()).cancelAtPeriodEnd, true);
+  const ev = await base.billingEvent.findFirst({ where: { orgId: A, kind: "renewal_canceled" } });
+  assert.equal(ev.details.by, "operador@driony.test");
+  assert.equal(ev.details.operator, true);
+  assert.equal((await s.svc.forOperator(B))?.subscription, null, "otra empresa, sin suscripción");
+});

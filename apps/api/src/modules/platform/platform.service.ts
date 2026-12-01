@@ -1,3 +1,4 @@
+import { BillingService } from "../billing/billing.service";
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
@@ -73,6 +74,7 @@ export class PlatformService {
     @InjectQueue(QUEUE_TIKTOK) private readonly qTikTok: Queue,
     @InjectQueue(QUEUE_PRODUCT_SYNC) private readonly qProductSync: Queue,
     @Optional() @Inject(STORAGE_PROVIDER) private readonly storage?: StorageProvider,
+    @Optional() private readonly billing: BillingService | null = null,
   ) {}
 
   private base(): { base: string; protocolo: string } {
@@ -319,6 +321,7 @@ export class PlatformService {
           openConversations: n(counts?.open_conversations),
         },
         won30d: won.map((w) => ({ currency: w.currency, total: Number(w.total ?? 0), count: n(w.count) })),
+        billing: this.billing ? await this.billing.forOperator(id) : null,
         aiPacks: packs.map((p) => ({
           id: p.id,
           tokens: p.tokens,
@@ -493,6 +496,14 @@ export class PlatformService {
       priceUsd: priceCents === null ? null : priceCents / 100,
       expiresAt: expiresAt.toISOString(),
     });
+    return this.detail(id);
+  }
+
+  /** Cancelar la renovación de una empresa que paga en línea (sigue hasta lo pagado). */
+  async cancelBilling(id: string, actor: string): Promise<PlatformOrgDetail> {
+    if (!this.billing) throw new NotFoundException("El cobro en línea no está activo en este servidor");
+    await this.billing.operatorCancel(id, actor);
+    await this.audit(actor, "billing_renewal_canceled", id, null);
     return this.detail(id);
   }
 

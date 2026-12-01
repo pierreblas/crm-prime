@@ -76,7 +76,7 @@ const FAQ = [
   },
   {
     q: "¿Cómo se paga un plan?",
-    a: "Nos escribes desde Ajustes › Plan (o al correo de contacto), te enviamos la factura y activamos el plan en el día. Se paga por adelantado cada mes, cada 6 meses o cada año, sin renovación automática, y puedes bajar o cancelar cuando quieras: aplica al siguiente periodo.",
+    a: "Lo eliges y lo pagas en Ajustes › Plan, en línea con Flow: con tarjeta, y se renueva solo, o con pago único (Yape, transferencia o tarjeta), y te avisamos antes de que venza. Se paga por adelantado cada mes, cada 6 meses o cada año. Subir de plan cobra solo la diferencia; bajar o cancelar se aplica al siguiente periodo. Si prefieres transferencia directa con factura, escríbenos.",
   },
   {
     q: "¿Hay descuento si pago más tiempo por adelantado?",
@@ -340,8 +340,8 @@ function PlanCard({ plan, period, highlight }: { plan: PlanDef; period: BillingP
           {free
             ? `Sin tarjeta. No caduca. Empiezas con ${TRIAL_DAYS} días de ${PLANS[TRIAL_PLAN].name}.`
             : trial
-              ? `${TRIAL_DAYS} días gratis al crear tu cuenta. Después se activa en el día desde Ajustes › Plan, sin permanencia.`
-              : "Se activa en el día desde Ajustes › Plan. Sin permanencia."}
+              ? `${TRIAL_DAYS} días gratis al crear tu cuenta. Después lo pagas en línea desde Ajustes › Plan, sin permanencia.`
+              : "Lo pagas en línea desde Ajustes › Plan. Sin permanencia."}
         </p>
       </div>
     </article>

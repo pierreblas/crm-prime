@@ -2393,6 +2393,13 @@ export async function grantPlatformAiPack(id: string, input: GrantAiPackInput): 
   return res.json();
 }
 
+/** Cancelar la renovación de una empresa que paga en línea: sigue hasta lo pagado. */
+export async function cancelPlatformBilling(id: string): Promise<PlatformOrgDetail> {
+  const res = await bffFetch(`/api/bff/platform/orgs/${id}/billing/cancel`, { method: "POST" });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo cancelar la renovación"));
+  return res.json();
+}
+
 /** Quitar un paquete: vence ya, lo gastado se queda. */
 export async function removePlatformAiPack(id: string, packId: string): Promise<PlatformOrgDetail> {
   const res = await bffFetch(`/api/bff/platform/orgs/${id}/ai-packs/${packId}`, { method: "DELETE" });

@@ -230,6 +230,8 @@ export const platformOrgDetailSchema = z.object({
     }),
   ),
   audit: z.array(platformAuditEntrySchema),
+  /** El cobro en línea de la empresa (null sin pasarela). */
+  billing: billingStateSchema.nullable().default(null),
 });
 export type PlatformOrgDetail = z.infer<typeof platformOrgDetailSchema>;
 

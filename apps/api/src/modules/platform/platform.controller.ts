@@ -192,6 +192,13 @@ export class PlatformController {
     return this.platform.grantAiPack(id, body, this.actor(req));
   }
 
+  @Post("orgs/:id/billing/cancel")
+  @UseGuards(PlatformAdminGuard)
+  @HttpCode(200)
+  cancelBilling(@Param("id") id: string, @Req() req: Request): Promise<PlatformOrgDetail> {
+    return this.platform.cancelBilling(id, this.actor(req));
+  }
+
   @Delete("orgs/:id/ai-packs/:packId")
   @UseGuards(PlatformAdminGuard)
   removeAiPack(@Param("id") id: string, @Param("packId") packId: string, @Req() req: Request): Promise<PlatformOrgDetail> {
