@@ -6,6 +6,10 @@ import { currentOrgId, isUnscoped, tenancyMode } from "./tenant.context";
  * cubierto por la clave foránea (y, en la capa 2, por RLS).
  */
 const TENANT_MODELS = new Set<string>([
+  "BillingCustomer",
+  "BillingSubscription",
+  "BillingPayment",
+  "BillingEvent",
   "User",
   "Contact",
   "Call",

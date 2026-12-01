@@ -3408,3 +3408,68 @@ test("«Corregir al agente» con el rol restringido: la corrección, sus chats y
   await ctx.runInOrg(orgs[0], () => prisma.conversation.delete({ where: { id: a.conv.id } }));
   assert.equal(await ctx.runUnscoped("prueba: lo que queda", () => prisma.agentCorrectionChat.count({ where: { correctionId: started.id } })), 0);
 });
+
+test("cobros: con el rol restringido cada empresa ve y escribe solo sus cobros", async () => {
+  // La tarjeta (marca y 4 dígitos), lo que se pagó y cuándo vence el plan de una
+  // empresa no puede verlo ni tocarlo otra, ni con SQL crudo.
+  await ctx.runInOrg("o_a", async () => {
+    await prisma.billingCustomer.create({
+      data: { id: "bc_a", orgId: "o_a", gateway: "fake", gatewayCustomerId: "cus_a", email: "admin@acme.test", cardBrand: "Visa", cardLast4: "0366" },
+    });
+    await prisma.billingSubscription.create({
+      data: {
+        id: "bs_a",
+        orgId: "o_a",
+        gateway: "fake",
+        plan: "pro",
+        period: "month",
+        status: "active",
+        periodStart: new Date("2026-11-30T00:00:00Z"),
+        periodEnd: new Date("2026-12-30T00:00:00Z"),
+      },
+    });
+    await prisma.billingPayment.create({
+      data: { id: "bp_a", orgId: "o_a", gateway: "fake", kind: "plan", reason: "first", plan: "pro", period: "month", amountCents: 4900, currency: "USD", status: "paid", method: "checkout" },
+    });
+    await prisma.billingEvent.create({ data: { orgId: "o_a", kind: "payment_paid", paymentId: "bp_a", dedupeKey: "paid:bp_a" } });
+  });
+
+  try {
+    await ctx.runInOrg("o_b", async () => {
+      // Deliberadamente sin WHERE.
+      for (const t of ["billing_customers", "billing_subscriptions", "billing_payments", "billing_events"]) {
+        const filas: any[] = await prisma.$queryRawUnsafe(`SELECT "orgId" FROM ${t}`);
+        assert.equal(filas.length, 0, `RLS: ${t} de otra empresa no se ve`);
+      }
+      const tocadas = await prisma.$executeRawUnsafe(`UPDATE billing_subscriptions SET plan = 'business' WHERE "orgId" = 'o_a'`);
+      assert.equal(tocadas, 0, "no alarga ni cambia el plan de otra empresa");
+      await assert.rejects(
+        prisma.$executeRawUnsafe(
+          `INSERT INTO billing_payments (id, "orgId", gateway, kind, reason, "amountCents", currency, status, method, "updatedAt") VALUES ('bp_x', 'o_a', 'fake', 'pack', 'pack', 1, 'USD', 'paid', 'auto', now())`,
+        ),
+        "no puede apuntar un pago a nombre de otra empresa",
+      );
+    });
+
+    // Las reglas de la base: un importe negativo o un estado inventado no entran.
+    await ctx.runInOrg("o_a", async () => {
+      await assert.rejects(
+        prisma.$executeRawUnsafe(
+          `INSERT INTO billing_payments (id, "orgId", gateway, kind, reason, "amountCents", currency, status, method, "updatedAt") VALUES ('bp_neg', 'o_a', 'fake', 'pack', 'pack', -100, 'USD', 'paid', 'auto', now())`,
+        ),
+      );
+      await assert.rejects(
+        prisma.$executeRawUnsafe(
+          `INSERT INTO billing_payments (id, "orgId", gateway, kind, reason, "amountCents", currency, status, method, "updatedAt") VALUES ('bp_st', 'o_a', 'fake', 'pack', 'pack', 100, 'USD', 'regalado', 'auto', now())`,
+        ),
+      );
+    });
+  } finally {
+    await ctx.runInOrg("o_a", async () => {
+      await prisma.billingEvent.deleteMany({});
+      await prisma.billingPayment.deleteMany({});
+      await prisma.billingSubscription.deleteMany({});
+      await prisma.billingCustomer.deleteMany({});
+    });
+  }
+});

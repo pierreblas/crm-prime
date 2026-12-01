@@ -216,6 +216,10 @@ model Organization {
   lossReasons          LossReason[]
   feedback             Feedback[]
   implementations      ImplementationAssessment[]
+  billingCustomers     BillingCustomer[]
+  billingSubscription  BillingSubscription?
+  billingPayments      BillingPayment[]
+  billingEvents        BillingEvent[]
 
   @@map("organizations")
 }
@@ -2570,4 +2574,122 @@ model Booking {
   @@index([contactId, startAt])
   @@index([reminderAt])
   @@map("bookings")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Cobro de los planes y de los tokens extra (ver @crm/shared billing.ts)
+//
+// Driony lleva la suscripción; la pasarela de pagos (hoy Flow) solo guarda la
+// tarjeta y mueve el dinero. Lo que manda para el resto de la app siguen
+// siendo Organization.plan y planExpiresAt: el cobro los escribe al
+// confirmarse un pago y al terminar la gracia. Importes en centavos.
+// ─────────────────────────────────────────────────────────────
+
+// La empresa como cliente de una pasarela. Va aparte de la suscripción: una
+// empresa en Gratis también puede guardar tarjeta para comprar tokens extra.
+model BillingCustomer {
+  id                String    @id @default(cuid())
+  orgId             String
+  gateway           String // flow | fake
+  gatewayCustomerId String
+  // Correo del administrador con el que se dio de alta en la pasarela.
+  email             String
+  // De la tarjeta solo la marca y los últimos 4 dígitos: el número nunca pasa por Driony.
+  cardBrand         String?
+  cardLast4         String?
+  cardSavedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, gateway])
+  @@map("billing_customers")
+}
+
+// La suscripción de una empresa (una como mucho). Solo las empresas que
+// pagaron desde Ajustes › Plan tienen una: las llevadas a mano desde la
+// consola no, y el barrido de renovaciones no las toca.
+model BillingSubscription {
+  id                String    @id @default(cuid())
+  orgId             String    @unique
+  gateway           String
+  plan              String // starter | pro | business
+  period            String // month | half | year
+  status            String // active | past_due | ended
+  periodStart       DateTime
+  periodEnd         DateTime
+  // Canceló la renovación: sigue hasta periodEnd y ese día pasa a Gratis.
+  cancelAtPeriodEnd Boolean   @default(false)
+  // Bajar de plan o cambiar de periodo se aplica en la próxima renovación.
+  pendingPlan       String?
+  pendingPeriod     String?
+  // Vencida sin pago: hasta cuándo conserva el plan, el próximo reintento con
+  // tarjeta, cuántos van y el motivo del último fallo.
+  graceEndsAt       DateTime?
+  nextAttemptAt     DateTime?
+  attempts          Int       @default(0)
+  lastFailure       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([status, periodEnd])
+  @@index([nextAttemptAt])
+  @@map("billing_subscriptions")
+}
+
+// Cada cobro, pagado o no. Su id es la orden que se manda a la pasarela: un
+// mismo cobro no puede existir dos veces, y pasa de pending a paid una sola vez.
+model BillingPayment {
+  id            String    @id @default(cuid())
+  orgId         String
+  gateway       String
+  kind          String // plan | pack
+  reason        String // first | renewal | upgrade | pack
+  plan          String?
+  period        String?
+  pack          String?
+  amountCents   Int
+  currency      String
+  status        String // pending | paid | failed | canceled | expired
+  method        String // auto (tarjeta guardada) | checkout (página de la pasarela)
+  gatewayToken  String?
+  gatewayOrder  String?
+  mediaLabel    String?
+  failureReason String?
+  // El periodo que paga (planes).
+  coversFrom    DateTime?
+  coversTo      DateTime?
+  // Usuario que lo inició, o "system" (renovación).
+  createdBy     String?
+  paidAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([gateway, gatewayToken])
+  @@index([orgId, createdAt])
+  @@index([status, createdAt])
+  @@map("billing_payments")
+}
+
+// Bitácora de cobros: avisos de la pasarela, cambios de estado y avisos
+// enviados. dedupeKey evita mandar dos veces el mismo aviso.
+model BillingEvent {
+  id        String   @id @default(cuid())
+  orgId     String
+  kind      String
+  paymentId String?
+  dedupeKey String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, createdAt])
+  @@map("billing_events")
 }
