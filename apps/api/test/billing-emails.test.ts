@@ -1,0 +1,30 @@
+/**
+ * Los correos del cobro: qué dice cada uno.
+ *
+ *   npm run test:billingservice --workspace=apps/api
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BILLING_NOTICE_KINDS, billingEmail } from "../src/modules/billing/billing-emails";
+
+const data = {
+  orgName: "Acme",
+  planName: "Pro",
+  amount: "USD 49",
+  date: "30 de diciembre",
+  reason: "Tarjeta bloqueada",
+  url: "https://acme.driony.test/settings?tab=plan",
+};
+
+test("cada aviso del cobro dice el importe o la fecha, en español y con el botón a Ajustes › Plan", () => {
+  for (const kind of BILLING_NOTICE_KINDS) {
+    const m = billingEmail(kind, data);
+    assert.ok(m.subject.length > 5, kind);
+    assert.match(m.text, /USD 49|30 de diciembre/, `${kind}: importe o fecha`);
+    assert.match(m.html, /settings\?tab=plan/, `${kind}: enlace a Ajustes › Plan`);
+    assert.doesNotMatch(`${m.subject} ${m.text}`, /token|undefined|null/i, kind);
+  }
+  assert.match(billingEmail("charge_failed", data).text, /Tarjeta bloqueada/, "el cobro fallido dice por qué");
+  assert.match(billingEmail("downgraded", data).subject, /Gratis/);
+  assert.match(billingEmail("paid", data).subject, /Recibimos tu pago/);
+});

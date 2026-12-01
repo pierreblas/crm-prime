@@ -2,9 +2,11 @@ import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Log
 import type { Prisma } from "@prisma/client";
 import {
   AI_PACK_MONTHS,
+  BILLING_CARD_NOTICE_DAYS,
   BILLING_GRACE_DAYS,
   BILLING_LINK_REMINDER_DAYS,
   PLANS,
+  formatCents,
   addCalendarMonths,
   formatTokens,
   packPriceCents,
@@ -24,6 +26,8 @@ import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
 import { runInOrg, runUnscoped, tenancyMode } from "../../infra/tenant/tenant.context";
 import { orgWebUrl, webBaseUrl } from "../auth/system-email";
+import { SystemMailer } from "../auth/system-mailer";
+import { billingEmail, type BillingNoticeData, type BillingNoticeKind } from "./billing-emails";
 import { pastDueFields, paymentEffect, planChange, renewalAction, type SubState } from "./billing.logic";
 import { BILLING_GATEWAY, GatewayUnavailableError, type BillingGateway, type GatewayPayment } from "./gateway";
 
@@ -77,6 +81,7 @@ export class BillingService {
     private readonly prisma: PrismaService,
     private readonly tenant: TenantService,
     @Optional() @Inject(BILLING_GATEWAY) private readonly gateway: BillingGateway | null = null,
+    @Optional() private readonly mailer: SystemMailer | null = null,
   ) {}
 
   enabled(): boolean {
@@ -309,6 +314,15 @@ export class BillingService {
   /** Cancelar la renovación: sigue hasta el fin de lo pagado y ese día pasa a Gratis. */
   async cancelRenewal(userId: string): Promise<void> {
     await this.setCancel(true, userId);
+    const orgId = this.tenant.orgId();
+    const sub = await this.prisma.billingSubscription.findUnique({ where: { orgId } });
+    if (sub) {
+      await this.notify(orgId, "canceled", `${sub.periodEnd.toISOString()}:${Date.now()}`, {
+        planName: PLANS[sub.plan as PlanKey]?.name ?? sub.plan,
+        amount: formatCents(planPriceCents(sub.plan as PlanKey, sub.period as BillingPeriodKey), this.currency()),
+        date: this.day(sub.periodEnd),
+      });
+    }
   }
 
   async reactivate(userId: string): Promise<void> {
@@ -406,8 +420,15 @@ export class BillingService {
 
   // ── Puntos que completan las tareas siguientes ───────────────
 
-  /** Tras un pago confirmado (avisos). */
-  protected async onPaid(_payment: PaymentRow): Promise<void> {}
+  /** Tras un pago confirmado: aviso con lo pagado y hasta cuándo. */
+  protected async onPaid(payment: PaymentRow): Promise<void> {
+    const sub = payment.kind === "plan" ? await this.prisma.billingSubscription.findUnique({ where: { orgId: payment.orgId } }) : null;
+    await this.notify(payment.orgId, "paid", payment.id, {
+      planName: payment.kind === "pack" ? paymentDescription(payment) : (PLANS[payment.plan as PlanKey]?.name ?? ""),
+      amount: formatCents(payment.amountCents, payment.currency),
+      date: this.day(sub?.periodEnd ?? payment.paidAt ?? new Date()),
+    });
+  }
 
   /**
    * Tras un cobro fallido. Una renovación cobrada a la tarjeta deja la
@@ -430,17 +451,103 @@ export class BillingService {
     await this.onRenewalFailed(payment, reason);
   }
 
-  /** Tras una renovación fallida (avisos). */
-  protected async onRenewalFailed(_payment: PaymentRow, _reason: string): Promise<void> {}
+  /** Tras una renovación fallida: aviso con el motivo y hasta cuándo conserva el plan. */
+  protected async onRenewalFailed(payment: PaymentRow, reason: string): Promise<void> {
+    const sub = await this.prisma.billingSubscription.findUnique({ where: { orgId: payment.orgId } });
+    await this.notify(payment.orgId, "charge_failed", payment.id, {
+      planName: PLANS[payment.plan as PlanKey]?.name ?? "",
+      amount: formatCents(payment.amountCents, payment.currency),
+      date: this.day(sub?.graceEndsAt ?? new Date()),
+      reason,
+    });
+  }
 
-  /** Al terminar una suscripción (avisos). */
-  protected async onEnded(_orgId: string, _reason: "canceled" | "unpaid"): Promise<void> {}
+  /** Al terminar una suscripción: aviso de que pasó a Gratis. */
+  protected async onEnded(orgId: string, _reason: "canceled" | "unpaid"): Promise<void> {
+    const sub = await this.prisma.billingSubscription.findUnique({ where: { orgId } });
+    if (!sub) return;
+    await this.notify(orgId, "downgraded", sub.periodEnd.toISOString(), {
+      planName: PLANS[sub.plan as PlanKey]?.name ?? sub.plan,
+      amount: formatCents(planPriceCents(sub.plan as PlanKey, sub.period as BillingPeriodKey), this.currency()),
+      date: this.day(new Date()),
+    });
+  }
+
+  /**
+   * Manda un aviso a los administradores de la empresa, una sola vez por clave
+   * (la bitácora lo recuerda). Sin correo del sistema, queda solo en la bitácora.
+   */
+  protected async notify(orgId: string, kind: BillingNoticeKind, key: string, data: Omit<BillingNoticeData, "orgName" | "url">): Promise<boolean> {
+    const fresh = await this.event(orgId, "notice", null, { kind }, `notice:${kind}:${key}`);
+    if (!fresh || !this.mailer?.enabled()) return fresh;
+    const [org, admins] = await Promise.all([
+      this.prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, slug: true } }),
+      this.prisma.user.findMany({ where: { orgId, role: "ADMIN", isActive: true }, select: { email: true } }),
+    ]);
+    if (!org) return fresh;
+    const mail = billingEmail(kind, { ...data, orgName: org.name, url: `${orgWebUrl(org.slug)}/settings?tab=plan` });
+    for (const a of admins) {
+      await this.mailer.send({ to: a.email, ...mail }).catch((e: Error) => this.logger.warn(`Aviso «${kind}» sin enviar a un administrador de ${orgId}: ${e.message}`));
+    }
+    return fresh;
+  }
+
+  /** «30 de diciembre», en la zona de cobro (por omisión, la de Lima). */
+  private day(d: Date): string {
+    const timeZone = env("BILLING_TIME_ZONE") ?? "America/Lima";
+    try {
+      return d.toLocaleDateString("es", { day: "numeric", month: "long", timeZone });
+    } catch {
+      return d.toLocaleDateString("es", { day: "numeric", month: "long", timeZone: "UTC" });
+    }
+  }
 
   // ── Barrido (lo llama BillingRenewalsService, ya dentro de la empresa) ──
 
-  /** Avisos de renovación y de pago pendiente. Devuelve cuántos mandó. */
-  async sendReminders(_now: Date = new Date()): Promise<number> {
-    return 0;
+  /**
+   * Avisos que dependen de la fecha, en todas las empresas con suscripción:
+   * sin tarjeta, «toca pagar» 7 y 3 días antes y el día del vencimiento; con
+   * tarjeta y periodo de 6 meses o un año, «se renueva» 7 días antes; y el
+   * último día de la gracia. Cada uno una sola vez. Devuelve cuántos mandó.
+   */
+  async sendReminders(now: Date = new Date()): Promise<number> {
+    if (!this.gateway) return 0;
+    const soon = new Date(now.getTime() + Math.max(...BILLING_LINK_REMINDER_DAYS, BILLING_CARD_NOTICE_DAYS) * DAY_MS);
+    const subs = await runUnscoped("cobros: avisos por fecha", () =>
+      this.prisma.billingSubscription.findMany({
+        where: { status: { in: ["active", "past_due"] }, OR: [{ periodEnd: { lte: soon } }, { graceEndsAt: { lte: new Date(now.getTime() + DAY_MS) } }] },
+        take: 500,
+      }),
+    );
+    let sent = 0;
+    for (const sub of subs) {
+      try {
+        sent += await runInOrg(sub.orgId, () => this.remindersFor(sub, now));
+      } catch (e) {
+        this.logger.error(`Avisos de ${sub.orgId}: ${(e as Error).message}`);
+      }
+    }
+    return sent;
+  }
+
+  private async remindersFor(sub: Prisma.BillingSubscriptionGetPayload<object>, now: Date): Promise<number> {
+    const hasCard = !!(await this.customer(sub.orgId))?.cardLast4;
+    const plan = (sub.pendingPlan ?? sub.plan) as PlanKey;
+    const period = (sub.pendingPeriod ?? sub.period) as BillingPeriodKey;
+    const data = { planName: PLANS[plan]?.name ?? plan, amount: formatCents(planPriceCents(plan, period), this.currency()) };
+    let sent = 0;
+    if (sub.status === "past_due" && sub.graceEndsAt && sub.graceEndsAt > now && sub.graceEndsAt.getTime() - now.getTime() <= DAY_MS) {
+      if (await this.notify(sub.orgId, "grace_last_day", sub.graceEndsAt.toISOString(), { ...data, date: this.day(sub.graceEndsAt) })) sent++;
+    }
+    if (sub.cancelAtPeriodEnd) return sent;
+    const daysLeft = (sub.periodEnd.getTime() - now.getTime()) / DAY_MS;
+    if (!hasCard && daysLeft <= Math.max(...BILLING_LINK_REMINDER_DAYS)) {
+      const step = daysLeft > 3 ? 7 : daysLeft > 0 ? 3 : 0;
+      if (await this.notify(sub.orgId, "pay_due", `${sub.periodEnd.toISOString()}:${step}`, { ...data, date: this.day(sub.periodEnd) })) sent++;
+    } else if (hasCard && sub.status === "active" && sub.period !== "month" && daysLeft > 0 && daysLeft <= BILLING_CARD_NOTICE_DAYS) {
+      if (await this.notify(sub.orgId, "renews_soon", sub.periodEnd.toISOString(), { ...data, date: this.day(sub.periodEnd) })) sent++;
+    }
+    return sent;
   }
 
   /** Lo que toca con la suscripción de la empresa en curso: cobrar, esperar, reintentar o terminar. */

@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from "@nestjs/common";
+import { ForbiddenException, Injectable, Optional } from "@nestjs/common";
 import {
   FEATURE_LABELS,
   PLAN_KEYS,
@@ -20,6 +20,7 @@ import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
 import { tenancyMode } from "../../infra/tenant/tenant.context";
 import { AiPacksService } from "../ai/ai-packs.service";
+import { BillingService } from "../billing/billing.service";
 
 /**
  * El plan de la empresa en curso y lo que permite.
@@ -44,6 +45,7 @@ export class PlansService {
     private readonly prisma: PrismaService,
     private readonly tenant: TenantService,
     private readonly packs: AiPacksService,
+    @Optional() private readonly billing: BillingService | null = null,
   ) {}
 
   get saas(): boolean {
@@ -109,11 +111,13 @@ export class PlansService {
     };
   }
 
-  async mine(): Promise<MyPlanDto> {
-    const [org, usage, aiPacks] = await Promise.all([
+  /** El cobro (tarjeta, pagos) solo lo ve un administrador. */
+  async mine(role?: string): Promise<MyPlanDto> {
+    const [org, usage, aiPacks, billing] = await Promise.all([
       this.saas ? this.org() : null,
       this.usage(),
       this.saas ? this.packs.active(this.tenant.orgId()) : [],
+      this.saas && role === "ADMIN" && this.billing?.enabled() ? this.billing.state() : null,
     ]);
     const plan = this.saas ? effectivePlan(org?.plan, org?.trialEndsAt) : SELF_HOSTED_PLAN;
     // La prueba solo se enseña mientras la empresa siga en Gratis: si ya pasó
@@ -135,6 +139,7 @@ export class PlansService {
       contactEmail: env("NEXT_PUBLIC_CONTACT_EMAIL") ?? env("CONTACT_EMAIL") ?? null,
       trial,
       aiPacks,
+      billing,
     };
   }
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { planDefSchema, planKeySchema } from "../plans.js";
 import { aiPackSchema } from "../ai-usage.js";
+import { billingStateSchema } from "../billing.js";
 
 // ── Lo que ve cada empresa de su plan (Ajustes › Plan) ────────
 
@@ -38,6 +39,8 @@ export const myPlanSchema = z.object({
     .nullable(),
   /** Paquetes de tokens extra que aún valen (con o sin saldo), el que vence antes primero. */
   aiPacks: z.array(aiPackSchema),
+  /** El cobro en línea (suscripción, tarjeta, pagos): solo para administradores y con pasarela. */
+  billing: billingStateSchema.nullable().default(null),
 });
 export type MyPlanDto = z.infer<typeof myPlanSchema>;
 

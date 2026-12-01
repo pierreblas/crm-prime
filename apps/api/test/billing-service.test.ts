@@ -366,3 +366,88 @@ test("el barrido no toca a las empresas llevadas a mano, y pregunta por los pago
   assert.equal((await base.billingPayment.findUnique({ where: { id: old.paymentId! } })).status, "expired");
   assert.equal((await org(B)).plan, "pro", "una empresa sin suscripción no baja a Gratis");
 });
+
+// ── Avisos ──────────────────────────────────────────────────
+
+/** Un correo de prueba que apunta lo que se manda. */
+function mailbox() {
+  const sent: { to: string; subject: string }[] = [];
+  return { sent, transport: { sendMail: async (m: { to: string; subject: string }) => (sent.push({ to: m.to, subject: m.subject }), {}) } };
+}
+async function setupWithMail() {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const box = mailbox();
+  const fake = new FakeGateway("https://api.driony.test/api/v1/billing/gateway/fake");
+  const svc = new BillingService(prisma, tenant, fake, new SystemMailer(box.transport));
+  return { fake, svc, box, inA: <T>(fn: () => Promise<T>) => ctx.runInOrg(A, fn), inB: <T>(fn: () => Promise<T>) => ctx.runInOrg(B, fn) };
+}
+
+test("avisos: pago recibido, cobro fallido y paso a Gratis, a los administradores de la empresa", async () => {
+  const s = await setupWithMail();
+  const sub0 = await subscribed(s as any, true);
+  assert.deepEqual(s.box.sent.map((m) => m.to), ["admin@acme-b.test"]);
+  assert.match(s.box.sent[0]!.subject, /Recibimos tu pago/);
+
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  s.fake.nextChargeFails = "Tarjeta bloqueada";
+  await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000));
+  assert.match(s.box.sent.at(-1)!.subject, /No pudimos cobrar/);
+
+  s.fake.nextChargeFails = "Tarjeta bloqueada";
+  await sweep.sweep(new Date(sub0.periodEnd.getTime() + 6.5 * DAY));
+  assert.ok(s.box.sent.some((m) => /último día/i.test(m.subject)), "aviso del último día de gracia");
+  await sweep.sweep(new Date(sub0.periodEnd.getTime() + 7 * DAY + 60_000));
+  assert.match(s.box.sent.at(-1)!.subject, /Gratis/);
+});
+
+test("avisos sin tarjeta: 7 y 3 días antes, una sola vez cada uno; con tarjeta, solo en periodos largos", async () => {
+  const s = await setupWithMail();
+  const sub0 = await subscribed(s as any, false);
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  const end = sub0.periodEnd.getTime();
+  const before = s.box.sent.length;
+
+  await sweep.sweep(new Date(end - 6.5 * DAY));
+  await sweep.sweep(new Date(end - 6.4 * DAY));
+  const sevenDay = s.box.sent.slice(before);
+  assert.equal(sevenDay.length, 1, "una sola vez");
+  assert.match(sevenDay[0]!.subject, /pagar/i);
+  await sweep.sweep(new Date(end - 2.5 * DAY));
+  assert.equal(s.box.sent.length, before + 2, "el de 3 días");
+
+  // Con tarjeta: un año avisa 7 días antes; un mes no.
+  const t = await setupWithMail();
+  await base.billingSubscription.deleteMany({ where: { orgId: A } });
+  await base.billingCustomer.deleteMany({ where: { orgId: A } });
+  const sub1 = await subscribed(t as any, true);
+  const n = t.box.sent.length;
+  await new BillingRenewalsService(prisma, t.svc).sweep(new Date(sub1.periodEnd.getTime() - 6 * DAY));
+  assert.equal(t.box.sent.length, n, "mensual con tarjeta: sin aviso previo");
+  await base.billingSubscription.update({ where: { orgId: A }, data: { period: "year" } });
+  await new BillingRenewalsService(prisma, t.svc).sweep(new Date(sub1.periodEnd.getTime() - 6 * DAY));
+  assert.equal(t.box.sent.length, n + 1);
+  assert.match(t.box.sent.at(-1)!.subject, /se renueva/i);
+});
+
+test("sin correo del sistema configurado, los avisos quedan en la bitácora y nada falla", async () => {
+  const s = setup();
+  await subscribed(s, true);
+  const ev = await base.billingEvent.findFirst({ where: { orgId: A, kind: "notice", dedupeKey: { startsWith: "notice:paid:" } } });
+  assert.ok(ev, "queda constancia del aviso");
+});
+
+test("el plan de la empresa trae el cobro para los administradores, y nada para los vendedores", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, true);
+  s.fake.nextChargeFails = "Fondos insuficientes";
+  await new BillingRenewalsService(prisma, s.svc).sweep(new Date(sub0.periodEnd.getTime() + 60_000));
+  const { PlansService } = await import("../src/modules/plans/plans.service");
+  const packs = { active: async () => [] } as any;
+  const plans = new PlansService(prisma, tenant, packs, s.svc);
+  const admin = await s.inA(() => plans.mine("ADMIN"));
+  assert.equal(admin.billing?.subscription?.status, "past_due");
+  assert.equal(admin.billing?.subscription?.lastFailure, "Fondos insuficientes");
+  assert.deepEqual(admin.billing?.card, { brand: "Visa", last4: "0366" });
+  const seller = await s.inA(() => plans.mine("AGENT"));
+  assert.equal(seller.billing, null);
+});

@@ -81,7 +81,7 @@
     "test:billingrules": "tsx --test test/billing-rules.test.ts",
     "test:billinggateway": "tsx --test test/billing-gateway.test.ts",
     "test:billinglogic": "tsx --test test/billing-logic.test.ts",
-    "test:billingservice": "tsx --test test/billing-service.test.ts",
+    "test:billingservice": "tsx --test test/billing-service.test.ts test/billing-emails.test.ts",
     "test:implpricing": "tsx --test test/implementation-pricing.test.ts",
     "test:implquotes": "tsx --test test/implementation-quotes.test.ts",
     "test:platformguard": "tsx --test test/platform-guard.test.ts",
