@@ -35,6 +35,7 @@ import { ConversionsModule } from "./modules/conversions/conversions.module";
 import { PermissionsModule } from "./modules/permissions/permissions.module";
 import { OrganizationsModule } from "./modules/organizations/organizations.module";
 import { OnboardingModule } from "./modules/onboarding/onboarding.module";
+import { BillingModule } from "./modules/billing/billing.module";
 import { PlansModule } from "./modules/plans/plans.module";
 import { PlatformModule } from "./modules/platform/platform.module";
 import { FeedbackModule } from "./modules/feedback/feedback.module";
@@ -71,6 +72,7 @@ import { HealthController } from "./health.controller";
     EmailModule,
     OnboardingModule,
     PlansModule,
+    BillingModule,
     PlatformModule,
     FeedbackModule,
     DashboardModule,

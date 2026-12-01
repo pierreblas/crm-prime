@@ -3473,3 +3473,78 @@ test("cobros: con el rol restringido cada empresa ve y escribe solo sus cobros",
     });
   }
 });
+
+test("cobros: un pago se aplica una sola vez y un importe distinto no activa nada", async () => {
+  const { BillingService } = await import("../src/modules/billing/billing.service");
+  const { FakeGateway } = await import("../src/modules/billing/gateway/fake.gateway");
+  const tenant = { orgId: () => ctx.currentOrgId()! } as any;
+  const svc = new BillingService(prisma, tenant, new FakeGateway());
+  const paid = (orderId: string, amountCents: number) => ({
+    orderId,
+    status: "paid" as const,
+    amountCents,
+    currency: "USD",
+    gatewayOrder: "f_1",
+    mediaLabel: "Visa",
+    failureReason: null,
+  });
+
+  try {
+    await ctx.runInOrg("o_a", () =>
+      prisma.billingPayment.create({
+        data: { id: "bp_once", orgId: "o_a", gateway: "fake", kind: "plan", reason: "first", plan: "pro", period: "month", amountCents: 4900, currency: "USD", status: "pending", method: "checkout" },
+      }),
+    );
+    // La confirmación de la pasarela y la vuelta del navegador llegan a la vez.
+    const results = await Promise.all([
+      ctx.runInOrg("o_a", () => svc.settle("bp_once", paid("bp_once", 4900))),
+      ctx.runInOrg("o_a", () => svc.settle("bp_once", paid("bp_once", 4900))),
+    ]);
+    assert.deepEqual([...results].sort(), ["ignored", "paid"], "uno lo aplica, el otro llega tarde");
+
+    await ctx.runInOrg("o_a", async () => {
+      const subs = await prisma.billingSubscription.findMany({});
+      assert.equal(subs.length, 1);
+      assert.equal(subs[0].plan, "pro");
+      assert.equal(subs[0].status, "active");
+      const months = (subs[0].periodEnd.getTime() - subs[0].periodStart.getTime()) / 86_400_000;
+      assert.ok(months >= 28 && months <= 31, "un solo periodo de un mes, no dos");
+      const org = await prisma.organization.findUnique({ where: { id: "o_a" }, select: { plan: true, planExpiresAt: true } });
+      assert.equal(org.plan, "pro");
+      assert.equal(org.planExpiresAt?.toISOString(), subs[0].periodEnd.toISOString());
+      const eventos = await prisma.billingEvent.findMany({ where: { kind: "payment_paid" } });
+      assert.equal(eventos.length, 1);
+    });
+
+    // Un paquete pagado con otro importe: no se crea nada y queda constancia.
+    await ctx.runInOrg("o_a", () =>
+      prisma.billingPayment.create({
+        data: { id: "bp_mis", orgId: "o_a", gateway: "fake", kind: "pack", reason: "pack", pack: "20m", amountCents: 1200, currency: "USD", status: "pending", method: "checkout" },
+      }),
+    );
+    const before = await ctx.runInOrg("o_a", () => prisma.aiPack.count({}));
+    const r = await ctx.runInOrg("o_a", () => svc.settle("bp_mis", paid("bp_mis", 100)));
+    assert.equal(r, "failed");
+    await ctx.runInOrg("o_a", async () => {
+      assert.equal(await prisma.aiPack.count({}), before, "no se regalan tokens");
+      const p = await prisma.billingPayment.findUnique({ where: { id: "bp_mis" } });
+      assert.equal(p.status, "failed");
+      assert.match(p.failureReason, /importe/);
+      assert.equal(await prisma.billingEvent.count({ where: { kind: "payment_mismatch", paymentId: "bp_mis" } }), 1);
+    });
+
+    // Desde otra empresa, el mismo pago no existe: no se puede aplicar.
+    const ajeno = await ctx.runInOrg("o_b", () => svc.settle("bp_once", paid("bp_once", 4900)));
+    assert.equal(ajeno, "ignored");
+  } finally {
+    await ctx.runInOrg("o_a", async () => {
+      await prisma.billingEvent.deleteMany({});
+      await prisma.billingPayment.deleteMany({});
+      await prisma.billingSubscription.deleteMany({});
+      await prisma.aiPack.deleteMany({ where: { createdBy: "billing" } });
+    });
+    await ctx.runUnscoped("prueba de cobros: volver a Gratis", () =>
+      prisma.organization.update({ where: { id: "o_a" }, data: { plan: "free", planExpiresAt: null } }),
+    );
+  }
+});

@@ -1,0 +1,14 @@
+import { Module } from "@nestjs/common";
+import { BillingService } from "./billing.service";
+import { BILLING_GATEWAY, createGateway } from "./gateway";
+
+/**
+ * Cobro de los planes y de los tokens extra con una pasarela de pagos (hoy
+ * Flow). La pasarela se elige con BILLING_GATEWAY; sin configurar, el módulo
+ * queda inerte y Ajustes › Plan sigue como antes.
+ */
+@Module({
+  providers: [{ provide: BILLING_GATEWAY, useFactory: createGateway }, BillingService],
+  exports: [BillingService],
+})
+export class BillingModule {}
