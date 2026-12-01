@@ -74,7 +74,7 @@ export class PlatformService {
     @InjectQueue(QUEUE_TIKTOK) private readonly qTikTok: Queue,
     @InjectQueue(QUEUE_PRODUCT_SYNC) private readonly qProductSync: Queue,
     @Optional() @Inject(STORAGE_PROVIDER) private readonly storage?: StorageProvider,
-    @Optional() private readonly billing: BillingService | null = null,
+    @Optional() @Inject(BillingService) private readonly billing: BillingService | null = null,
   ) {}
 
   private base(): { base: string; protocolo: string } {

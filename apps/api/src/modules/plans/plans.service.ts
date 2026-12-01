@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Optional } from "@nestjs/common";
+import { ForbiddenException, Inject, Injectable, Optional } from "@nestjs/common";
 import {
   FEATURE_LABELS,
   PLAN_KEYS,
@@ -45,7 +45,7 @@ export class PlansService {
     private readonly prisma: PrismaService,
     private readonly tenant: TenantService,
     private readonly packs: AiPacksService,
-    @Optional() private readonly billing: BillingService | null = null,
+    @Optional() @Inject(BillingService) private readonly billing: BillingService | null = null,
   ) {}
 
   get saas(): boolean {

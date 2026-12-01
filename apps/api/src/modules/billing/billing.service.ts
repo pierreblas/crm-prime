@@ -81,7 +81,7 @@ export class BillingService {
     private readonly prisma: PrismaService,
     private readonly tenant: TenantService,
     @Optional() @Inject(BILLING_GATEWAY) private readonly gateway: BillingGateway | null = null,
-    @Optional() private readonly mailer: SystemMailer | null = null,
+    @Optional() @Inject(SystemMailer) private readonly mailer: SystemMailer | null = null,
   ) {}
 
   enabled(): boolean {

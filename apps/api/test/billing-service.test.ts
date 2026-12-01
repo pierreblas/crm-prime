@@ -470,3 +470,23 @@ test("la consola ve el cobro de una empresa y puede cancelar su renovación, con
   assert.equal(ev.details.operator, true);
   assert.equal((await s.svc.forOperator(B))?.subscription, null, "otra empresa, sin suscripción");
 });
+
+// ── Cableado de Nest ────────────────────────────────────────
+
+test("cada parámetro opcional de los servicios del cobro dice qué se inyecta", async () => {
+  // Escrito «Servicio | null», Nest lo ve como Object y lo deja vacío en
+  // silencio (la pantalla de planes se quedaba sin el cobro). Las pruebas no lo
+  // notan: corren con esbuild, que no genera esos metadatos. Se revisa el código.
+  const { readFileSync } = await import("node:fs");
+  for (const f of [
+    "src/modules/billing/billing.service.ts",
+    "src/modules/billing/billing-renewals.service.ts",
+    "src/modules/billing/billing-public.controller.ts",
+    "src/modules/plans/plans.service.ts",
+    "src/modules/platform/platform.service.ts",
+  ]) {
+    const src = readFileSync(f, "utf8");
+    const bare = src.match(/@Optional\(\)\s+(?!@Inject\()[^\n]*/g) ?? [];
+    assert.deepEqual(bare, [], `${f}: opcional sin @Inject`);
+  }
+});
