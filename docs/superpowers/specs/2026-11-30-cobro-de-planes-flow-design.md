@@ -13,7 +13,7 @@ Hoy no hay cobro: el plan lo cambia el operador a mano desde la consola, en Ajus
 | Tema | Decisión |
 |---|---|
 | Cómo se renueva | Tarjeta guardada con cobro automático, y pago por enlace para quien no quiera tarjeta |
-| Cuenta de Flow | Flow Perú, que cobra en soles y en dólares: se cobra el precio en dólares tal cual |
+| Cuenta de Flow | Flow Perú, que cobra en soles y en dólares: se cobra el precio en dólares tal cual (confirmado el 1-12-2026: la cuenta está en dólares) |
 | Si no se paga | 7 días de gracia con su plan; después pasa a Gratis sin borrar nada |
 | Tokens extra de IA | También se compran con Flow |
 | Diseño | Preparado para otras pasarelas |
@@ -124,7 +124,7 @@ Lo que haría de esto un fracaso aunque «funcione»: cobrar dos veces lo mismo,
 
 ## Por confirmar en las pruebas con Flow
 
-1. **Cobro automático en dólares.** La documentación de Flow solo nombra pesos chilenos y UF en el cobro a tarjeta guardada. La cuenta es de Perú y cobra en dólares, pero hay que verlo funcionar en el entorno de pruebas. Si el cobro automático no aceptara dólares, la salida es cobrar en soles con una tabla de precios fija en soles (`BILLING_CURRENCY=PEN`), que el diseño ya contempla como configuración.
+1. **Cobro automático en dólares.** La documentación de Flow solo nombra pesos chilenos y UF en el cobro a tarjeta guardada. El dueño confirmó el 1-12-2026 que su cuenta de Flow está en dólares, así que se cobra en USD (lo que ya hace el código por omisión), pero hay que verlo funcionar en el entorno de pruebas. Driony no convierte nada: manda el precio en dólares tal cual y, si el cliente paga con una tarjeta en otra moneda, convierte su banco. Si el cobro automático no aceptara dólares, la salida sería cobrar en soles, y eso **sí es un cambio de código**: una tabla de precios en soles para planes y paquetes. Cambiar solo `BILLING_CURRENCY=PEN` cobraría S/ 49 por Pro.
 2. Los números de estado de un pago (pendiente, pagado, rechazado, anulado) no están escritos en la referencia: se fijan contra el entorno de pruebas.
 3. Si Flow pone un tope diario a los cobros automáticos de la cuenta.
 
