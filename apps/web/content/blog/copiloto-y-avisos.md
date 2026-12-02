@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: La bandeja
 episode: 5
-video:
+video: https://youtu.be/iMOn0RdOlGk
 duration: 36
 cover: /blog/copiloto-y-avisos/portada.webp
 coverAlt: El Copiloto del panel de Driony resumiendo una conversación

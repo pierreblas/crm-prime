@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: Agentes de IA
 episode: 5
-video:
+video: https://youtu.be/HCeyi4ROSYg
 duration: 38
 cover: /blog/copilot-o-autopilot/portada.webp
 coverAlt: Un borrador del agente en un chat de la bandeja, en modo Copilot

@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: Agentes de IA
 episode: 6
-video:
+video: https://youtu.be/zw3MB4dMJKw
 duration: 39
 cover: /blog/cuando-te-pasa-el-chat/portada.webp
 coverAlt: La pestaña «Cuándo te pasa el chat» con el mensaje que el agente le dice al cliente

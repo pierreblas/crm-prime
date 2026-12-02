@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: La bandeja
 episode: 2
-video:
+video: https://youtu.be/HAnd5d4Cli0
 duration: 32
 cover: /blog/panel-del-contacto/portada.webp
 coverAlt: El panel de detalles de un contacto abierto junto al chat en la bandeja de Driony

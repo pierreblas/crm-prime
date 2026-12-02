@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: Agentes de IA
 episode: 2
-video:
+video: https://youtu.be/rwVXZm2l-WA
 duration: 50
 cover: /blog/que-puede-hacer-tu-agente/portada.webp
 coverAlt: La pestaña «Qué puede hacer» con la acción de mover en el embudo encendida

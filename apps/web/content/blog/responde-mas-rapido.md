@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: La bandeja
 episode: 3
-video:
+video: https://youtu.be/Rm3zwAzWjuE
 duration: 41
 cover: /blog/responde-mas-rapido/portada.webp
 coverAlt: El cuadro de respuesta de la bandeja con el menú para enviar fotos, plantillas y botones

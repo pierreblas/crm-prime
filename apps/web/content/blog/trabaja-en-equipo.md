@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: La bandeja
 episode: 4
-video:
+video: https://youtu.be/d4HLY0CMN6A
 duration: 32
 cover: /blog/trabaja-en-equipo/portada.webp
 coverAlt: Un chat de la bandeja de Driony asignado a una vendedora

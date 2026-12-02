@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: La bandeja
 episode: 1
-video:
+video: https://youtu.be/94R-O147HEo
 duration: 36
 cover: /blog/recorre-tu-bandeja/portada.webp
 coverAlt: La bandeja de Driony con la lista de conversaciones y un chat abierto

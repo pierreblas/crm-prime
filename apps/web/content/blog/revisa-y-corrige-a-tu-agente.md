@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: Agentes de IA
 episode: 7
-video:
+video: https://youtu.be/UTpPJ4Ar-sc
 duration: 52
 cover: /blog/revisa-y-corrige-a-tu-agente/portada.webp
 coverAlt: La revisión de chats de Driony marcando una conversación en la que el agente inventó un dato

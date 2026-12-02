@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: Agentes de IA
 episode: 3
-video:
+video: https://youtu.be/QvizImxIBG0
 duration: 53
 cover: /blog/prueba-tu-agente/portada.webp
 coverAlt: El simulador de clientes de Driony con el gasto estimado antes de empezar

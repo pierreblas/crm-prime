@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: Agentes de IA
 episode: 4
-video:
+video: https://youtu.be/axk1juXGH5c
 duration: 37
 cover: /blog/seguimientos-automaticos/portada.webp
 coverAlt: Los toques de seguimiento de un agente en Driony, con la línea de la ventana de 24 horas

@@ -5,7 +5,7 @@ date: 2026-11-27
 kind: tutorial
 series: Agentes de IA
 episode: 1
-video:
+video: https://youtu.be/-6maQC-egWg
 duration: 64
 cover: /blog/crea-tu-agente-de-ia/portada.webp
 coverAlt: El asistente de Driony preguntando cuál es la misión del agente
