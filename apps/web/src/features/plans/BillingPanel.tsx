@@ -317,7 +317,11 @@ export function PackBuy({ billing, pack, onPending }: { billing: BillingStateDto
 
 // ── Pagos ───────────────────────────────────────────────────
 
-export function PaymentsList({ payments }: { payments: BillingPaymentDto[] }) {
+/**
+ * Los pagos de la empresa. La factura no la emite Driony: quien la necesite
+ * escribe y se la hacen a mano (por eso el aviso va aquí, donde se busca).
+ */
+export function PaymentsList({ payments, contactEmail }: { payments: BillingPaymentDto[]; contactEmail: string | null }) {
   if (!payments.length) return null;
   return (
     <section className="plan-payments" aria-label="Tus pagos">
@@ -338,6 +342,12 @@ export function PaymentsList({ payments }: { payments: BillingPaymentDto[] }) {
           </li>
         ))}
       </ul>
+      {contactEmail && (
+        <p className="plan-fairuse plan-direct">
+          ¿Necesitas factura de algún pago?{" "}
+          <a href={`mailto:${contactEmail}?subject=${encodeURIComponent("Factura de un pago")}`}>Escríbenos</a> y te la enviamos.
+        </p>
+      )}
     </section>
   );
 }

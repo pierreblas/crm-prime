@@ -279,7 +279,7 @@ export function PlanSettings() {
         <AiExtra packs={data.aiPacks} contactEmail={data.contactEmail} billing={billing} onPending={(id) => setWatch({ paymentId: id, card: null })} />
       )}
 
-      {billing && <PaymentsList payments={billing.payments} />}
+      {billing && <PaymentsList payments={billing.payments} contactEmail={data.contactEmail} />}
     </div>
   );
 }
