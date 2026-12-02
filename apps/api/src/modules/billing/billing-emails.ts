@@ -6,7 +6,7 @@ import { renderSystemEmail, type RenderedEmail } from "../auth/system-email";
  * Ajustes › Plan aún no está traducido y el correo del sistema no sabe el
  * idioma de cada persona. Aparte del servicio para poder verlos y probarlos.
  */
-export const BILLING_NOTICE_KINDS = ["paid", "renews_soon", "pay_due", "charge_failed", "grace_last_day", "downgraded", "canceled"] as const;
+export const BILLING_NOTICE_KINDS = ["paid", "renews_soon", "pay_due", "charge_failed", "grace_last_day", "downgraded", "canceled", "trial_ending"] as const;
 export type BillingNoticeKind = (typeof BILLING_NOTICE_KINDS)[number];
 
 export interface BillingNoticeData {
@@ -92,6 +92,18 @@ export function billingEmail(kind: BillingNoticeKind, d: BillingNoticeData): Ren
         title: "Pasaste al plan Gratis",
         paragraphs: [`Desde el ${d.date} tu empresa está en el plan Gratis: tu plan ${d.planName} terminó sin renovarse.`, "No se borró nada. Lo que superaba el plan Gratis se queda; solo se frena añadir más. Puedes volver a tu plan cuando quieras."],
         action: { ...action, label: "Volver a mi plan" },
+      });
+    case "trial_ending":
+      return renderSystemEmail({
+        ...base,
+        subject: `Tu prueba de ${d.planName} termina el ${d.date}`,
+        preheader: "Elige tu plan para seguir con todo.",
+        title: "Tu prueba termina pronto",
+        paragraphs: [
+          `Hasta el ${d.date} tienes todo ${d.planName} sin costo. Para seguir con él (${d.amount}), elige tu plan en Driony antes de esa fecha.`,
+          "Si no eliges ninguno, sigues en Gratis sin perder nada: tus chats, contactos y agentes se quedan como están.",
+        ],
+        action: { ...action, label: "Elegir mi plan" },
       });
     case "canceled":
       return renderSystemEmail({

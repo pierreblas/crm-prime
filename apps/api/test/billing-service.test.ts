@@ -443,6 +443,28 @@ async function setupWithMail() {
   return { fake, svc, box, inA: <T>(fn: () => Promise<T>) => ctx.runInOrg(A, fn), inB: <T>(fn: () => Promise<T>) => ctx.runInOrg(B, fn) };
 }
 
+test("prueba gratis: un correo 3 días antes de que termine, una sola vez y aunque no haya pasarela; nada si ya paga un plan", async () => {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const box = mailbox();
+  const svc = new BillingService(prisma, tenant, null, new SystemMailer(box.transport));
+  const sweep = new BillingRenewalsService(prisma, svc);
+  const now = new Date();
+  await base.organization.update({ where: { id: A }, data: { trialEndsAt: new Date(now.getTime() + 2.5 * DAY) } });
+  await base.organization.update({ where: { id: B }, data: { trialEndsAt: new Date(now.getTime() + 5 * DAY) } });
+
+  await sweep.sweep(now);
+  assert.deepEqual(box.sent.map((m) => m.to), ["admin@acme-b.test"], "solo a la que le quedan 3 días o menos");
+  assert.match(box.sent[0]!.subject, /Tu prueba de Pro termina el/);
+  assert.match(box.sent[0]!.text, /Gratis sin perder nada/);
+
+  await sweep.sweep(new Date(now.getTime() + 60_000));
+  assert.equal(box.sent.length, 1, "una sola vez por prueba");
+
+  await base.organization.update({ where: { id: B }, data: { plan: "pro", trialEndsAt: new Date(now.getTime() + 2 * DAY) } });
+  await sweep.sweep(new Date(now.getTime() + 120_000));
+  assert.equal(box.sent.length, 1, "si ya paga un plan, no se le avisa");
+});
+
 test("avisos: pago recibido, cobro fallido y paso a Gratis, a los administradores de la empresa", async () => {
   const s = await setupWithMail();
   const sub0 = await subscribed(s as any, true);

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { env } from "../../common/utils/env";
 import { PrismaService } from "../../infra/prisma/prisma.service";
-import { runInOrg, runUnscoped } from "../../infra/tenant/tenant.context";
+import { runInOrg, runUnscoped, tenancyMode } from "../../infra/tenant/tenant.context";
 import { BillingService } from "./billing.service";
 
 /** Cada cuánto se miran renovaciones, reintentos y pagos a medias. */
@@ -25,8 +25,10 @@ export interface SweepResult {
  * preguntar por los pagos que siguen a medias (por si un aviso de la pasarela
  * se perdió). Solo mira empresas con suscripción creada por el cobro: las
  * llevadas a mano desde la consola no las toca. Cada empresa, en su contexto.
+ * También avisa por correo cuando termina la prueba del alta.
  *
- * Se apaga con BILLING_SWEEP=off; sin pasarela no arranca.
+ * Se apaga con BILLING_SWEEP=off. Sin pasarela, en la nube solo manda el aviso
+ * de fin de prueba; en una instalación propia no arranca.
  */
 @Injectable()
 export class BillingRenewalsService implements OnModuleInit, OnModuleDestroy {
@@ -40,7 +42,8 @@ export class BillingRenewalsService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (env("BILLING_SWEEP") === "off" || !this.billing.enabled()) return;
+    // En la nube arranca aunque no haya pasarela: el aviso de fin de prueba no depende del cobro.
+    if (env("BILLING_SWEEP") === "off" || (!this.billing.enabled() && tenancyMode !== "multi")) return;
     this.timer = setInterval(() => void this.sweep(), SWEEP_EVERY_MS);
     this.timer.unref();
   }
@@ -51,9 +54,11 @@ export class BillingRenewalsService implements OnModuleInit, OnModuleDestroy {
 
   async sweep(now: Date = new Date()): Promise<SweepResult> {
     const out: SweepResult = { charged: 0, failed: 0, ended: 0, reminded: 0, rechecked: 0 };
-    if (this.running || !this.billing.enabled()) return out;
+    if (this.running) return out;
     this.running = true;
     try {
+      out.reminded += await this.billing.sendTrialReminders(now);
+      if (!this.billing.enabled()) return out;
       const due = await runUnscoped("cobros: renovaciones que tocan", () =>
         this.prisma.billingSubscription.findMany({
           where: {

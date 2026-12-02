@@ -6,6 +6,8 @@ import {
   BILLING_GRACE_DAYS,
   BILLING_LINK_REMINDER_DAYS,
   PLANS,
+  TRIAL_NOTICE_DAYS,
+  TRIAL_PLAN,
   formatCents,
   addCalendarMonths,
   asSentence,
@@ -585,6 +587,40 @@ export class BillingService {
         sent += await runInOrg(sub.orgId, () => this.remindersFor(sub, now));
       } catch (e) {
         this.logger.error(`Avisos de ${sub.orgId}: ${(e as Error).message}`);
+      }
+    }
+    return sent;
+  }
+
+  /**
+   * La prueba del alta: un correo TRIAL_NOTICE_DAYS días antes de que termine,
+   * una vez por prueba, a las empresas que siguen en Gratis (si ya pagan un
+   * plan, la prueba no manda). No depende de la pasarela: la prueba existe en
+   * la nube aunque el cobro en línea no esté configurado. Devuelve cuántos mandó.
+   */
+  async sendTrialReminders(now: Date = new Date()): Promise<number> {
+    if (tenancyMode !== "multi") return 0;
+    const orgs = await runUnscoped("cobros: pruebas que terminan", () =>
+      this.prisma.organization.findMany({
+        where: { isActive: true, plan: "free", trialEndsAt: { gt: now, lte: new Date(now.getTime() + TRIAL_NOTICE_DAYS * DAY_MS) } },
+        select: { id: true, trialEndsAt: true },
+        take: 500,
+      }),
+    );
+    const plan = PLANS[TRIAL_PLAN];
+    let sent = 0;
+    for (const o of orgs) {
+      try {
+        const fresh = await runInOrg(o.id, () =>
+          this.notify(o.id, "trial_ending", o.trialEndsAt!.toISOString(), {
+            planName: plan.name,
+            amount: `${formatCents(planPriceCents(TRIAL_PLAN, "month"), this.currency())} al mes`,
+            date: this.day(o.trialEndsAt!),
+          }),
+        );
+        if (fresh) sent++;
+      } catch (e) {
+        this.logger.error(`Aviso de fin de prueba de ${o.id}: ${(e as Error).message}`);
       }
     }
     return sent;

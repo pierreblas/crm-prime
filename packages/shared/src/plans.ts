@@ -164,6 +164,8 @@ export function planFor(key: string | null | undefined): PlanDef {
  * y cada alta no puede gastar más de unos pocos dólares de la plataforma.
  */
 export const TRIAL_DAYS = 15;
+/** Días antes de que termine la prueba en que se avisa por correo a los administradores (una vez). */
+export const TRIAL_NOTICE_DAYS = 3;
 export const TRIAL_PLAN: PlanKey = "pro";
 export const TRIAL_AI_TOKENS = 12_000_000;
 
