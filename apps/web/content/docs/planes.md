@@ -24,7 +24,7 @@ En la nube de Driony (`tu-empresa.driony.com`) cada empresa tiene un plan. El pl
 
 ## Prueba de 15 días
 
-Al crear tu empresa en la nube tienes **15 días del plan Pro completo**, sin tarjeta: más números y usuarios, difusiones, API, coexistencia y **12 M de tokens de IA** para probar el agente. En **Ajustes › Plan** y en el menú lateral ves los días que quedan.
+Al crear tu empresa en la nube tienes **15 días del plan Pro completo**, sin tarjeta: más números y usuarios, difusiones, API, coexistencia y **12 M de tokens de IA** para probar el agente. En **Ajustes › Plan** y en el menú lateral ves los días que quedan, y 3 días antes de que termine te avisamos por correo.
 
 Al terminar la prueba tu empresa sigue en el plan **Gratis**, sin cortar ni borrar nada: como en cualquier bajada de plan, lo que ya tienes se queda (números, usuarios, contactos, un número en coexistencia) y lo que se frena es añadir más. Para quedarte en Pro o pasar a otro plan, escríbenos desde **Ajustes › Plan** antes o después de que termine.
 
