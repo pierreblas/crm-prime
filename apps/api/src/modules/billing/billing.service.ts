@@ -267,7 +267,19 @@ export class BillingService {
       await this.event(owner.orgId, "card_saved", paymentId, { brand: result.brand, last4: result.last4 });
       if (paymentId) {
         const payment = await this.prisma.billingPayment.findFirst({ where: { id: paymentId, orgId: owner.orgId } });
-        if (payment?.status === "pending" && payment.method === "auto") await this.chargeCard(payment, owner.customer.gatewayCustomerId);
+        if (payment?.status === "pending" && payment.method === "auto") {
+          // Una página de tarjeta que quedó abierta y se termina después de pedir otro
+          // pago: la tarjeta se guarda, pero cobrar sería cobrar dos veces.
+          const newer = await this.prisma.billingPayment.count({ where: { orgId: owner.orgId, createdAt: { gt: payment.createdAt } } });
+          if (newer) {
+            await this.prisma.billingPayment.updateMany({
+              where: { id: payment.id, status: "pending" },
+              data: { status: "canceled", failureReason: "Se pidió otro pago" },
+            });
+            return { orgSlug: owner.slug, paymentId: null, ok: true };
+          }
+          await this.chargeCard(payment, owner.customer.gatewayCustomerId);
+        }
       }
       return { orgSlug: owner.slug, paymentId, ok: true };
     });

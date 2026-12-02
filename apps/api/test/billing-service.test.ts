@@ -124,6 +124,27 @@ test("con tarjeta sin guardar: primero se registra y, al volver, se cobra y se a
   assert.equal(state.subscription?.status, "active");
 });
 
+test("una página de tarjeta que quedó abierta y se termina después de otro pago no cobra otra vez", async () => {
+  const s = setup();
+  const first = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "card" }, `${A}_admin`));
+  const second = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "card" }, `${A}_admin`));
+  assert.ok(first.status === "redirect" && second.status === "redirect");
+  if (first.status !== "redirect" || second.status !== "redirect") return;
+  s.fake.completeCardRegistration(tokenOf(second.url));
+  await s.svc.finishCardRegistration(tokenOf(second.url), { p: second.paymentId });
+  assert.equal((await org(A)).plan, "pro");
+
+  // Alguien termina la primera página, que seguía abierta en otra pestaña.
+  s.fake.completeCardRegistration(tokenOf(first.url), { brand: "Visa", last4: "1111" });
+  const back = await s.svc.finishCardRegistration(tokenOf(first.url), { p: first.paymentId });
+  assert.deepEqual(back, { orgSlug: "acme-b", paymentId: null, ok: true }, "la tarjeta se guarda, pero no hay pago que mirar");
+  const paid = await base.billingPayment.findMany({ where: { orgId: A, status: "paid" } });
+  assert.equal(paid.length, 1, "un solo cobro");
+  const old = await base.billingPayment.findUnique({ where: { id: first.paymentId } });
+  assert.deepEqual([old.status, old.failureReason], ["canceled", "Se pidió otro pago"]);
+  assert.equal((await base.billingCustomer.findFirst({ where: { orgId: A } })).cardLast4, "1111");
+});
+
 test("con tarjeta guardada se cobra al momento; si la rechazan, el plan sigue igual y se dice por qué", async () => {
   const s = setup();
   const reg = await s.inA(() => s.svc.startCardRegistration(`${A}_admin`));
