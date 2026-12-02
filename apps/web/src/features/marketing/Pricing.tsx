@@ -76,7 +76,7 @@ const FAQ = [
   },
   {
     q: "¿Cómo se paga un plan?",
-    a: "Lo eliges y lo pagas en Ajustes › Plan, en línea con Flow: con tarjeta, y se renueva solo, o con pago único (Yape, transferencia o tarjeta), y te avisamos antes de que venza. Se paga por adelantado cada mes, cada 6 meses o cada año. Subir de plan cobra solo la diferencia; bajar o cancelar se aplica al siguiente periodo. Si prefieres transferencia directa con factura, escríbenos.",
+    a: "Lo eliges y lo pagas en Ajustes › Plan, en línea con Flow: con tarjeta, y se renueva solo, o con pago único con tarjeta en la página de Flow, y te avisamos antes de que venza. Se paga por adelantado cada mes, cada 6 meses o cada año. Subir de plan cobra solo la diferencia; bajar o cancelar se aplica al siguiente periodo. Si prefieres transferencia directa con factura, escríbenos.",
   },
   {
     q: "¿Hay descuento si pago más tiempo por adelantado?",

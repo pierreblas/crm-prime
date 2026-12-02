@@ -33,14 +33,14 @@ Planes      Cada mes | Cada 6 meses −10 % | Cada año −20 %
 Al elegir un plan:
   ¿Cómo quieres pagar?
    (•) Con tarjeta: se renueva sola
-   ( ) Pago único (Yape, transferencia o tarjeta): te avisamos antes de vencer
+   ( ) Pago único (con tarjeta en la página de Flow): te avisamos antes de vencer
                                                     [Ir a pagar USD 49]
 
 Tokens extra de IA    20 M · USD 12 [Comprar]    60 M · USD 29 [Comprar]
 
 Pagos
   30 nov   Plan Pro, 1 mes         USD 49   Pagado      Visa ••0366
-  30 nov   Tokens extra, 20 M      USD 12   Pagado      Yape
+  30 nov   Tokens extra, 20 M      USD 12   Pagado      Tarjeta de crédito
 ```
 
 - **Con tarjeta**: va a Flow a registrar la tarjeta, vuelve a Driony y se le cobra el primer periodo. Desde ahí se renueva sola.

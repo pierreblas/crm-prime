@@ -99,7 +99,7 @@ Se paga por adelantado: **cada mes**, **cada 6 meses** (10 % menos) o **cada añ
 Solo los administradores pagan. En **Ajustes › Plan**, en la tarjeta del plan que quieres, pulsa **Elegir** y elige cómo pagar. El pago lo procesa **Flow**; Driony no ve ni guarda el número de tu tarjeta, solo la marca y los últimos cuatro dígitos.
 
 - **Con tarjeta.** La guardas en Flow y se cobra el primer periodo. Desde ahí **se renueva sola** al final de cada periodo. En los planes de 6 meses o un año te avisamos por correo 7 días antes del cobro.
-- **Pago único.** Pagas en la página de Flow con el medio que prefieras (Yape, transferencia o tarjeta). Tu plan queda pagado hasta el final del periodo y te avisamos 7 y 3 días antes, y el mismo día, para pagar el siguiente.
+- **Pago único.** Pagas con tarjeta en la página de Flow, sin guardarla. Tu plan queda pagado hasta el final del periodo y te avisamos 7 y 3 días antes, y el mismo día, para pagar el siguiente.
 
 El plan se activa **cuando Flow confirma el pago**, normalmente al momento. Si tarda, la pantalla dice «Estamos confirmando tu pago» y se actualiza sola. En Ajustes › Plan ves tus pagos, la tarjeta guardada (puedes cambiarla o quitarla) y hasta cuándo está pagado.
 
@@ -112,4 +112,4 @@ El plan se activa **cuando Flow confirma el pago**, normalmente al momento. Si t
 
 **Cancelar la renovación:** desde Ajustes › Plan. No se cobra más; tu plan sigue hasta el final de lo pagado y ese día pasa a Gratis. Puedes reactivarla antes de esa fecha.
 
-Se cobra el precio publicado, en dólares, sin cargos aparte. Si prefieres pagar por transferencia directa o necesitas factura, escríbenos desde **Ajustes › Plan** y lo activamos a mano.
+Se cobra el precio publicado, en dólares, sin cargos aparte. Si tu tarjeta es de otra moneda (soles, por ejemplo), la conversión la hace tu banco. Si prefieres pagar por transferencia directa o necesitas factura, escríbenos desde **Ajustes › Plan** y lo activamos a mano.

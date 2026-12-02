@@ -260,7 +260,7 @@ export function PlanCheckout({
             <input type="radio" name="pay-method" checked={method === "link"} onChange={() => setMethod("link")} />
             <span>
               <strong>Pago único</strong>
-              <small>Yape, transferencia o tarjeta, en la página de pago. Te avisamos antes de vencer.</small>
+              <small>Con tarjeta en la página de Flow, sin guardarla. Te avisamos antes de vencer.</small>
             </span>
           </label>
         </fieldset>
