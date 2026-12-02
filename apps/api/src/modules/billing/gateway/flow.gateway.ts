@@ -19,6 +19,37 @@ const amountOf = (cents: number) => String(cents / 100);
 const centsOf = (amount: unknown) => Math.round(Number(amount ?? 0) * 100);
 const str = (v: unknown): string | null => (v === null || v === undefined || v === "" ? null : String(v));
 
+/**
+ * Lo que dice Flow, en español y como frase para la persona. Flow contesta en
+ * inglés: los mensajes que ya conocemos van traducidos, uno que ya viene en
+ * español se deja, y uno desconocido en inglés dice que Flow no aceptó la
+ * operación (el original queda en FlowRefusal.raw y en el registro del servidor).
+ */
+const FLOW_MESSAGES: [RegExp, string][] = [
+  [/daily transaction quota/i, "La tarjeta llegó al límite de cobros automáticos del día en Flow. Paga con pago único o inténtalo mañana."],
+  [/(has not|does not have|without) a registered card|no registered card/i, "No hay una tarjeta guardada en Flow. Guarda una tarjeta o paga con pago único."],
+  [/email.*(not valid|invalid)|invalid.*email/i, "Flow no aceptó el correo del administrador. Revisa que sea un correo real."],
+  [/externalId/i, "Flow ya tiene registrada a esta empresa como cliente."],
+  [/already paid/i, "Ese pago ya estaba pagado en Flow."],
+];
+const SPANISH = /[áéíóúñ¿¡]|\b(tarjeta|pago|rechazad[oa]|transacci[oó]n|cliente|monto|banco|fondos)\b/i;
+
+export function flowMessageEs(raw: string): string {
+  const text = raw.trim();
+  const known = FLOW_MESSAGES.find(([re]) => re.test(text));
+  if (known) return known[1];
+  if (SPANISH.test(text)) return /[.!?]$/.test(text) ? text : `${text}.`;
+  return "Flow no aceptó la operación. Si sigue pasando, prueba con otra tarjeta o con pago único.";
+}
+
+/** Flow contestó que no: `message` en español para la persona, `raw` lo que dijo Flow. */
+export class FlowRefusal extends Error {
+  constructor(readonly raw: string) {
+    super(flowMessageEs(raw));
+    this.name = "FlowRefusal";
+  }
+}
+
 /** La marca de la tarjeta como se lee: Flow la da a veces en mayúsculas («MASTERCARD» → «Mastercard»). */
 function brandOf(raw: unknown): string | null {
   const b = str(raw)?.trim();
@@ -66,7 +97,7 @@ export class FlowGateway implements BillingGateway {
       const r = await this.call("POST", "customer/create", { name: a.name, email: a.email, externalId: a.orgId });
       return { customerId: String(r.customerId) };
     } catch (e) {
-      if (e instanceof GatewayUnavailableError || !/externalId/i.test((e as Error).message)) throw e;
+      if (!(e instanceof FlowRefusal) || !/externalId/i.test(e.raw)) throw e;
       const found = await this.findCustomer(a.orgId);
       if (!found) throw e;
       return { customerId: found };
@@ -173,7 +204,7 @@ export class FlowGateway implements BillingGateway {
       currency: String(r.currency ?? ""),
       gatewayOrder: str(r.flowOrder),
       mediaLabel: mediaLabelOf(data.media),
-      failureReason: status === "failed" || status === "canceled" ? (str(lastError?.message) ?? "La pasarela rechazó el pago") : null,
+      failureReason: status === "failed" || status === "canceled" ? flowMessageEs(str(lastError?.message) ?? "La pasarela rechazó el pago") : null,
     };
   }
 
@@ -209,7 +240,7 @@ export class FlowGateway implements BillingGateway {
     if (!res.ok) {
       const message = String(json.message ?? `Flow respondió ${res.status}`);
       this.logger.warn(`${path}: ${res.status} ${message}`);
-      throw new Error(message);
+      throw new FlowRefusal(message);
     }
     return json;
   }

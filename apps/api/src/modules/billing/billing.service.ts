@@ -8,6 +8,7 @@ import {
   PLANS,
   formatCents,
   addCalendarMonths,
+  asSentence,
   formatTokens,
   packPriceCents,
   packTokens,
@@ -54,7 +55,7 @@ type Decision = NewPayment | { done: "scheduled" | "applied"; message: string };
 /** La pasarela dijo que no (o no contestó) al empezar algo: un 400 con su motivo, no un error interno. */
 class GatewayRefused extends BadRequestException {
   constructor(readonly reason: string) {
-    super(`La pasarela de pagos no respondió: ${reason}`);
+    super(`No se pudo continuar con la pasarela de pagos. ${asSentence(reason)}`);
   }
 }
 

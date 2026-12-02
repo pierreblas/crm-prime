@@ -14,6 +14,7 @@ import {
   packPriceCents,
   periodMonths,
   planPriceCents,
+  asSentence,
   renewalWindow,
   startCheckoutSchema,
   upgradeCents,
@@ -34,6 +35,13 @@ test("sin tarjeta, la renovación se puede pagar en la última semana y avisa en
   assert.equal(sub("2026-12-28T12:00:00Z", { hasCard: true }), "none", "con tarjeta se cobra sola");
   assert.equal(sub("2026-12-28T12:00:00Z", { cancelAtPeriodEnd: true }), "none", "cancelada: no se le pide pagar");
   assert.equal(sub("2026-12-28T12:00:00Z", { status: "past_due" }), "none", "pendiente de pago tiene su propio aviso");
+});
+
+test("un motivo se escribe como frase: mayúscula al empezar y punto al final", () => {
+  assert.equal(asSentence("tarjeta bloqueada"), "Tarjeta bloqueada.");
+  assert.equal(asSentence("  Ya estaba pagado.  "), "Ya estaba pagado.");
+  assert.equal(asSentence("¿Seguro?"), "¿Seguro?");
+  assert.equal(asSentence(""), "");
 });
 
 test("los meses son de calendario: fin de mes se recorta y no se salta ninguno", () => {

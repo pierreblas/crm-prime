@@ -1,3 +1,4 @@
+import { asSentence } from "@crm/shared";
 import { renderSystemEmail, type RenderedEmail } from "../auth/system-email";
 
 /**
@@ -67,7 +68,7 @@ export function billingEmail(kind: BillingNoticeKind, d: BillingNoticeData): Ren
         preheader: d.reason ?? "Revisa tu tarjeta.",
         title: "No pudimos cobrar tu plan",
         paragraphs: [
-          `Intentamos cobrar ${d.amount} por tu plan ${d.planName} y la pasarela lo rechazó${d.reason ? `: «${d.reason}»` : ""}.`,
+          `Intentamos cobrar ${d.amount} por tu plan ${d.planName} y no se pudo.${d.reason ? ` ${asSentence(d.reason)}` : ""}`,
           d.retryDate
             ? `Sigues con tu plan hasta el ${d.date}. Volveremos a intentarlo el ${d.retryDate}; también puedes pagar ahora o cambiar de tarjeta.`
             : `Sigues con tu plan hasta el ${d.date}. Para no pasar a Gratis, paga antes de esa fecha desde Driony, con otra tarjeta o con pago único.`,

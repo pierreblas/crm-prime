@@ -24,7 +24,7 @@ test("cada aviso del cobro dice el importe o la fecha, en español y con el bot�
     assert.match(m.html, /settings\?tab=plan/, `${kind}: enlace a Ajustes › Plan`);
     assert.doesNotMatch(`${m.subject} ${m.text}`, /token|undefined|null/i, kind);
   }
-  assert.match(billingEmail("charge_failed", data).text, /Tarjeta bloqueada/, "el cobro fallido dice por qué");
+  assert.match(billingEmail("charge_failed", data).text, /y no se pudo\. Tarjeta bloqueada\./, "el cobro fallido dice por qué, como frase");
   assert.match(billingEmail("downgraded", data).subject, /Gratis/);
   assert.match(billingEmail("paid", data).subject, /Recibimos tu pago/);
 });

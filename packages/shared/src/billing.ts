@@ -109,6 +109,14 @@ export function upgradeCents(a: {
   return cents < BILLING_MIN_CHARGE_CENTS ? 0 : cents;
 }
 
+/** Un motivo (de la pasarela o nuestro) como frase: mayúscula al empezar y punto al final. */
+export function asSentence(s: string): string {
+  const t = s.trim();
+  if (!t) return "";
+  const first = `${t[0]!.toUpperCase()}${t.slice(1)}`;
+  return /[.!?…]$/.test(first) ? first : `${first}.`;
+}
+
 /** «USD 49», «USD 15,50», «USD 1.430»: como se escriben los precios en la web. */
 export function formatCents(cents: number, currency: string): string {
   const whole = Math.trunc(cents / 100);

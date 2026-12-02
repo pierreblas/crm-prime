@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   BILLING_GRACE_DAYS,
   PLANS,
+  asSentence,
   formatCents,
   periodPrice,
   renewalWindow,
@@ -56,7 +57,7 @@ function useCheckout(onPending: (paymentId: string) => void) {
       }
       if (r.status === "paid") toast.success(r.message ?? "Pago recibido: ya está activo.");
       else if (r.status === "scheduled") toast.success(r.message ?? "Listo.");
-      else if (r.status === "failed") toast.error(r.message ?? "La pasarela rechazó el pago.");
+      else if (r.status === "failed") toast.error(`No se pudo cobrar.${r.message ? ` ${asSentence(r.message)}` : ""}`);
       else if (r.paymentId) onPending(r.paymentId);
       void queryClient.invalidateQueries({ queryKey: MY_PLAN_KEY });
       void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
@@ -112,7 +113,7 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
         <div className="plan-billing__due" role="alert">
           <NavIcon name="alert" size={15} />
           <span>
-            <strong>Tu plan está pendiente de pago.</strong> {sub.lastFailure ? `La pasarela dijo: «${sub.lastFailure}». ` : ""}
+            <strong>Tu plan está pendiente de pago.</strong> {sub.lastFailure ? `${asSentence(sub.lastFailure)} ` : ""}
             Lo conservas hasta el {sub.graceEndsAt ? longDate(sub.graceEndsAt) : "final de la gracia"}; después pasa a Gratis sin borrar nada.
             {billing.card && sub.nextAttemptAt ? ` Volveremos a intentar el cobro el ${longDate(sub.nextAttemptAt)}.` : ""}
           </span>
@@ -351,7 +352,7 @@ export function PaymentsList({ payments, contactEmail }: { payments: BillingPaym
             <span className="plan-payments__date">{new Date(p.paidAt ?? p.createdAt).toLocaleDateString("es", { day: "numeric", month: "short" })}</span>
             <span className="plan-payments__what">
               {p.description}
-              {p.failureReason && p.status !== "paid" && <small>{p.failureReason}</small>}
+              {p.failureReason && p.status !== "paid" && <small>{asSentence(p.failureReason)}</small>}
             </span>
             <span className="plan-payments__amount">{formatCents(p.amountCents, p.currency)}</span>
             <span className="plan-payments__status">
@@ -429,7 +430,7 @@ export function PaymentWatch({ paymentId, card, onDone }: { paymentId: string | 
         ? "Estamos confirmando tu pago con la pasarela…"
         : s === "timeout"
           ? "La pasarela aún no confirma el pago. Si pagaste, se activará solo en unos minutos; te avisaremos por correo."
-          : `El pago no se completó${state?.payment?.failureReason ? `: ${state.payment.failureReason}` : ""}.`;
+          : `El pago no se completó.${state?.payment?.failureReason ? ` ${asSentence(state.payment.failureReason)}` : ""}`;
   return (
     <div className={`plan-watch ${s === "paid" ? "is-ok" : s === "pending" || s === "timeout" ? "is-wait" : "is-bad"}`} role="status" aria-live="polite" data-payment-watch={s}>
       <NavIcon name={s === "paid" ? "check" : s === "pending" ? "clock" : "alert"} size={16} />

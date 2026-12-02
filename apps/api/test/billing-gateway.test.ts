@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { flowSign } from "../src/modules/billing/gateway/flow-sign";
-import { FlowGateway } from "../src/modules/billing/gateway/flow.gateway";
+import { FlowGateway, FlowRefusal, flowMessageEs } from "../src/modules/billing/gateway/flow.gateway";
 import { FakeGateway } from "../src/modules/billing/gateway/fake.gateway";
 import { GatewayUnavailableError, createGateway } from "../src/modules/billing/gateway";
 
@@ -134,7 +134,7 @@ test("un pago rechazado trae el motivo que dio Flow", async () => {
   }));
   const g = await new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl).getPayment("t");
   assert.equal(g.status, "failed");
-  assert.equal(g.failureReason, "Tarjeta bloqueada");
+  assert.equal(g.failureReason, "Tarjeta bloqueada.", "en español se deja, como frase");
 });
 
 test("tarjeta: registrar (customer/register), resultado (getRegisterStatus), cobrar (customer/charge) y quitar", async () => {
@@ -202,7 +202,21 @@ test("si Flow dice que el cliente ya existe pero no aparece en su lista, el erro
       : { json: { total: 0, hasMore: false, data: [] } },
   );
   const flow = new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl);
-  await assert.rejects(flow.ensureCustomer({ orgId: "o_a", name: "Acme", email: "a@b.c" }), /externalId/);
+  await assert.rejects(
+    flow.ensureCustomer({ orgId: "o_a", name: "Acme", email: "a@b.c" }),
+    (e: Error) => e instanceof FlowRefusal && /ya tiene registrada a esta empresa/.test(e.message) && /externalId/.test(e.raw),
+  );
+});
+
+test("lo que dice Flow llega en español: los mensajes conocidos traducidos, uno en español tal cual y uno desconocido sin inglés", () => {
+  assert.match(flowMessageEs("The customer id: 109519 has exceeded the daily transaction quota"), /^La tarjeta llegó al límite de cobros automáticos del día en Flow\./);
+  assert.match(flowMessageEs("Customer has not a registered card"), /^No hay una tarjeta guardada en Flow\./);
+  assert.match(flowMessageEs("The userEmail: x@y.test is not valid"), /^Flow no aceptó el correo/);
+  assert.match(flowMessageEs("commerceOrder already paid"), /^Ese pago ya estaba pagado en Flow\./);
+  assert.equal(flowMessageEs("Transacción rechazada por el banco"), "Transacción rechazada por el banco.", "en español se deja (como frase)");
+  const unknown = flowMessageEs("Internal Server Error - Something odd happened");
+  assert.match(unknown, /^Flow no aceptó la operación\./);
+  assert.doesNotMatch(unknown, /Internal|Something/, "nada de inglés");
 });
 
 test("la marca de la tarjeta se escribe como se lee: «Mastercard», no «MASTERCARD»", async () => {
@@ -224,7 +238,7 @@ test("un rechazo de Flow al cobrar la tarjeta es un cobro fallido; si Flow no co
     subject: "x",
   });
   assert.equal(g.status, "failed");
-  assert.match(g.failureReason!, /registered card/);
+  assert.match(g.failureReason!, /No hay una tarjeta guardada en Flow/, "el motivo, en español");
 
   const down = new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, (async () => new Response("bad gateway", { status: 502 })) as typeof fetch);
   await assert.rejects(down.chargeSavedCard({ customerId: "c", orderId: "pay_5", amountCents: 1, currency: "USD", subject: "x" }), GatewayUnavailableError);
@@ -234,13 +248,20 @@ test("un rechazo de Flow al cobrar la tarjeta es un cobro fallido; si Flow no co
   await assert.rejects(broken.getPayment("t"), GatewayUnavailableError);
 });
 
-test("los errores de Flow dicen su mensaje, nunca la clave secreta", async () => {
+test("los errores de Flow dicen su motivo en español y guardan el original, nunca la clave secreta", async () => {
   const { impl } = fakeFetch(() => ({ status: 400, json: { code: 105, message: "commerceOrder already paid" } }));
   const flow = new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl);
   await assert.rejects(
     flow.createCheckout({ orderId: "pay_1", amountCents: 100, currency: "USD", subject: "x", email: "a@b.c", confirmUrl: "https://a", returnUrl: "https://b" }),
-    (e: Error) => /already paid/.test(e.message) && !e.message.includes(SECRET),
+    (e: Error) => e instanceof FlowRefusal && /ya estaba pagado/.test(e.message) && e.raw === "commerceOrder already paid" && !e.message.includes(SECRET),
   );
+});
+
+test("un pago rechazado en la página de Flow trae su motivo en español", async () => {
+  const { impl } = fakeFetch(() => ({ json: { commerceOrder: "pay_7", status: 3, currency: "USD", amount: 19, lastError: { code: "X", message: "Card declined by issuer" } } }));
+  const g = await new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl).getPayment("t");
+  assert.equal(g.status, "failed");
+  assert.match(g.failureReason!, /^Flow no aceptó la operación\./);
 });
 
 test("buscar un pago por nuestra orden: el cobro a tarjeta no deja token", async () => {

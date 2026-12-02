@@ -131,7 +131,7 @@ test("si la pasarela no deja guardar la tarjeta, se dice por qué y el pago no q
   };
   await assert.rejects(
     s.inA(() => s.svc.startCheckout({ ...PRO, method: "card" }, `${A}_admin`)),
-    (e: any) => e.getStatus?.() === 400 && /La pasarela de pagos no respondió: Customer is blocked/.test(e.message),
+    (e: any) => e.getStatus?.() === 400 && /^No se pudo continuar con la pasarela de pagos. Customer is blocked.$/.test(e.message),
   );
   const p = await base.billingPayment.findFirst({ where: { orgId: A } });
   assert.deepEqual([p.status, p.failureReason], ["failed", "Customer is blocked"]);
@@ -145,7 +145,7 @@ test("guardar o quitar la tarjeta: si la pasarela dice que no, se dice por qué 
   };
   await assert.rejects(
     saveFails.inA(() => saveFails.svc.startCardRegistration(`${A}_admin`)),
-    (e: any) => e.getStatus?.() === 400 && /La pasarela de pagos no respondió: The userEmail is not valid/.test(e.message),
+    (e: any) => e.getStatus?.() === 400 && /^No se pudo continuar con la pasarela de pagos. The userEmail is not valid.$/.test(e.message),
   );
 
   const reg = await s.inA(() => s.svc.startCardRegistration(`${A}_admin`));
