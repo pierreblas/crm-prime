@@ -49,6 +49,7 @@ import { MediaBubble } from "./MediaBubble";
 import { AdReferralCard } from "./AdReferralCard";
 import { AiModeSwitch } from "./AiModeSwitch";
 import { Composer } from "./Composer";
+import { draggingFiles, pickAttachment } from "./attachFiles";
 import { ContactPanel, type ContactPanelTab } from "./ContactPanel";
 import { COPILOT_DRAFT_EVENT } from "@/features/copilot/draftEvent";
 import { useAiStatus } from "@/features/copilot/useAiStatus";
@@ -324,6 +325,38 @@ export function ChatWindow({
     onError: (e) => toast.error((e as Error).message),
   });
 
+  /**
+   * Un archivo elegido, soltado sobre el chat o pegado. Va uno por mensaje:
+   * con uno ya puesto (o subiéndose) se avisa en vez de cambiarlo sin querer.
+   */
+  function addFiles(files: File[]) {
+    if (!files.length) return;
+    if (attachment || uploadMut.isPending) return void toast.error(t("inbox.attachBusy"));
+    const { file, skipped } = pickAttachment(files);
+    if (!file) return void toast.error(t("inbox.attachWrongType"));
+    if (skipped > 0) toast.info(t("inbox.attachOneAtATime", { name: file.name }));
+    uploadMut.mutate(file);
+  }
+
+  // Arrastrando archivos sobre el chat: se enseña dónde soltarlos.
+  const [dropping, setDropping] = useState(false);
+
+  // Soltar un archivo fuera del chat (en la lista, en la cabecera) haría que
+  // el navegador lo abriera y se saliera del CRM con el borrador a medias.
+  useEffect(() => {
+    function guard(e: DragEvent) {
+      if (e.defaultPrevented || !draggingFiles(Array.from(e.dataTransfer?.types ?? []))) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+    }
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+    return () => {
+      window.removeEventListener("dragover", guard);
+      window.removeEventListener("drop", guard);
+    };
+  }, []);
+
   const reactMut = useMutation({
     mutationFn: ({ messageId, emoji }: { messageId: string; emoji: string }) =>
       reactToMessage(messageId, emoji),
@@ -406,6 +439,38 @@ export function ChatWindow({
   const kind = conversation.channel?.kind ?? "whatsapp";
   const social = kind !== "whatsapp";
   const canReply = conversation.windowOpen || (supportsHumanAgent(kind) && humanAgentOpen(conversation.windowExpiresAt));
+
+  // Soltar archivos sobre el chat los adjunta, como el «+». Fuera de la
+  // ventana no hay cuadro de mensaje y no se acepta (el guardián de arriba
+  // evita que el navegador abra el archivo). dragover llega sin parar
+  // mientras se arrastra, así que también corrige un dragleave de más al
+  // pasar de una burbuja a otra.
+  const dropTarget: React.HTMLAttributes<HTMLDivElement> = canReply
+    ? {
+        onDragEnter: (e) => {
+          if (!draggingFiles(Array.from(e.dataTransfer.types))) return;
+          e.preventDefault();
+          setDropping(true);
+        },
+        onDragOver: (e) => {
+          if (!draggingFiles(Array.from(e.dataTransfer.types))) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          if (!dropping) setDropping(true);
+        },
+        onDragLeave: (e) => {
+          const to = e.relatedTarget as Node | null;
+          if (!to || !e.currentTarget.contains(to)) setDropping(false);
+        },
+        onDrop: (e) => {
+          if (!draggingFiles(Array.from(e.dataTransfer.types))) return;
+          e.preventDefault();
+          setDropping(false);
+          addFiles(Array.from(e.dataTransfer.files));
+        },
+      }
+    : {};
+  const dropBusy = !!attachment || uploadMut.isPending;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
@@ -581,7 +646,16 @@ export function ChatWindow({
       </header>
 
       <div className="chat-body">
-      <div className="chat-main">
+      <div className="chat-main" {...dropTarget}>
+        {dropping && canReply && (
+          <div className={dropBusy ? "chat-drop chat-drop--busy" : "chat-drop"} aria-hidden data-chat-drop>
+            <span className="chat-drop__icon">
+              <NavIcon name={dropBusy ? "alert" : "paperclip"} size={24} />
+            </span>
+            <strong>{dropBusy ? t("inbox.attachTaken") : t("inbox.attachDrop")}</strong>
+            <span>{dropBusy ? t("inbox.attachBusyHint") : t("inbox.attachHint")}</span>
+          </div>
+        )}
         {conversation.handoffAt && (
           <div className="chat-handoff" role="status" data-handoff-banner>
             <NavIcon name="bot" size={15} />
@@ -779,7 +853,7 @@ export function ChatWindow({
           onSend={() => sendMut.mutate()}
           sending={sendMut.isPending}
           attachment={attachment}
-          onAttach={(f) => uploadMut.mutate(f)}
+          onAttach={addFiles}
           onRemoveAttachment={() => setAttachment(null)}
           uploading={uploadMut.isPending}
           replyTo={replyTo}

@@ -10,6 +10,7 @@ import { NavIcon, type IconName } from "@/components/NavIcons";
 import { useT } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/translate";
 import { EmojiPicker } from "./EmojiPicker";
+import { ATTACH_ACCEPT, pastedFiles } from "./attachFiles";
 
 /**
  * Cuadro de redacción del inbox.
@@ -47,7 +48,8 @@ export function Composer({
   onSend: () => void;
   sending: boolean;
   attachment: UploadedMedia | null;
-  onAttach: (file: File) => void;
+  /** Del selector o pegados con Ctrl+V; quien lo recibe decide cuál se adjunta. */
+  onAttach: (files: File[]) => void;
   onRemoveAttachment: () => void;
   uploading: boolean;
   replyTo: MessageDto | null;
@@ -407,11 +409,11 @@ export function Composer({
         <input
           ref={fileRef}
           type="file"
-          accept="image/jpeg,image/png,image/webp,application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv"
+          accept={ATTACH_ACCEPT}
           style={{ display: "none" }}
           onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) onAttach(f);
+            const files = Array.from(e.target.files ?? []);
+            if (files.length) onAttach(files);
             e.target.value = "";
           }}
         />
@@ -457,6 +459,14 @@ export function Composer({
           value={text}
           onChange={(e) => onTextChange(e.target.value)}
           onKeyDown={onKeyDown}
+          // Ctrl+V de una captura o de un archivo copiado lo adjunta; el
+          // texto (también el que viene de Excel o Word) se pega como texto.
+          onPaste={(e) => {
+            const files = pastedFiles(Array.from(e.clipboardData.types), Array.from(e.clipboardData.files));
+            if (!files.length) return;
+            e.preventDefault();
+            onAttach(files);
+          }}
           placeholder={
             attachment
               ? t("inbox.placeholderCaption")

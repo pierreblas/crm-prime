@@ -4423,6 +4423,47 @@ code {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  position: relative;
+}
+
+/* Arrastrando un archivo sobre el chat: dónde soltarlo. No recibe el puntero,
+   así los eventos de arrastre siguen llegando al chat de debajo. */
+.chat-drop {
+  position: absolute;
+  inset: 10px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+  border: 2px dashed var(--accent-edge);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  color: var(--text);
+  pointer-events: none;
+  animation: chat-drop-in 140ms ease-out;
+}
+.chat-drop__icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.chat-drop strong { font-size: 15px; }
+.chat-drop span { font-size: 12.5px; color: var(--muted); }
+.chat-drop--busy { border-color: var(--warning); }
+.chat-drop--busy .chat-drop__icon { background: transparent; color: var(--warning); }
+@keyframes chat-drop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-drop { animation: none; }
 }
 .chat-side {
   width: 340px;
