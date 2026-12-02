@@ -113,6 +113,21 @@ test("estado de un pago: GET a payment/getStatus firmado, y cada estado de Flow 
   }
 });
 
+test("el medio de pago se dice en palabras, no con lo que escribe Flow", async () => {
+  // Lo que devolvió el entorno de pruebas de Flow el 2-12-2026: «TC» al pagar en su página con
+  // tarjeta, y «Transaccion completa sin CVV» al cobrar la tarjeta guardada.
+  const cases: [string, string][] = [
+    ["TC", "Tarjeta de crédito"],
+    ["Transaccion completa sin CVV", "Tarjeta guardada"],
+    ["Yape", "Yape"],
+  ];
+  for (const [media, label] of cases) {
+    const { impl } = fakeFetch(() => ({ json: { commerceOrder: "pay_1", status: 2, currency: "USD", amount: "12", paymentData: { media } } }));
+    const g = await new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl).getPayment("tok");
+    assert.equal(g.mediaLabel, label, media);
+  }
+});
+
 test("un pago rechazado trae el motivo que dio Flow", async () => {
   const { impl } = fakeFetch(() => ({
     json: { commerceOrder: "pay_2", status: 3, currency: "USD", amount: 49, lastError: { code: "-7", message: "Tarjeta bloqueada" } },

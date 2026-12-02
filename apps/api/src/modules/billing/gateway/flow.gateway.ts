@@ -20,6 +20,19 @@ const centsOf = (amount: unknown) => Math.round(Number(amount ?? 0) * 100);
 const str = (v: unknown): string | null => (v === null || v === undefined || v === "" ? null : String(v));
 
 /**
+ * El medio de pago en palabras. Flow escribe «TC» al pagar con tarjeta en su
+ * página y «Transaccion completa sin CVV» al cobrar la tarjeta guardada (visto
+ * en su entorno de pruebas); los demás medios ya vienen con su nombre.
+ */
+function mediaLabelOf(media: unknown): string | null {
+  const m = str(media);
+  if (!m) return null;
+  if (m.toUpperCase() === "TC") return "Tarjeta de crédito";
+  if (/sin cvv/i.test(m)) return "Tarjeta guardada";
+  return m;
+}
+
+/**
  * Flow (flow.cl), por su API REST. Cada llamada lleva `apiKey` y la firma `s`;
  * las de lectura van por GET con los parámetros en la URL y las de escritura
  * por POST en formulario. La clave secreta nunca sale del servidor ni aparece
@@ -127,7 +140,7 @@ export class FlowGateway implements BillingGateway {
       amountCents: centsOf(r.amount),
       currency: String(r.currency ?? ""),
       gatewayOrder: str(r.flowOrder),
-      mediaLabel: str(data.media),
+      mediaLabel: mediaLabelOf(data.media),
       failureReason: status === "failed" || status === "canceled" ? (str(lastError?.message) ?? "La pasarela rechazó el pago") : null,
     };
   }
