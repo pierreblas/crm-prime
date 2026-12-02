@@ -42,6 +42,18 @@ test("primer pago: el periodo empieza el día del pago y el plan queda pagado ha
   assert.equal(y.sub!.periodEnd!.toISOString(), "2027-11-30T15:00:00.000Z");
 });
 
+test("primer pago durante la prueba: el periodo pagado empieza al terminar la prueba, sin perder días", () => {
+  const trialEndsAt = d("2026-12-10T12:00:00Z");
+  const e = paymentEffect({ sub: null, payment: { kind: "plan", reason: "first", plan: "pro", period: "month" }, paidAt: d("2026-11-30T15:00:00Z"), trialEndsAt });
+  assert.equal(e.sub!.periodStart!.toISOString(), "2026-12-10T12:00:00.000Z");
+  assert.equal(e.sub!.periodEnd!.toISOString(), "2027-01-10T12:00:00.000Z");
+  assert.equal(e.orgPlan, "pro", "el plan pagado entra ya");
+  assert.equal(e.orgPaidUntil!.toISOString(), "2027-01-10T12:00:00.000Z");
+  // Una prueba que ya terminó no corre nada.
+  const late = paymentEffect({ sub: null, payment: { kind: "plan", reason: "first", plan: "pro", period: "month" }, paidAt: d("2026-12-11T00:00:00Z"), trialEndsAt });
+  assert.equal(late.sub!.periodStart!.toISOString(), "2026-12-11T00:00:00.000Z");
+});
+
 test("una suscripción terminada que vuelve a pagar empieza de nuevo el día del pago", () => {
   const e = paymentEffect({
     sub: sub({ status: "ended", periodEnd: d("2026-10-01T00:00:00Z") }),

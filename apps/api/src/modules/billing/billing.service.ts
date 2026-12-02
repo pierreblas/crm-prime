@@ -12,6 +12,7 @@ import {
   addCalendarMonths,
   asSentence,
   formatTokens,
+  inTrial,
   packPriceCents,
   packTokens,
   planPriceCents,
@@ -425,7 +426,10 @@ export class BillingService {
       if (claimed.count !== 1) return false;
 
       const sub = await tx.billingSubscription.findUnique({ where: { orgId } });
-      const effect = paymentEffect({ sub: sub as SubState | null, payment, paidAt: now });
+      // En la prueba del alta, el periodo pagado empieza cuando termina la prueba.
+      const org = await tx.organization.findUnique({ where: { id: orgId }, select: { plan: true, trialEndsAt: true } });
+      const trialEndsAt = org && inTrial(org.plan, org.trialEndsAt, now) ? org.trialEndsAt : null;
+      const effect = paymentEffect({ sub: sub as SubState | null, payment, paidAt: now, trialEndsAt });
       if (effect.sub) {
         if (sub) {
           await tx.billingSubscription.update({ where: { orgId }, data: { ...effect.sub, gateway: payment.gateway } });

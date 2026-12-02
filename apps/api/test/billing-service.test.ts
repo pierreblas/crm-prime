@@ -97,6 +97,21 @@ test("pago único: la página de la pasarela, y el plan se activa al confirmarse
   assert.deepEqual([paid.status, paid.mediaLabel], ["paid", "Yape"]);
 });
 
+test("pagar durante la prueba: el plan entra ya y el periodo pagado empieza cuando termina la prueba", async () => {
+  const s = setup();
+  const trialEndsAt = new Date(Date.now() + 10 * 86_400_000);
+  await base.organization.update({ where: { id: A }, data: { trialEndsAt } });
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  if (r.status !== "redirect") return assert.fail("debía ir a la página de pago");
+  s.fake.payCheckout(tokenOf(r.url));
+  await s.svc.confirm(tokenOf(r.url));
+  const sub = await base.billingSubscription.findUnique({ where: { orgId: A } });
+  assert.equal(sub.periodStart.toISOString(), trialEndsAt.toISOString(), "no se pierden los días de prueba");
+  const o = await org(A);
+  assert.equal(o.plan, "pro");
+  assert.ok(o.planExpiresAt > new Date(trialEndsAt.getTime() + 27 * 86_400_000), "pagado hasta un mes después de la prueba");
+});
+
 test("pedir otro pago deja sin efecto el que seguía a medias", async () => {
   const s = setup();
   const first = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));

@@ -162,6 +162,29 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                     />
                     {org.inTrial ? <span className="pc-muted">en curso</span> : org.trialEndsAt ? <span className="pc-muted">terminada</span> : null}
                   </label>
+                  {/* Más días de prueba a quien los pide: desde el fin actual (o desde hoy, si ya terminó). */}
+                  <span className="pc-trial-more" role="group" aria-label="Dar más días de prueba">
+                    {[7, 15].map((days) => (
+                      <button
+                        key={days}
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={update.isPending || planFor(org.plan).key !== "free"}
+                        title={
+                          planFor(org.plan).key !== "free"
+                            ? "Tiene un plan de pago: la prueba no aplica"
+                            : `La prueba de Pro sigue ${days} días más${org.inTrial ? "" : ", desde hoy"}. Queda en el diario.`
+                        }
+                        onClick={() => {
+                          const from = Math.max(Date.now(), org.trialEndsAt ? new Date(org.trialEndsAt).getTime() : 0);
+                          const until = new Date(from + days * 86_400_000).toISOString();
+                          update.mutate({ trialEndsAt: until }, { onSuccess: () => toast.success(`Prueba de Pro hasta el ${date(until)}.`) });
+                        }}
+                      >
+                        +{days} días
+                      </button>
+                    ))}
+                  </span>
                   <span style={{ flex: 1 }} />
                   <button
                     type="button"

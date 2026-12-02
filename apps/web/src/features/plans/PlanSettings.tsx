@@ -149,7 +149,7 @@ export function PlanSettings() {
       </header>
 
       {watch && <PaymentWatch paymentId={watch.paymentId} card={watch.card} onDone={() => setWatch(null)} />}
-      {trial && <TrialNotice trial={trial} />}
+      {trial && <TrialNotice trial={trial} canPay={!!billing} />}
 
       <section className="plan-current">
         <div className="plan-current__head">
@@ -269,6 +269,7 @@ export function PlanSettings() {
             period={period}
             onClose={() => setChoice(null)}
             onPending={(id) => setWatch({ paymentId: id, card: null })}
+            trialEndsAt={trialing && !sub ? trial!.endsAt : null}
           />
         )}
         {billing && data.contactEmail && (
@@ -296,7 +297,7 @@ function longDate(iso: string): string {
 /** El aviso ya terminado se enseña dos semanas; después la prueba es historia. */
 const ENDED_NOTICE_MS = 14 * 86_400_000;
 
-function TrialNotice({ trial }: { trial: NonNullable<MyPlanDto["trial"]> }) {
+function TrialNotice({ trial, canPay }: { trial: NonNullable<MyPlanDto["trial"]>; canPay: boolean }) {
   if (trial.active) {
     const left = trial.daysLeft === 1 ? "es tu último día" : `te quedan ${trial.daysLeft} días`;
     return (
@@ -312,6 +313,7 @@ function TrialNotice({ trial }: { trial: NonNullable<MyPlanDto["trial"]> }) {
             Tienes todo {trial.planName} hasta el {longDate(trial.endsAt)}, con{" "}
             {formatTokens(TRIAL_AI_TOKENS)} de tokens de IA para probar el agente. Al terminar
             sigues en Gratis sin perder nada: tus chats, contactos y agentes se quedan como están.
+            {canPay && " Si eliges tu plan antes, el periodo pagado empieza cuando termina la prueba: no pierdes días."}
           </span>
         </div>
       </section>

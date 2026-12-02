@@ -217,12 +217,15 @@ export function PlanCheckout({
   period,
   onClose,
   onPending,
+  trialEndsAt = null,
 }: {
   billing: BillingStateDto;
   plan: PaidPlanKey;
   period: BillingPeriodKey;
   onClose: () => void;
   onPending: (paymentId: string) => void;
+  /** La prueba del alta sigue corriendo: el primer periodo pagado empieza cuando termina. */
+  trialEndsAt?: string | null;
 }) {
   const sub = billing.subscription;
   const live = sub && sub.status !== "ended" ? sub : null;
@@ -247,6 +250,8 @@ export function PlanCheckout({
   if (atRenewal) lede = `Sin cobro ahora: el cambio se aplica en tu renovación del ${longDate(live.periodEnd)}, al precio de ${def.name} (${total}).`;
   else if (isUpgrade) lede = `Cambias a ${def.name} ahora mismo y pagas solo la diferencia por lo que queda hasta el ${longDate(live.periodEnd)}. La fecha de renovación no cambia.`;
   else if (isRenewal) lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}: el nuevo periodo empieza el ${longDate(live.periodEnd)}.`;
+  else if (trialEndsAt)
+    lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}. El plan se activa al confirmarse el pago y no pierdes los días de prueba: el periodo pagado empieza el ${longDate(trialEndsAt)}, cuando termina tu prueba.`;
   else lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}. El plan empieza hoy, en cuanto se confirme el pago.`;
 
   const payLabel = atRenewal

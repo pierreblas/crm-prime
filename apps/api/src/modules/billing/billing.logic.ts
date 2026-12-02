@@ -56,14 +56,16 @@ const SETTLED = { status: "active" as const, graceEndsAt: null, nextAttemptAt: n
 
 /**
  * Qué hace un pago confirmado:
- * - primer pago (o volver tras terminar): el periodo empieza el día del pago.
+ * - primer pago (o volver tras terminar): el periodo empieza el día del pago;
+ *   si la empresa está en la prueba del alta (`trialEndsAt`), empieza al
+ *   terminar la prueba: el plan pagado entra ya y los días de prueba no se pierden.
  * - renovación: el periodo nuevo empieza donde terminó el anterior, también si
  *   se paga en la gracia, con el plan y el periodo que lleva el pago (los
  *   pedidos para la renovación, si los había).
  * - subida de plan: cambia el plan al momento; la fecha de renovación no se toca.
  * - paquete: solo los tokens.
  */
-export function paymentEffect(a: { sub: SubState | null; payment: PaymentSpec; paidAt: Date }): PaymentEffect {
+export function paymentEffect(a: { sub: SubState | null; payment: PaymentSpec; paidAt: Date; trialEndsAt?: Date | null }): PaymentEffect {
   const { sub, payment, paidAt } = a;
   if (payment.kind === "pack") {
     return { sub: null, orgPlan: null, orgPaidUntil: null, pack: { tokens: packTokens(payment.pack as AiPackKey) } };
@@ -76,7 +78,8 @@ export function paymentEffect(a: { sub: SubState | null; payment: PaymentSpec; p
     return { sub: { ...SETTLED, plan }, orgPlan: plan, orgPaidUntil: sub.periodEnd, pack: null };
   }
 
-  const start = payment.reason === "renewal" && live ? sub.periodEnd : paidAt;
+  const trialLeft = a.trialEndsAt && a.trialEndsAt > paidAt ? a.trialEndsAt : null;
+  const start = payment.reason === "renewal" && live ? sub.periodEnd : (trialLeft ?? paidAt);
   const end = addCalendarMonths(start, periodMonths(period));
   return {
     sub: { ...SETTLED, plan, period, periodStart: start, periodEnd: end, pendingPlan: null, pendingPeriod: null, cancelAtPeriodEnd: false },
