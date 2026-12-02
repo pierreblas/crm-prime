@@ -136,6 +136,12 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
       if (p.missed) toast.info(t("calls.missedToast"), { href: p.conversationId ? `/?c=${p.conversationId}` : undefined, ms: 8000 });
     },
+  }, () => {
+    // Pudo perderse algún aviso (se cortó la conexión, o la pestaña estuvo
+    // un rato en segundo plano): se pide de nuevo lo que mueven los avisos.
+    for (const key of ["conversations", "messages", "unread-count", "pipeline", "bookings", "calls"]) {
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    }
   });
 
   // Total en el título de la pestaña: "(3) Bandeja".
