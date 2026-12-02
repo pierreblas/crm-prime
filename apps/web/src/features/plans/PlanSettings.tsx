@@ -22,6 +22,7 @@ import {
   type PaidPlanKey,
   type PlanDef,
   formatTokens,
+  renewalWindow,
   retentionLabel,
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
@@ -121,10 +122,13 @@ export function PlanSettings() {
     setPeriod(p);
     setChoice(key);
   };
-  /** El botón de un plan: se elige si se paga y no es justo el que ya está pagado así. */
+  // Sin tarjeta, en la última semana la renovación ya se puede pagar: el plan actual vuelve a tener botón.
+  const renewalOpen =
+    !!sub && !!billing && renewalWindow({ ...sub, periodEnd: new Date(sub.periodEnd), hasCard: !!billing.card, now: new Date() }) !== "none";
+  /** El botón de un plan: se elige si se paga y no es justo el que ya está pagado así (salvo para renovarlo). */
   const chooseFor = (p: PlanDef): (() => void) | undefined => {
     const isSub = !!sub && sub.plan === p.key && sub.period === period;
-    const settled = isSub && sub!.status === "active" && !sub!.pendingPlan && !sub!.pendingPeriod;
+    const settled = isSub && sub!.status === "active" && !sub!.pendingPlan && !sub!.pendingPeriod && !renewalOpen;
     return billing && p.priceUsd !== null && p.priceUsd > 0 && !settled ? () => choose(p.key as PaidPlanKey) : undefined;
   };
   const subject = encodeURIComponent(

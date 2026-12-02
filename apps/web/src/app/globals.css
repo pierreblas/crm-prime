@@ -2845,6 +2845,12 @@ code {
 .plan-billing__due { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid var(--warning-border); background: var(--warning-soft); font-size: 13.5px; line-height: 1.45; }
 .plan-billing__due > svg { flex: none; color: var(--warning); }
 .plan-billing__due > span { flex: 1 1 280px; }
+/* Sin tarjeta, en la última semana: la renovación ya se puede pagar (ámbar en los últimos días). */
+.plan-billing__renew { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid rgb(var(--cyan-rgb) / 0.48); background: rgb(var(--cyan-rgb) / 0.08); font-size: 13.5px; line-height: 1.45; }
+.plan-billing__renew > svg { flex: none; color: var(--chart-1); }
+.plan-billing__renew > span { flex: 1 1 280px; }
+.plan-billing__renew.is-soon { border-color: var(--warning-border); background: var(--warning-soft); }
+.plan-billing__renew.is-soon > svg { color: var(--warning); }
 .plan-card__choose { align-self: flex-start; margin: 2px 0 8px; }
 .plan-card.is-chosen { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .plan-checkout { margin-top: 12px; padding: 16px 18px; border-radius: var(--r-lg); border: 1px solid rgb(var(--cyan-rgb) / 0.48); background: var(--panel); display: flex; flex-direction: column; gap: 12px; }

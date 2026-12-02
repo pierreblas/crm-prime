@@ -205,6 +205,15 @@ test("si Flow dice que el cliente ya existe pero no aparece en su lista, el erro
   await assert.rejects(flow.ensureCustomer({ orgId: "o_a", name: "Acme", email: "a@b.c" }), /externalId/);
 });
 
+test("la marca de la tarjeta se escribe como se lee: «Mastercard», no «MASTERCARD»", async () => {
+  const brands: Record<string, string> = { MASTERCARD: "Mastercard", VISA: "Visa", AMEX: "Amex", "American Express": "American Express", Diners: "Diners" };
+  for (const [raw, want] of Object.entries(brands)) {
+    const { impl } = fakeFetch(() => ({ json: { status: "1", customerId: "cus_9", creditCardType: raw, last4CardDigits: "0769" } }));
+    const r = await new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl).finishCardRegistration("t");
+    assert.equal(r.brand, want, raw);
+  }
+});
+
 test("un rechazo de Flow al cobrar la tarjeta es un cobro fallido; si Flow no contesta, no se sabe y se avisa aparte", async () => {
   const rejected = fakeFetch(() => ({ status: 401, json: { code: 401, message: "Customer has not a registered card" } }));
   const g = await new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, rejected.impl).chargeSavedCard({

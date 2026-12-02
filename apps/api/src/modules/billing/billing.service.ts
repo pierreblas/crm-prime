@@ -135,6 +135,7 @@ export class BillingService {
             pendingPlan: sub.pendingPlan,
             pendingPeriod: (sub.pendingPeriod as BillingPeriodKey | null) ?? null,
             graceEndsAt: sub.graceEndsAt?.toISOString() ?? null,
+            nextAttemptAt: sub.status === "past_due" ? (sub.nextAttemptAt?.toISOString() ?? null) : null,
             lastFailure: sub.lastFailure,
           }
         : null,
@@ -503,14 +504,20 @@ export class BillingService {
     await this.onRenewalFailed(payment, reason);
   }
 
-  /** Tras una renovación fallida: aviso con el motivo y hasta cuándo conserva el plan. */
+  /**
+   * Tras una renovación fallida: aviso con el motivo, hasta cuándo conserva el
+   * plan (el fin de la gracia o, si aún no vence, el del periodo) y cuándo se
+   * reintenta; sin reintento pendiente no se promete otro.
+   */
   protected async onRenewalFailed(payment: PaymentRow, reason: string): Promise<void> {
     const sub = await this.prisma.billingSubscription.findUnique({ where: { orgId: payment.orgId } });
+    const retry = sub?.status === "past_due" ? sub.nextAttemptAt : null;
     await this.notify(payment.orgId, "charge_failed", payment.id, {
       planName: PLANS[payment.plan as PlanKey]?.name ?? "",
       amount: formatCents(payment.amountCents, payment.currency),
-      date: this.day(sub?.graceEndsAt ?? new Date()),
+      date: this.day(sub?.graceEndsAt ?? sub?.periodEnd ?? new Date()),
       reason,
+      ...(retry ? { retryDate: this.day(retry) } : {}),
     });
   }
 

@@ -29,6 +29,15 @@ test("cada aviso del cobro dice el importe o la fecha, en español y con el bot�
   assert.match(billingEmail("paid", data).subject, /Recibimos tu pago/);
 });
 
+test("cobro fallido: dice cuándo se reintenta, y si ya no hay más intentos, no promete otro", () => {
+  const withRetry = billingEmail("charge_failed", { ...data, retryDate: "5 de enero" }).text;
+  assert.match(withRetry, /Volveremos a intentarlo el 5 de enero/);
+  const last = billingEmail("charge_failed", data).text;
+  assert.doesNotMatch(last, /Volveremos a intentarlo/, "sin reintento pendiente no se promete otro");
+  assert.match(last, /30 de diciembre/, "dice hasta cuándo conserva el plan");
+  assert.match(last, /paga/i, "y que puede pagar");
+});
+
 test("el correo de un paquete de tokens habla de los tokens y su vencimiento, no del plan", () => {
   const m = billingEmail("paid", { ...data, planName: "Tokens extra, 20 M", amount: "USD 12", date: "31 de mayo", isPack: true });
   assert.match(m.text, /tokens/i);

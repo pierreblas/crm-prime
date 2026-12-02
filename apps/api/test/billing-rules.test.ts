@@ -14,12 +14,27 @@ import {
   packPriceCents,
   periodMonths,
   planPriceCents,
+  renewalWindow,
   startCheckoutSchema,
   upgradeCents,
 } from "@crm/shared";
 
 const d = (iso: string) => new Date(iso);
 const iso = (x: Date) => x.toISOString();
+
+test("sin tarjeta, la renovación se puede pagar en la última semana y avisa en todas las pantallas los últimos 3 días", () => {
+  const now = d("2026-12-26T12:00:00Z");
+  const sub = (periodEnd: string, more: Partial<Parameters<typeof renewalWindow>[0]> = {}) =>
+    renewalWindow({ status: "active", cancelAtPeriodEnd: false, hasCard: false, periodEnd: d(periodEnd), now, ...more });
+  assert.equal(sub("2027-01-10T12:00:00Z"), "none", "faltan dos semanas");
+  assert.equal(sub("2027-01-02T12:00:00Z"), "open", "faltan 7 días: ya se puede pagar");
+  assert.equal(sub("2026-12-29T13:00:00Z"), "open", "faltan 3 días y una hora");
+  assert.equal(sub("2026-12-29T12:00:00Z"), "soon", "faltan 3 días: aviso en todas las pantallas");
+  assert.equal(sub("2026-12-26T11:00:00Z"), "soon", "ya venció y el barrido aún no pasa");
+  assert.equal(sub("2026-12-28T12:00:00Z", { hasCard: true }), "none", "con tarjeta se cobra sola");
+  assert.equal(sub("2026-12-28T12:00:00Z", { cancelAtPeriodEnd: true }), "none", "cancelada: no se le pide pagar");
+  assert.equal(sub("2026-12-28T12:00:00Z", { status: "past_due" }), "none", "pendiente de pago tiene su propio aviso");
+});
 
 test("los meses son de calendario: fin de mes se recorta y no se salta ninguno", () => {
   assert.equal(iso(addCalendarMonths(d("2026-11-30T15:00:00Z"), 1)), "2026-12-30T15:00:00.000Z", "conserva la hora");

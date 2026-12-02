@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  BILLING_GRACE_DAYS,
   PLANS,
   formatCents,
   periodPrice,
+  renewalWindow,
   type AiPackKey,
   type BillingPaymentDto,
   type BillingPeriodKey,
@@ -97,6 +99,9 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
   const nextPlan = sub ? PLANS[(sub.pendingPlan ?? sub.plan) as PlanKey] : null;
   const nextPeriod = sub ? ((sub.pendingPeriod ?? sub.period) as BillingPeriodKey) : "month";
   const nextAmount = nextPlan ? periodPrice(nextPlan, nextPeriod) : null;
+  const nextTotal = nextAmount ? formatCents(nextAmount.total * 100, billing.currency) : "";
+  // Sin tarjeta, en la última semana: la renovación ya se puede pagar (es a lo que lleva el correo «Toca pagar»).
+  const due = sub ? renewalWindow({ ...sub, periodEnd: new Date(sub.periodEnd), hasCard: !!billing.card, now: new Date() }) : "none";
 
   // Sin plan pagado ni tarjeta no hay nada que contar ni que gestionar: la tarjeta se pide al pagar.
   if (!live && !billing.card) return null;
@@ -109,6 +114,7 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
           <span>
             <strong>Tu plan está pendiente de pago.</strong> {sub.lastFailure ? `La pasarela dijo: «${sub.lastFailure}». ` : ""}
             Lo conservas hasta el {sub.graceEndsAt ? longDate(sub.graceEndsAt) : "final de la gracia"}; después pasa a Gratis sin borrar nada.
+            {billing.card && sub.nextAttemptAt ? ` Volveremos a intentar el cobro el ${longDate(sub.nextAttemptAt)}.` : ""}
           </span>
           <button type="button" className="btn btn-primary btn-sm" onClick={onPay}>
             Pagar ahora
@@ -116,18 +122,31 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
         </div>
       )}
 
-      {live && sub.status === "active" && (
+      {live && sub.status === "active" && due === "none" && (
         <p className="plan-billing__line">
           Pagado hasta el <strong>{longDate(sub.periodEnd)}</strong>.{" "}
           {sub.cancelAtPeriodEnd
             ? "Cancelaste la renovación: ese día pasa a Gratis."
             : billing.card
-              ? `Se renueva sola ese día por ${nextAmount ? formatCents(nextAmount.total * 100, billing.currency) : ""} con ${billing.card.brand} ••${billing.card.last4}.`
+              ? `Se renueva sola ese día por ${nextTotal} con ${billing.card.brand} ••${billing.card.last4}.`
               : "No se renueva sola: te avisaremos para pagar antes de esa fecha."}
           {(sub.pendingPlan || sub.pendingPeriod) && !sub.cancelAtPeriodEnd && nextPlan && (
             <> En la renovación pasas a {nextPlan.name}, {PERIOD_WORDS[nextPeriod]}.</>
           )}
         </p>
+      )}
+      {live && due !== "none" && (
+        <div className={`plan-billing__renew${due === "soon" ? " is-soon" : ""}`} role="status">
+          <NavIcon name="clock" size={15} />
+          <span>
+            <strong>Tu plan vence el {longDate(sub.periodEnd)}.</strong> Paga la renovación ({nextTotal}
+            {nextPlan && (sub.pendingPlan || sub.pendingPeriod) ? `, ${nextPlan.name}, ${PERIOD_WORDS[nextPeriod]}` : ""}) para seguir
+            sin cortes: el nuevo periodo empieza ese día, aunque pagues antes.
+          </span>
+          <button type="button" className="btn btn-primary btn-sm" onClick={onPay}>
+            Pagar renovación
+          </button>
+        </div>
       )}
       {!live && billing.card && (
         <p className="plan-billing__line">
@@ -426,11 +445,31 @@ export function PaymentWatch({ paymentId, card, onDone }: { paymentId: string | 
 
 // ── Aviso en todo el panel ──────────────────────────────────
 
-/** Para los administradores, en todas las pantallas: el plan pendiente de pago. */
+/**
+ * Para los administradores, en todas las pantallas: el plan pendiente de pago
+ * y, sin tarjeta, el que vence en los próximos días.
+ */
 export function BillingNotice() {
   const { data } = useMyPlan();
-  const sub = data?.billing?.subscription;
-  if (!sub || sub.status !== "past_due") return null;
+  const billing = data?.billing;
+  const sub = billing?.subscription;
+  if (!sub) return null;
+  if (sub.status === "active" && renewalWindow({ ...sub, periodEnd: new Date(sub.periodEnd), hasCard: !!billing?.card, now: new Date() }) === "soon") {
+    const days = Math.ceil((new Date(sub.periodEnd).getTime() - Date.now()) / 86_400_000);
+    return (
+      <div className="ai-notice" role="status" data-billing-notice="due">
+        <NavIcon name="clock" size={16} />
+        <span className="ai-notice__text">
+          <strong>Tu plan vence {days <= 0 ? "hoy" : days === 1 ? "mañana" : `el ${longDate(sub.periodEnd)}`}.</strong> Págalo para seguir sin cortes; si
+          no, tienes {BILLING_GRACE_DAYS} días más antes de pasar a Gratis.
+        </span>
+        <Link href="/settings?tab=plan" className="btn btn-primary btn-sm">
+          Pagar renovación
+        </Link>
+      </div>
+    );
+  }
+  if (sub.status !== "past_due") return null;
   return (
     <div className="ai-notice is-high" role="status" data-billing-notice>
       <NavIcon name="alert" size={16} />

@@ -22,8 +22,31 @@ export const BILLING_RETRY_DAYS = [3, 6] as const;
 export const BILLING_LINK_REMINDER_DAYS = [7, 3, 0] as const;
 /** Con tarjeta y periodo largo (6 meses o un año): aviso del cobro que viene, días antes. */
 export const BILLING_CARD_NOTICE_DAYS = 7;
+/** Sin tarjeta: días antes del vencimiento en que el aviso sale en todas las pantallas del administrador. */
+export const BILLING_DUE_BANNER_DAYS = 3;
 /** Una subida de plan por menos de esto no se cobra: se aplica sin más. */
 export const BILLING_MIN_CHARGE_CENTS = 100;
+
+/**
+ * Sin tarjeta, cómo está la renovación de un plan activo: «open» en la última
+ * semana (desde el primer aviso por correo ya se puede pagar), «soon» en los
+ * últimos BILLING_DUE_BANNER_DAYS días o ya vencido sin barrer (aviso en todas
+ * las pantallas) y «none» si no toca (con tarjeta se cobra sola, cancelada no
+ * se renueva, y un plan pendiente de pago tiene su propio aviso).
+ */
+export function renewalWindow(a: {
+  status: BillingSubscriptionStatus;
+  periodEnd: Date;
+  cancelAtPeriodEnd: boolean;
+  hasCard: boolean;
+  now: Date;
+}): "none" | "open" | "soon" {
+  if (a.status !== "active" || a.cancelAtPeriodEnd || a.hasCard) return "none";
+  const left = a.periodEnd.getTime() - a.now.getTime();
+  if (left <= BILLING_DUE_BANNER_DAYS * 86_400_000) return "soon";
+  if (left <= Math.max(...BILLING_LINK_REMINDER_DAYS) * 86_400_000) return "open";
+  return "none";
+}
 
 export const PAID_PLAN_KEYS = ["starter", "pro", "business"] as const;
 export type PaidPlanKey = (typeof PAID_PLAN_KEYS)[number];
@@ -147,6 +170,8 @@ export const billingStateSchema = z.object({
       pendingPeriod: z.enum(BILLING_PERIOD_KEYS).nullable(),
       /** Hasta cuándo conserva el plan sin pagar (solo en «past_due»). */
       graceEndsAt: z.string().nullable(),
+      /** Cuándo se vuelve a intentar el cobro de la tarjeta (solo en «past_due», y si quedan intentos). */
+      nextAttemptAt: z.string().nullable(),
       /** El motivo del último cobro fallido, como lo dio la pasarela. */
       lastFailure: z.string().nullable(),
     })

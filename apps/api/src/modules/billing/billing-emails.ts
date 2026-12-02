@@ -22,6 +22,8 @@ export interface BillingNoticeData {
   url: string;
   /** El pago fue de tokens extra: `date` es hasta cuándo valen. */
   isPack?: boolean;
+  /** Cobro fallido con otro intento programado: «5 de enero». Sin él, no se promete otro. */
+  retryDate?: string;
 }
 
 export function billingEmail(kind: BillingNoticeKind, d: BillingNoticeData): RenderedEmail {
@@ -66,7 +68,9 @@ export function billingEmail(kind: BillingNoticeKind, d: BillingNoticeData): Ren
         title: "No pudimos cobrar tu plan",
         paragraphs: [
           `Intentamos cobrar ${d.amount} por tu plan ${d.planName} y la pasarela lo rechazó${d.reason ? `: «${d.reason}»` : ""}.`,
-          `Sigues con tu plan hasta el ${d.date}. Volveremos a intentarlo; también puedes pagar ahora o cambiar de tarjeta.`,
+          d.retryDate
+            ? `Sigues con tu plan hasta el ${d.date}. Volveremos a intentarlo el ${d.retryDate}; también puedes pagar ahora o cambiar de tarjeta.`
+            : `Sigues con tu plan hasta el ${d.date}. Para no pasar a Gratis, paga antes de esa fecha desde Driony, con otra tarjeta o con pago único.`,
         ],
         action: { ...action, label: "Pagar ahora" },
       });

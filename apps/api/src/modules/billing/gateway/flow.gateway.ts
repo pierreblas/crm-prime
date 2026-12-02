@@ -19,6 +19,13 @@ const amountOf = (cents: number) => String(cents / 100);
 const centsOf = (amount: unknown) => Math.round(Number(amount ?? 0) * 100);
 const str = (v: unknown): string | null => (v === null || v === undefined || v === "" ? null : String(v));
 
+/** La marca de la tarjeta como se lee: Flow la da a veces en mayúsculas («MASTERCARD» → «Mastercard»). */
+function brandOf(raw: unknown): string | null {
+  const b = str(raw)?.trim();
+  if (!b) return null;
+  return b === b.toUpperCase() ? `${b[0]}${b.slice(1).toLowerCase()}` : b;
+}
+
 /**
  * El medio de pago en palabras. Flow escribe «TC» al pagar con tarjeta en su
  * página y «Transaccion completa sin CVV» al cobrar la tarjeta guardada (visto
@@ -76,7 +83,7 @@ export class FlowGateway implements BillingGateway {
     return {
       ok: String(r.status) === "1",
       customerId: String(r.customerId ?? ""),
-      brand: str(r.creditCardType),
+      brand: brandOf(r.creditCardType),
       last4: str(r.last4CardDigits),
     };
   }

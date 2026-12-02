@@ -429,8 +429,11 @@ test("el barrido no toca a las empresas llevadas a mano, y pregunta por los pago
 
 /** Un correo de prueba que apunta lo que se manda. */
 function mailbox() {
-  const sent: { to: string; subject: string }[] = [];
-  return { sent, transport: { sendMail: async (m: { to: string; subject: string }) => (sent.push({ to: m.to, subject: m.subject }), {}) } };
+  const sent: { to: string; subject: string; text: string }[] = [];
+  return {
+    sent,
+    transport: { sendMail: async (m: { to: string; subject: string; text?: string }) => (sent.push({ to: m.to, subject: m.subject, text: m.text ?? "" }), {}) },
+  };
 }
 async function setupWithMail() {
   const { SystemMailer } = await import("../src/modules/auth/system-mailer");
@@ -450,9 +453,16 @@ test("avisos: pago recibido, cobro fallido y paso a Gratis, a los administradore
   s.fake.nextChargeFails = "Tarjeta bloqueada";
   await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000));
   assert.match(s.box.sent.at(-1)!.subject, /No pudimos cobrar/);
+  assert.match(s.box.sent.at(-1)!.text, /Volveremos a intentarlo el/, "dice cuándo se reintenta");
+  const state = await s.inA(() => s.svc.state());
+  assert.ok(state.subscription?.nextAttemptAt, "la pantalla sabe cuándo se reintenta");
 
   s.fake.nextChargeFails = "Tarjeta bloqueada";
+  await sweep.sweep(new Date(sub0.periodEnd.getTime() + 3 * DAY + 60_000));
+  s.fake.nextChargeFails = "Tarjeta bloqueada";
   await sweep.sweep(new Date(sub0.periodEnd.getTime() + 6.5 * DAY));
+  const lastFail = s.box.sent.filter((m) => /No pudimos cobrar/.test(m.subject)).at(-1)!;
+  assert.doesNotMatch(lastFail.text, /Volveremos a intentarlo/, "el último intento no promete otro");
   assert.ok(s.box.sent.some((m) => /último día/i.test(m.subject)), "aviso del último día de gracia");
   await sweep.sweep(new Date(sub0.periodEnd.getTime() + 7 * DAY + 60_000));
   assert.match(s.box.sent.at(-1)!.subject, /Gratis/);
