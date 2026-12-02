@@ -124,6 +124,43 @@ test("con tarjeta sin guardar: primero se registra y, al volver, se cobra y se a
   assert.equal(state.subscription?.status, "active");
 });
 
+test("si la pasarela no deja guardar la tarjeta, se dice por qué y el pago no queda a medias", async () => {
+  const s = setup();
+  s.fake.startCardRegistration = async () => {
+    throw new Error("Customer is blocked");
+  };
+  await assert.rejects(
+    s.inA(() => s.svc.startCheckout({ ...PRO, method: "card" }, `${A}_admin`)),
+    (e: any) => e.getStatus?.() === 400 && /La pasarela de pagos no respondió: Customer is blocked/.test(e.message),
+  );
+  const p = await base.billingPayment.findFirst({ where: { orgId: A } });
+  assert.deepEqual([p.status, p.failureReason], ["failed", "Customer is blocked"]);
+});
+
+test("guardar o quitar la tarjeta: si la pasarela dice que no, se dice por qué (no un error interno)", async () => {
+  const s = setup();
+  const saveFails = setup();
+  saveFails.fake.ensureCustomer = async () => {
+    throw new Error("The userEmail is not valid");
+  };
+  await assert.rejects(
+    saveFails.inA(() => saveFails.svc.startCardRegistration(`${A}_admin`)),
+    (e: any) => e.getStatus?.() === 400 && /La pasarela de pagos no respondió: The userEmail is not valid/.test(e.message),
+  );
+
+  const reg = await s.inA(() => s.svc.startCardRegistration(`${A}_admin`));
+  s.fake.completeCardRegistration(tokenOf(reg.url));
+  await s.svc.finishCardRegistration(tokenOf(reg.url), { c: (await base.billingCustomer.findFirst({ where: { orgId: A } })).id });
+  s.fake.removeCard = async () => {
+    throw new Error("Customer not found");
+  };
+  await assert.rejects(
+    s.inA(() => s.svc.removeCard(`${A}_admin`)),
+    (e: any) => e.getStatus?.() === 400 && /Customer not found/.test(e.message),
+  );
+  assert.equal((await base.billingCustomer.findFirst({ where: { orgId: A } })).cardLast4, "4242", "la tarjeta sigue guardada");
+});
+
 test("una página de tarjeta que quedó abierta y se termina después de otro pago no cobra otra vez", async () => {
   const s = setup();
   const first = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "card" }, `${A}_admin`));

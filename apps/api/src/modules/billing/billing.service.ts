@@ -51,6 +51,22 @@ const CHECKOUT_TTL_MS = DAY_MS;
 /** Lo que se decide ante un pedido: cobrar algo, o un cambio que no se cobra. */
 type Decision = NewPayment | { done: "scheduled" | "applied"; message: string };
 
+/** La pasarela dijo que no (o no contestó) al empezar algo: un 400 con su motivo, no un error interno. */
+class GatewayRefused extends BadRequestException {
+  constructor(readonly reason: string) {
+    super(`La pasarela de pagos no respondió: ${reason}`);
+  }
+}
+
+/** Una llamada a la pasarela cuyo fallo se le dice a la persona tal cual. */
+async function viaGateway<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (e) {
+    throw new GatewayRefused((e as Error).message);
+  }
+}
+
 /** «Plan Pro, 1 mes», «Cambio a Empresa», «Tokens extra, 20 M». */
 export function paymentDescription(p: { kind: string; reason: string; plan?: string | null; period?: string | null; pack?: string | null }): string {
   if (p.kind === "pack") return `Tokens extra, ${formatTokens(packTokens(p.pack as AiPackKey))}`;
@@ -158,8 +174,13 @@ export class BillingService {
     if (input.method === "card") {
       // Con tarjeta guardada se cobra ya; si no, primero se registra y se cobra al volver.
       if (customer?.cardLast4) return this.chargeCard(payment, customer.gatewayCustomerId);
-      const reg = await this.registration(orgId, userId, { p: payment.id });
-      return { status: "redirect", url: reg.url, paymentId: payment.id };
+      try {
+        const reg = await this.registration(orgId, userId, { p: payment.id });
+        return { status: "redirect", url: reg.url, paymentId: payment.id };
+      } catch (e) {
+        if (e instanceof GatewayRefused) await this.markFailed(payment.id, e.reason);
+        throw e;
+      }
     }
 
     const base = this.publicBase();
@@ -181,7 +202,7 @@ export class BillingService {
       return { status: "redirect", url: checkout.url, paymentId: payment.id };
     } catch (e) {
       await this.markFailed(payment.id, (e as Error).message);
-      throw new BadRequestException(`La pasarela de pagos no respondió: ${(e as Error).message}`);
+      throw new GatewayRefused((e as Error).message);
     }
   }
 
@@ -318,7 +339,7 @@ export class BillingService {
     const orgId = this.tenant.orgId();
     const customer = await this.customer(orgId);
     if (!customer?.cardLast4) throw new BadRequestException("No hay ninguna tarjeta guardada.");
-    await gateway.removeCard(customer.gatewayCustomerId);
+    await viaGateway(() => gateway.removeCard(customer.gatewayCustomerId));
     await this.prisma.billingCustomer.update({ where: { id: customer.id }, data: { cardBrand: null, cardLast4: null, cardSavedAt: null } });
     await this.event(orgId, "card_removed", null, { by: userId });
   }
@@ -655,11 +676,11 @@ export class BillingService {
         this.prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } }),
         this.payerEmail(orgId, userId),
       ]);
-      const { customerId } = await gateway.ensureCustomer({ orgId, name: org?.name ?? orgId, email });
+      const { customerId } = await viaGateway(() => gateway.ensureCustomer({ orgId, name: org?.name ?? orgId, email }));
       customer = await this.prisma.billingCustomer.create({ data: { orgId, gateway: gateway.name, gatewayCustomerId: customerId, email } });
     }
     const query = ref.p ? `p=${ref.p}` : `c=${customer.id}`;
-    return gateway.startCardRegistration({ customerId: customer.gatewayCustomerId, returnUrl: `${base}/api/v1/billing/gateway/card-return?${query}` });
+    return viaGateway(() => gateway.startCardRegistration({ customerId: customer.gatewayCustomerId, returnUrl: `${base}/api/v1/billing/gateway/card-return?${query}` }));
   }
 
   /** Tope de pagos y registros por empresa y hora, contra abusos de la pasarela. */

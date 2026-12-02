@@ -49,9 +49,21 @@ export class FlowGateway implements BillingGateway {
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
+  /**
+   * La empresa como cliente de Flow, con nuestro id de empresa como `externalId`.
+   * Si Flow ya la tiene (un alta que no quedó guardada en Driony, o dos pedidos a
+   * la vez), contesta que el externalId existe: entonces se busca en su lista.
+   */
   async ensureCustomer(a: { orgId: string; name: string; email: string }): Promise<{ customerId: string }> {
-    const r = await this.call("POST", "customer/create", { name: a.name, email: a.email, externalId: a.orgId });
-    return { customerId: String(r.customerId) };
+    try {
+      const r = await this.call("POST", "customer/create", { name: a.name, email: a.email, externalId: a.orgId });
+      return { customerId: String(r.customerId) };
+    } catch (e) {
+      if (e instanceof GatewayUnavailableError || !/externalId/i.test((e as Error).message)) throw e;
+      const found = await this.findCustomer(a.orgId);
+      if (!found) throw e;
+      return { customerId: found };
+    }
   }
 
   async startCardRegistration(a: { customerId: string; returnUrl: string }): Promise<{ url: string }> {
@@ -129,6 +141,19 @@ export class FlowGateway implements BillingGateway {
   }
 
   // ── Internos ────────────────────────────────────────────────
+
+  /** El cliente de Flow con ese externalId, recorriendo su lista de 100 en 100. */
+  private async findCustomer(externalId: string): Promise<string | null> {
+    const PAGE = 100;
+    for (let start = 0; ; ) {
+      const r = await this.call("GET", "customer/list", { start, limit: PAGE });
+      const data = (Array.isArray(r.data) ? r.data : []) as Record<string, unknown>[];
+      const hit = data.find((c) => String(c.externalId ?? "") === externalId);
+      if (hit?.customerId) return String(hit.customerId);
+      if (!r.hasMore || !data.length) return null;
+      start += data.length;
+    }
+  }
 
   private payment(r: Record<string, unknown>, fallbackOrder = ""): GatewayPayment {
     const data = (r.paymentData ?? {}) as Record<string, unknown>;

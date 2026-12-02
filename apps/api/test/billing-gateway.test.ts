@@ -172,6 +172,39 @@ test("tarjeta: registrar (customer/register), resultado (getRegisterStatus), cob
   assert.equal(calls[4]!.url, `${API}/customer/unRegister`);
 });
 
+test("una empresa que Flow ya tiene como cliente (alta que no quedó guardada en Driony) se busca y se reutiliza", async () => {
+  // Visto en el entorno de pruebas: customer/create contesta 401 con este mensaje si el externalId ya existe.
+  const { calls, impl } = fakeFetch((path) => {
+    if (path === "customer/create") return { status: 401, json: { code: 401, message: "Internal Server Error - There is a customer with this externalId: o_a" } };
+    if (path === "customer/list") {
+      const start = Number(query(calls[calls.length - 1]!.url).start);
+      return start === 0
+        ? { json: { total: 3, hasMore: true, data: [{ customerId: "cus_x", externalId: "otra" }, { customerId: "cus_y", externalId: "o_ab" }] } }
+        : { json: { total: 3, hasMore: false, data: [{ customerId: "cus_7", externalId: "o_a" }] } };
+    }
+    return { status: 404, json: { message: "?" } };
+  });
+  const flow = new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl);
+
+  assert.deepEqual(await flow.ensureCustomer({ orgId: "o_a", name: "Acme", email: "admin@acme.test" }), { customerId: "cus_7" });
+  const lists = calls.filter((c) => new URL(c.url).pathname === "/api/customer/list");
+  assert.equal(lists.length, 2, "recorre las páginas hasta encontrarla");
+  assert.equal(lists[0]!.method, "GET");
+  const q = query(lists[1]!.url);
+  assert.equal(q.start, "2");
+  assert.equal(q.s, expectedSig(q));
+});
+
+test("si Flow dice que el cliente ya existe pero no aparece en su lista, el error se ve tal cual", async () => {
+  const { impl } = fakeFetch((path) =>
+    path === "customer/create"
+      ? { status: 401, json: { code: 401, message: "There is a customer with this externalId: o_a" } }
+      : { json: { total: 0, hasMore: false, data: [] } },
+  );
+  const flow = new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, impl);
+  await assert.rejects(flow.ensureCustomer({ orgId: "o_a", name: "Acme", email: "a@b.c" }), /externalId/);
+});
+
 test("un rechazo de Flow al cobrar la tarjeta es un cobro fallido; si Flow no contesta, no se sabe y se avisa aparte", async () => {
   const rejected = fakeFetch(() => ({ status: 401, json: { code: 401, message: "Customer has not a registered card" } }));
   const g = await new FlowGateway({ apiKey: KEY, secretKey: SECRET, apiUrl: API }, rejected.impl).chargeSavedCard({
