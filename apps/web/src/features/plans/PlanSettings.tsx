@@ -11,7 +11,6 @@ import {
   PLAN_FEATURES,
   TRIAL_AI_TOKENS,
   formatAiIncluded,
-  formatPeriodPrice,
   formatPlanPrice,
   formatRetention,
   formatUsd,
@@ -23,6 +22,7 @@ import {
   type PaidPlanKey,
   type PlanDef,
   formatTokens,
+  retentionLabel,
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { useMyPlan } from "./usePlan";
@@ -121,6 +121,12 @@ export function PlanSettings() {
     setPeriod(p);
     setChoice(key);
   };
+  /** El botón de un plan: se elige si se paga y no es justo el que ya está pagado así. */
+  const chooseFor = (p: PlanDef): (() => void) | undefined => {
+    const isSub = !!sub && sub.plan === p.key && sub.period === period;
+    const settled = isSub && sub!.status === "active" && !sub!.pendingPlan && !sub!.pendingPeriod;
+    return billing && p.priceUsd !== null && p.priceUsd > 0 && !settled ? () => choose(p.key as PaidPlanKey) : undefined;
+  };
   const subject = encodeURIComponent(
     `${trialing ? `Quiero quedarme con ${plan.name} (estoy en la prueba)` : `Cambio de plan (ahora: ${plan.name})`}${period === "month" ? "" : `, pagando ${pays.label.toLowerCase()} (−${pays.discountPct} %)`}`,
   );
@@ -168,6 +174,7 @@ export function PlanSettings() {
           />
         )}
 
+        <h4 className="sr-only">Lo que llevas usado</h4>
         <div className="plan-usage">
           <Usage label="Números de WhatsApp" used={usage.numbers} limit={plan.limits.numbers} />
           <Usage label="Usuarios del equipo" used={usage.users} limit={plan.limits.users} />
@@ -181,44 +188,50 @@ export function PlanSettings() {
             <Usage label="Tokens de IA con tu clave este mes" used={usage.aiOwnTokens} limit={null} format={formatTokens} />
           )}
         </div>
-        <p className="plan-fairuse">
-          Contactos, oportunidades y contactos activos son de <strong>uso razonable</strong>: quien te escribe por
-          WhatsApp entra siempre; al tope se frena crear o importar a mano. Si superas los activos del mes de forma
-          sostenida, te propondremos el plan que te corresponde. {formatRetention(plan.mediaRetentionDays)}.
-          {plan.aiTokens !== null && !ownKey && (
-            <>
-              {" "}
-              La IA incluida se mide en tokens, entrada y salida por igual, y de ahí sale todo lo que hace la IA:
-              al gastarlos, el agente termina las conversaciones que ya atendía y los chats nuevos pasan a tu
-              equipo hasta el día 1. Con tu propia clave de IA no hay cupo.
-            </>
-          )}
-          {ownKey && (
-            <>
-              {" "}
-              Usas tu propia clave de IA: los tokens los pagas a tu proveedor a precio de lista y no hay cupo. El
-              detalle, por función y modelo, está en Ajustes › Consumo de IA.
-            </>
-          )}
-        </p>
 
-        <ul className="plan-features">
-          {PLAN_FEATURES.map((f) => (
-            <li key={f} className={plan.features[f] ? "is-on" : "is-off"}>
-              <NavIcon name={plan.features[f] ? "check" : "lock"} size={14} />
-              {FEATURE_LABELS[f]}
-            </li>
-          ))}
-        </ul>
+        <div className="plan-current__foot">
+          <ul className="plan-features" aria-label={`Qué incluye ${plan.name}`}>
+            {PLAN_FEATURES.map((f) => (
+              <li key={f} className={plan.features[f] ? "is-on" : "is-off"}>
+                <NavIcon name={plan.features[f] ? "check" : "lock"} size={14} />
+                {FEATURE_LABELS[f]}
+                <span className="sr-only">{plan.features[f] ? ": incluido" : ": no incluido"}</span>
+              </li>
+            ))}
+          </ul>
+          {/* La letra pequeña de los límites, a mano pero plegada: no compite con el uso. */}
+          <details className="plan-rules">
+            <summary>
+              Cómo se cuentan los límites
+              <NavIcon name="chevron-down" size={14} />
+            </summary>
+            <p>
+              Contactos, oportunidades y contactos activos son de <strong>uso razonable</strong>: quien te escribe por
+              WhatsApp entra siempre; al tope se frena crear o importar a mano. Si superas los activos del mes de forma
+              sostenida, te propondremos el plan que te corresponde. {formatRetention(plan.mediaRetentionDays)}.
+            </p>
+            {plan.aiTokens !== null && !ownKey && (
+              <p>
+                La IA incluida se mide en tokens, entrada y salida por igual, y de ahí sale todo lo que hace la IA: al
+                gastarlos, el agente termina las conversaciones que ya atendía y los chats nuevos pasan a tu equipo hasta
+                el día 1. Con tu propia clave de IA no hay cupo.
+              </p>
+            )}
+            {ownKey && (
+              <p>
+                Usas tu propia clave de IA: los tokens los pagas a tu proveedor a precio de lista y no hay cupo. El
+                detalle, por función y modelo, está en <Link href="/settings?tab=aiUsage">Consumo de IA</Link>.
+              </p>
+            )}
+          </details>
+        </div>
       </section>
 
-      {plan.aiTokens !== null && !ownKey && (
-        <AiExtra packs={data.aiPacks} contactEmail={data.contactEmail} billing={billing} onPending={(id) => setWatch({ paymentId: id, card: null })} />
-      )}
-
-      <section>
+      <section id="planes" className="plan-all" aria-labelledby="plan-all-title">
         <div className="plan-all__head">
-          <h4 className="plan-all__title">Todos los planes</h4>
+          <h4 className="plan-all__title" id="plan-all-title">
+            {billing ? "Elige tu plan" : "Todos los planes"}
+          </h4>
           <div className="seg seg-sm" role="group" aria-label="Cada cuánto pagar" data-plan-period={period}>
             {BILLING_PERIODS.map((p) => (
               <button key={p.key} type="button" aria-pressed={period === p.key} className={period === p.key ? "is-active" : ""} onClick={() => setPeriod(p.key)} data-period={p.key}>
@@ -235,20 +248,13 @@ export function PlanSettings() {
               : <>Se paga por adelantado y no se renueva solo. Si cancelas antes, tu plan sigue hasta el final de lo pagado y esa parte no se devuelve. Para pedirlo, usa «{trialing ? `Quedarme con ${plan.name}` : "Cambiar de plan"}»: el correo ya dice que pagas {pays.label.toLowerCase()}.</>}
           </p>
         )}
+        {/* Ancho: una tabla para comparar fila a fila. Angosto (celular): una tarjeta por plan. */}
+        <PlanCompare plans={plans} period={period} currentKey={plan.key} trialing={trialing} chosen={choice} chooseFor={chooseFor} />
         <div className="plan-grid">
           {plans.map((p) => {
-            const isSub = !!sub && sub.plan === p.key && sub.period === period;
-            const canChoose = !!billing && p.priceUsd !== null && p.priceUsd > 0 && !(isSub && sub!.status === "active" && !sub!.pendingPlan && !sub!.pendingPeriod);
+            const onChoose = chooseFor(p);
             return (
-              <PlanCard
-                key={p.key}
-                plan={p}
-                period={period}
-                current={p.key === plan.key}
-                trialing={trialing}
-                onChoose={canChoose ? () => choose(p.key as PaidPlanKey) : undefined}
-                chosen={choice === p.key}
-              />
+              <PlanCard key={p.key} plan={p} period={period} current={p.key === plan.key} trialing={trialing} onChoose={onChoose} chosen={choice === p.key} />
             );
           })}
         </div>
@@ -268,6 +274,10 @@ export function PlanSettings() {
           </p>
         )}
       </section>
+
+      {plan.aiTokens !== null && !ownKey && (
+        <AiExtra packs={data.aiPacks} contactEmail={data.contactEmail} billing={billing} onPending={(id) => setWatch({ paymentId: id, card: null })} />
+      )}
 
       {billing && <PaymentsList payments={billing.payments} />}
     </div>
@@ -403,20 +413,151 @@ function AiExtra({
   );
 }
 
-function Usage({ label, used, limit, format = String }: { label: string; used: number; limit: number | null; format?: (n: number) => string }) {
+/**
+ * Una medida del uso. La barra va en aguamarina y en ámbar desde el 80 %, como
+ * el anillo del consumo de IA; al tope lo dice también en palabras.
+ */
+function Usage({ label, used, limit, format = limitValue }: { label: string; used: number; limit: number | null; format?: (n: number) => string }) {
   const pct = limit ? Math.min(1, used / limit) : 0;
+  const level = limit === null ? "none" : used >= limit ? "full" : pct >= 0.8 ? "near" : "ok";
   return (
-    <div className="plan-usage__row">
+    <div className="plan-usage__row" data-level={level}>
       <span className="plan-usage__label">{label}</span>
       <span className="plan-usage__num">
         {format(used)}
-        {limit !== null ? ` / ${format(limit)}` : " · sin límite"}
+        <span className="plan-usage__of">{limit !== null ? ` / ${format(limit)}` : " · sin límite"}</span>
       </span>
       {limit !== null && (
         <span className="plan-usage__bar" aria-hidden="true">
-          <span className={pct >= 1 ? "is-full" : ""} style={{ transform: `scaleX(${pct})` }} />
+          <span style={{ transform: `scaleX(${pct})` }} />
         </span>
       )}
+      {level === "full" && <span className="plan-usage__flag">Al tope</span>}
+    </div>
+  );
+}
+
+/** El precio en tres partes, «USD» · «49» · «/mes», para el importe grande y lo demás chico; «Sin costo» va solo. */
+function PlanPrice({ plan, period }: { plan: PlanDef; period: BillingPeriodKey }) {
+  const price = periodPrice(plan, period);
+  if (!price) {
+    return (
+      <span className="plan-compare__price">
+        <strong>{formatPlanPrice(plan)}</strong>
+      </span>
+    );
+  }
+  const unit = period === "month" ? "/mes" : period === "half" ? "cada 6 meses" : "al año";
+  return (
+    <span className="plan-compare__price">
+      <small>USD</small>
+      <strong>{formatUsd(price.total).replace(/^USD /, "")}</strong>
+      <small>{unit}</small>
+    </span>
+  );
+}
+
+/** «1», «2.000» o «Sin límite». */
+function limitValue(n: number | null): string {
+  // Con punto de miles también en las de cuatro cifras, que `es` deja juntas (como formatUsd).
+  return n === null ? "Sin límite" : String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+const COMPARE_ROWS: { label: string; value: (p: PlanDef) => string }[] = [
+  { label: "Números de WhatsApp", value: (p) => limitValue(p.limits.numbers) },
+  { label: "Usuarios", value: (p) => limitValue(p.limits.users) },
+  { label: "Contactos", value: (p) => limitValue(p.limits.contacts) },
+  { label: "Oportunidades abiertas", value: (p) => limitValue(p.limits.deals) },
+  { label: "Contactos activos al mes", value: (p) => limitValue(p.limits.activeContacts) },
+  { label: "Tokens de IA al mes", value: (p) => (p.aiTokens === null ? "Con tu clave" : formatTokens(p.aiTokens)) },
+  { label: "Adjuntos guardados", value: (p) => retentionLabel(p.mediaRetentionDays) },
+];
+
+/**
+ * Los planes lado a lado: una columna por plan y una fila por límite o
+ * función, para comparar sin leer cuatro listas. El botón va arriba, junto
+ * al precio; la columna del plan actual va teñida y la elegida, con el lavado
+ * de selección.
+ */
+function PlanCompare({
+  plans,
+  period,
+  currentKey,
+  trialing,
+  chosen,
+  chooseFor,
+}: {
+  plans: PlanDef[];
+  period: BillingPeriodKey;
+  currentKey: string;
+  trialing: boolean;
+  chosen: PaidPlanKey | null;
+  chooseFor: (p: PlanDef) => (() => void) | undefined;
+}) {
+  const col = (p: PlanDef) => `${p.key === currentKey ? " is-current" : ""}${chosen === p.key ? " is-chosen" : ""}`;
+  return (
+    <div className="plan-compare">
+      <table>
+        <caption className="sr-only">Comparación de planes</caption>
+        <thead>
+          <tr>
+            <td />
+            {plans.map((p) => {
+              const price = periodPrice(p, period);
+              return (
+                <th key={p.key} scope="col" className={`plan-compare__plan${col(p)}`}>
+                  <span className="plan-compare__name">
+                    {p.name}
+                    {p.key === currentKey && <span className="plan-card__badge">{trialing ? "En prueba" : "Tu plan"}</span>}
+                  </span>
+                  <PlanPrice plan={p} period={period} />
+                  {price && price.saved > 0 && <span className="plan-card__offer">Ahorras {formatUsd(price.saved)}</span>}
+                </th>
+              );
+            })}
+          </tr>
+          <tr className="plan-compare__actions">
+            <td />
+            {plans.map((p) => {
+              const onChoose = chooseFor(p);
+              const current = p.key === currentKey;
+              return (
+                <td key={p.key} className={col(p)}>
+                  {onChoose && (
+                    <button type="button" className={`btn ${chosen === p.key ? "btn-primary" : "btn-ghost"} btn-sm`} onClick={onChoose} aria-pressed={chosen === p.key}>
+                      {current && !trialing ? "Renovar o cambiar" : current && trialing ? "Quedarme" : "Elegir"}
+                      <span className="sr-only"> {p.name}</span>
+                    </button>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {COMPARE_ROWS.map((r) => (
+            <tr key={r.label}>
+              <th scope="row">{r.label}</th>
+              {plans.map((p) => (
+                <td key={p.key} className={col(p)}>
+                  {r.value(p)}
+                </td>
+              ))}
+            </tr>
+          ))}
+          {PLAN_FEATURES.map((f) => (
+            <tr key={f}>
+              <th scope="row">{FEATURE_LABELS[f]}</th>
+              {plans.map((p) => (
+                <td key={p.key} className={`plan-compare__has${p.features[f] ? " is-on" : ""}${col(p)}`}>
+                  <NavIcon name={p.features[f] ? "check" : "minus"} size={15} />
+                  <span className="sr-only">{p.features[f] ? "Incluido" : "No incluido"}</span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -438,16 +579,21 @@ function PlanCard({
 }) {
   const price = periodPrice(plan, period);
   const lim = (n: number | null, one: string, many: string) =>
-    n === null ? `${many} sin límite` : `${n} ${n === 1 ? one : many}`;
+    n === null ? `${many[0]!.toUpperCase()}${many.slice(1)} sin límite` : `${limitValue(n)} ${n === 1 ? one : many}`;
   return (
     <article className={`plan-card${current ? " is-current" : ""}${chosen ? " is-chosen" : ""}`}>
       <div className="plan-card__head">
         <span className="plan-card__name">{plan.name}</span>
         {current && <span className="plan-card__badge">{trialing ? "En prueba" : "Tu plan"}</span>}
       </div>
-      <span className="plan-card__price">{formatPeriodPrice(plan, period)}</span>
+      <PlanPrice plan={plan} period={period} />
       {price && price.saved > 0 && <span className="plan-card__offer">Ahorras {formatUsd(price.saved)}: unos {formatUsd(price.perMonth)} al mes</span>}
       <p className="plan-card__tagline">{plan.tagline}</p>
+      {onChoose && (
+        <button type="button" className={`btn ${chosen ? "btn-primary" : "btn-ghost"} btn-sm plan-card__choose`} onClick={onChoose} aria-pressed={chosen}>
+          {current && !trialing ? "Renovar o cambiar" : current && trialing ? `Quedarme con ${plan.name}` : `Elegir ${plan.name}`}
+        </button>
+      )}
       <ul className="plan-card__rows">
         <li>
           <NavIcon name="whatsapp" size={13} />
@@ -486,11 +632,6 @@ function PlanCard({
           </li>
         ))}
       </ul>
-      {onChoose && (
-        <button type="button" className={`btn ${chosen ? "btn-primary" : "btn-ghost"} btn-sm plan-card__choose`} onClick={onChoose} aria-pressed={chosen}>
-          {current && !trialing ? "Renovar o cambiar" : current && trialing ? `Quedarme con ${plan.name}` : `Elegir ${plan.name}`}
-        </button>
-      )}
     </article>
   );
 }

@@ -98,6 +98,9 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
   const nextPeriod = sub ? ((sub.pendingPeriod ?? sub.period) as BillingPeriodKey) : "month";
   const nextAmount = nextPlan ? periodPrice(nextPlan, nextPeriod) : null;
 
+  // Sin plan pagado ni tarjeta no hay nada que contar ni que gestionar: la tarjeta se pide al pagar.
+  if (!live && !billing.card) return null;
+
   return (
     <div className="plan-billing" data-billing-status={sub?.status ?? "none"}>
       {sub?.status === "past_due" && (

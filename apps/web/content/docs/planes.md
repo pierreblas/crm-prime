@@ -96,7 +96,7 @@ Se paga por adelantado: **cada mes**, **cada 6 meses** (10 % menos) o **cada añ
 
 ### Pagar en línea
 
-Solo los administradores pagan. En **Ajustes › Plan**, en la tarjeta del plan que quieres, pulsa **Elegir** y elige cómo pagar. El pago lo procesa **Flow**; Driony no ve ni guarda el número de tu tarjeta, solo la marca y los últimos cuatro dígitos.
+Solo los administradores pagan. En **Ajustes › Plan**, en **Elige tu plan**, pulsa **Elegir** en el plan que quieres y elige cómo pagar. El pago lo procesa **Flow**; Driony no ve ni guarda el número de tu tarjeta, solo la marca y los últimos cuatro dígitos.
 
 - **Con tarjeta.** La guardas en Flow y se cobra el primer periodo. Desde ahí **se renueva sola** al final de cada periodo. En los planes de 6 meses o un año te avisamos por correo 7 días antes del cobro.
 - **Pago único.** Pagas con tarjeta en la página de Flow, sin guardarla. Tu plan queda pagado hasta el final del periodo y te avisamos 7 y 3 días antes, y el mismo día, para pagar el siguiente.
