@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AI_PACKS,
   AI_PACK_MONTHS,
+  BILLING_PERIOD_KEYS,
   BILLING_PERIODS,
+  PAID_PLAN_KEYS,
   FEATURE_LABELS,
   PLAN_FEATURES,
   TRIAL_AI_TOKENS,
@@ -65,6 +67,23 @@ export function PlanSettings() {
     url.searchParams.delete("tarjeta");
     window.history.replaceState(null, "", url.pathname + url.search);
   }, [params]);
+
+  // Un plan elegido en /precios (?elegir=pro&periodo=year, tras el alta): se abre su pago una vez cargado el plan.
+  const pickedFromPricing = useRef(false);
+  useEffect(() => {
+    const want = params.get("elegir");
+    if (!data || !want || pickedFromPricing.current) return;
+    pickedFromPricing.current = true;
+    const p = params.get("periodo");
+    if (data.billing?.enabled && (PAID_PLAN_KEYS as readonly string[]).includes(want)) {
+      if (p && (BILLING_PERIOD_KEYS as readonly string[]).includes(p)) setPeriod(p as BillingPeriodKey);
+      setChoice(want as PaidPlanKey);
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete("elegir");
+    url.searchParams.delete("periodo");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, [data, params]);
 
   // El medidor de la cabecera enlaza a #extra, que no existe hasta que carga el plan.
   useEffect(() => {

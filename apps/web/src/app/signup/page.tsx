@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { setupDraftSchema, type SetupDraft } from "@crm/shared";
+import { BILLING_PERIOD_KEYS, PAID_PLAN_KEYS, setupDraftSchema, type BillingPeriodKey, type PaidPlanKey, type SetupDraft } from "@crm/shared";
 import { currentOrgSlug } from "@/lib/org";
 import { SignupForm } from "./SignupForm";
 import { signupOptions } from "./actions";
@@ -11,11 +11,17 @@ export const metadata = { title: "Crea tu empresa" };
  * subdominio de una empresa no tiene sentido crear otra, así que se redirige a
  * su propio acceso.
  */
-export default async function SignupPage({ searchParams }: { searchParams: Promise<{ setup?: string }> }) {
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ setup?: string; plan?: string; periodo?: string }> }) {
   if (await currentOrgSlug()) redirect("/login");
+  const params = await searchParams;
+  // Un plan elegido en /precios (/signup?plan=pro&periodo=year): al terminar el alta se abre su pago.
+  const buy =
+    (PAID_PLAN_KEYS as readonly string[]).includes(params.plan ?? "") && (BILLING_PERIOD_KEYS as readonly string[]).includes(params.periodo ?? "month")
+      ? { plan: params.plan as PaidPlanKey, period: (params.periodo ?? "month") as BillingPeriodKey }
+      : null;
   // Lo armado en el simulador de la landing (/signup?setup=…), si viene bien formado.
   let setup: SetupDraft | null = null;
-  const raw = (await searchParams).setup;
+  const raw = params.setup;
   if (raw) {
     try {
       const parsed = setupDraftSchema.safeParse(JSON.parse(raw));
@@ -34,7 +40,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
         <p style={{ margin: "0 0 14px", fontWeight: 700, fontSize: 16, letterSpacing: "-0.01em" }}>
           Driony
         </p>
-        <SignupForm baseDomain={process.env.SAAS_BASE_DOMAIN ?? "localhost:3000"} setup={setup} emailCode={emailCode} />
+        <SignupForm baseDomain={process.env.SAAS_BASE_DOMAIN ?? "localhost:3000"} setup={setup} emailCode={emailCode} buy={buy} />
       </div>
     </main>
   );

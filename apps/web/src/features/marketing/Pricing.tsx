@@ -280,6 +280,11 @@ function AiWays() {
   );
 }
 
+/** Crear la cuenta con este plan elegido: al terminar el alta se abre su pago en Ajustes › Plan. */
+function buyHref(plan: PlanDef, period: BillingPeriodKey): string {
+  return `/signup?plan=${plan.key}&periodo=${period}`;
+}
+
 /** Etiqueta corta de cada plan, encima del nombre. */
 const TAG: Record<string, string> = { free: "Para probar", starter: "Para empezar", pro: "Más elegido", business: "Sin límites" };
 
@@ -332,16 +337,22 @@ function PlanCard({ plan, period, highlight }: { plan: PlanDef; period: BillingP
             {trial ? `Probar ${TRIAL_DAYS} días gratis` : "Empezar gratis"} <Arrow />
           </Link>
         ) : (
-          <a href={`mailto:${CONTACT}?subject=${encodeURIComponent(`Plan ${plan.name} de Driony${period === "month" ? "" : `, pagando ${BILLING_PERIODS.find((p) => p.key === period)!.label.toLowerCase()}`}`)}`} className={`lp-btn ${highlight ? "lp-btn--primary" : "lp-btn--ghost"}`}>
-            Hablar con nosotros
-          </a>
+          // Pagar de frente: se crea la cuenta y se llega al pago de este plan ya abierto.
+          <Link href={buyHref(plan, period)} className={`lp-btn ${highlight ? "lp-btn--primary" : "lp-btn--ghost"}`}>
+            Elegir {plan.name} <Arrow />
+          </Link>
+        )}
+        {trial && (
+          <Link href={buyHref(plan, period)} className="lp-plan__buy">
+            o págalo ya
+          </Link>
         )}
         <p className="lp-plan__note">
           {free
             ? `Sin tarjeta. No caduca. Empiezas con ${TRIAL_DAYS} días de ${PLANS[TRIAL_PLAN].name}.`
             : trial
               ? `${TRIAL_DAYS} días gratis al crear tu cuenta. Después lo pagas en línea desde Ajustes › Plan, sin permanencia.`
-              : "Lo pagas en línea desde Ajustes › Plan. Sin permanencia."}
+              : `Creas tu cuenta y lo pagas al momento con Flow, sin permanencia. El periodo pagado empieza cuando terminan tus ${TRIAL_DAYS} días de prueba.`}
         </p>
       </div>
     </article>

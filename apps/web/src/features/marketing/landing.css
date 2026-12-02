@@ -1905,6 +1905,19 @@
 .lp-plan__cta .lp-plan__note {
   flex-basis: 100%;
 }
+/* «o págalo ya» junto a «Probar 15 días gratis»: un enlace, no un segundo botón. */
+.lp-plan__buy {
+  align-self: center;
+  padding: 6px 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp-plan__buy:hover {
+  text-decoration-thickness: 2px;
+}
 .lp-price {
   display: flex;
   align-items: baseline;

@@ -7,6 +7,9 @@ import {
   SIGNUP_CODE_MINUTES,
   TRIAL_DAYS,
   TRIAL_PLAN,
+  formatPeriodPrice,
+  type BillingPeriodKey,
+  type PaidPlanKey,
   signupAccountStepSchema,
   signupCompanyStepSchema,
   orgSlugSchema,
@@ -72,11 +75,14 @@ export function SignupForm({
   baseDomain,
   setup = null,
   emailCode = false,
+  buy = null,
 }: {
   baseDomain: string;
   setup?: SetupDraft | null;
   /** ¿Confirma el correo con un código? Solo si el servidor tiene correo del sistema. */
   emailCode?: boolean;
+  /** El plan elegido en /precios: al terminar se entra directo a su pago, no al asistente. */
+  buy?: { plan: PaidPlanKey; period: BillingPeriodKey } | null;
 }) {
   const [paso, setPaso] = useState<Paso>("empresa");
   // Puede pasar a true si el servidor lo pide aunque la pantalla no lo supiera.
@@ -159,13 +165,15 @@ export function SignupForm({
   // Salida: al panel de la empresa nueva, ya con sesión.
   useEffect(() => {
     if (!resultado) return;
+    // Con un plan elegido en /precios se entra a su pago; si no, al asistente de bienvenida.
+    const to = buy ? `&to=${encodeURIComponent(`/settings?tab=plan&elegir=${buy.plan}&periodo=${buy.period}`)}` : "";
     const t = setTimeout(() => {
       window.location.assign(
-        `${resultado.url}/handoff?token=${encodeURIComponent(resultado.token)}`,
+        `${resultado.url}/handoff?token=${encodeURIComponent(resultado.token)}${to}`,
       );
     }, 900);
     return () => clearTimeout(t);
-  }, [resultado]);
+  }, [resultado, buy]);
 
   function continuar() {
     const v = signupCompanyStepSchema.safeParse({
@@ -306,6 +314,13 @@ export function SignupForm({
         <p style={notaAgente} data-signup-setup>
           Con la cuenta queda listo tu agente <b>{setup.agentName || "Asistente"}</b>: {BUSINESS_TYPES[setup.businessType].label.toLowerCase()}, misión «
           {AGENT_GOAL_INFO[setup.goal].title.toLowerCase()}», tono {AGENT_TONE_INFO[setup.tone].title.toLowerCase()}. Lo ajustas al entrar.
+        </p>
+      )}
+
+      {buy && paso !== "listo" && (
+        <p style={notaAgente} data-signup-plan={buy.plan}>
+          Elegiste <b>{PLANS[buy.plan].name}</b>, {formatPeriodPrice(PLANS[buy.plan], buy.period)}. Al crear tu cuenta pasas directo a
+          pagarlo; el periodo pagado empieza cuando terminan tus {TRIAL_DAYS} días de prueba.
         </p>
       )}
 
@@ -567,7 +582,7 @@ export function SignupForm({
             Tu empresa está creada
           </h1>
           <p style={{ ...subtitulo, textAlign: "center" }}>
-            Ahora armamos tu IA de WhatsApp en{" "}
+            {buy ? `Ahora te llevamos a pagar ${PLANS[buy.plan].name} en` : "Ahora armamos tu IA de WhatsApp en"}{" "}
             <strong style={{ color: "var(--text)" }}>
               {resultado.url.replace(/^https?:\/\//, "")}
             </strong>
