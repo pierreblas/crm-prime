@@ -96,6 +96,40 @@ export const platformOverviewSchema = z.object({
 });
 export type PlatformOverview = z.infer<typeof platformOverviewSchema>;
 
+/**
+ * Lo que contó la empresa en el asistente de bienvenida, para conocer el
+ * mercado: rubro, qué vende, dónde está y para qué quiere el agente. Se lee de
+ * onboarding_states.business sin exigir el esquema del asistente entero, así
+ * que lo guardado con versiones anteriores también se ve.
+ */
+export const platformBusinessSchema = z.object({
+  /** Clave de BUSINESS_TYPES («otro» si lo guardado ya no existe). */
+  type: z.string(),
+  /** Clave de AGENT_GOAL_INFO, o null si no la hay. */
+  goal: z.string().nullable(),
+  city: z.string(),
+  description: z.string(),
+});
+export type PlatformBusiness = z.infer<typeof platformBusinessSchema>;
+
+/** Todo lo del asistente, para la ficha de la empresa. */
+export const platformBusinessDetailSchema = platformBusinessSchema.extend({
+  /** Clave de AGENT_TONE_INFO, o null si no la hay. */
+  tone: z.string().nullable(),
+  website: z.string(),
+  agentName: z.string(),
+  autopilot: z.boolean().nullable(),
+  /** Horario en palabras («de lunes a viernes de 09:00 a 18:00», o «a toda hora» si lo eligió); null = no lo dijo. */
+  hours: z.string().nullable(),
+  timezone: z.string().nullable(),
+  /** Sus respuestas a las preguntas del rubro, con la pregunta en palabras. */
+  answers: z.array(z.object({ question: z.string(), answer: z.string() })),
+  extra: z.string(),
+  /** Cuándo se armó la IA con esto; null = guardó el perfil pero no terminó el asistente. */
+  builtAt: z.string().nullable(),
+});
+export type PlatformBusinessDetail = z.infer<typeof platformBusinessDetailSchema>;
+
 export const platformOrgSchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -129,6 +163,8 @@ export const platformOrgSchema = z.object({
   /** Tiene una clave de IA propia guardada (entonces no usa la de Driony). */
   aiOwnKey: z.boolean(),
   onboardingCompletedAt: z.string().nullable(),
+  /** Su negocio según el asistente de bienvenida (null: no llegó a guardarlo). */
+  business: platformBusinessSchema.nullable(),
   /** Hasta cuándo está pagado el plan (lo lleva el operador a mano). */
   planExpiresAt: z.string().nullable(),
   /** Fin de la prueba de Pro del alta (null = sin prueba). */
@@ -167,6 +203,8 @@ export type PlatformAuditEntry = z.infer<typeof platformAuditEntrySchema>;
 /** La ficha de una empresa. */
 export const platformOrgDetailSchema = z.object({
   org: platformOrgSchema,
+  /** Todo lo que contó en el asistente de bienvenida (null: no llegó a guardarlo). */
+  business: platformBusinessDetailSchema.nullable().default(null),
   users: z.array(
     z.object({
       id: z.string(),

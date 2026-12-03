@@ -8,7 +8,7 @@ import { ResetLinkBox } from "@/components/ResetLinkBox";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { cancelPlatformBilling, fetchPlatformOrgDetail, grantPlatformAiPack, platformLoginAs, platformPasswordResetLink, removePlatformAiPack, updatePlatformOrg } from "@/lib/bff";
-import { date, dateTime, describeAudit, expiry, fromDateInput, money, orgAiCapUsd, relative, toDateInput } from "./platformFormat";
+import { businessLabel, date, dateTime, describeAudit, expiry, fromDateInput, goalLabel, money, orgAiCapUsd, relative, toDateInput, toneLabel, websiteHref } from "./platformFormat";
 
 const FEATURE_LABEL: Record<string, string> = {
   agent: "Agente",
@@ -221,6 +221,9 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                 <NotesEditor key={org.id} value={org.platformNotes} onSave={(v) => update.mutate({ platformNotes: v })} />
               </section>
 
+              {/* Lo que contó en el asistente de bienvenida */}
+              <BusinessSection business={d.business ?? null} />
+
               {/* Cifras */}
               <section className="pc-section">
                 <h3>Este mes</h3>
@@ -428,6 +431,66 @@ function NotesEditor({ value, onSave }: { value: string | null; onSave: (v: stri
         if (v !== (value ?? null)) onSave(v);
       }}
     />
+  );
+}
+
+/** Lo que contó la empresa en el asistente de bienvenida: su rubro, qué vende y cómo quiere su agente. */
+function BusinessSection({ business: b }: { business: PlatformOrgDetail["business"] }) {
+  return (
+    <section className="pc-section" data-org-business>
+      <h3>
+        Su negocio
+        {b && <span className="pc-muted" style={{ fontWeight: 400 }}>· {b.builtAt ? `IA armada el ${date(b.builtAt)}` : "no terminó el asistente"}</span>}
+      </h3>
+      {!b ? (
+        <p className="pc-empty">No pasó por el asistente de bienvenida, o no llegó a guardarlo.</p>
+      ) : (
+        <div className="pc-biz">
+          <div className="pc-mini">
+            <div><span>Rubro</span><b style={{ fontSize: 13 }}>{businessLabel(b.type)}</b></div>
+            <div><span>Ciudad</span><b style={{ fontSize: 13 }}>{b.city || "—"}</b></div>
+            <div><span>Objetivo del agente</span><b style={{ fontSize: 13 }}>{goalLabel(b.goal) || "—"}</b></div>
+            <div><span>Tono</span><b style={{ fontSize: 13 }}>{toneLabel(b.tone) || "—"}</b></div>
+            <div><span>Nombre del agente</span><b style={{ fontSize: 13 }}>{b.agentName || "—"}</b></div>
+            <div>
+              <span>Responde</span>
+              <b style={{ fontSize: 13 }}>{b.autopilot === false ? "lo revisa una persona" : b.autopilot ? "solo (autopiloto)" : "—"}</b>
+            </div>
+            <div style={{ gridColumn: "span 2" }}>
+              <span>Horario</span>
+              <b style={{ fontSize: 13 }}>{b.hours ?? "—"}{b.hours && b.timezone && <small className="pc-muted"> · {b.timezone}</small>}</b>
+            </div>
+          </div>
+          {(b.description || b.website) && (
+            <div className="pc-biz__block">
+              <span>Qué vende y a quién</span>
+              {b.description && <p>{b.description}</p>}
+              {b.website && (
+                <a href={websiteHref(b.website)} target="_blank" rel="noopener noreferrer nofollow">
+                  {b.website}
+                </a>
+              )}
+            </div>
+          )}
+          {b.answers.length > 0 && (
+            <dl className="pc-biz__block">
+              {b.answers.map((a) => (
+                <div key={a.question}>
+                  <dt>{a.question}</dt>
+                  <dd>{a.answer}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {b.extra && (
+            <div className="pc-biz__block">
+              <span>Algo más que contó</span>
+              <p>{b.extra}</p>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

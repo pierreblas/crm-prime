@@ -85,6 +85,7 @@
     "test:implpricing": "tsx --test test/implementation-pricing.test.ts",
     "test:implquotes": "tsx --test test/implementation-quotes.test.ts",
     "test:platformguard": "tsx --test test/platform-guard.test.ts",
+    "test:platformbusiness": "tsx --test test/platform-business.test.ts",
     "test:impldb": "tsx --test test/implementation-db.test.ts",
     "pretest:impldb": "node ../../scripts/setup-rls-test-db.mjs"
   },

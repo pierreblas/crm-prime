@@ -27,6 +27,7 @@ import {
   type UpdatePlatformOrgInput,
 } from "@crm/shared";
 import { env } from "../../common/utils/env";
+import { readBusiness, readBusinessDetail } from "./platform-business";
 import {
   QUEUE_AI_REPLY,
   QUEUE_CAMPAIGN,
@@ -209,6 +210,7 @@ export class PlatformService {
       aiExtraUsedMonth: Number(r.ai_extra_month),
       aiOwnKey: r.ai_own_key,
       onboardingCompletedAt: r.onboarding_completed_at?.toISOString() ?? null,
+      business: readBusiness(r.business),
       planExpiresAt: r.planExpiresAt?.toISOString() ?? null,
       trialEndsAt: r.trialEndsAt?.toISOString() ?? null,
       inTrial: inTrial(r.plan, r.trialEndsAt),
@@ -272,6 +274,10 @@ export class PlatformService {
         GROUP BY 1 ORDER BY 2 DESC NULLS LAST
       `;
       const audit = await this.auditRows({ orgId: id, limit: 30 });
+      const setup = await this.prisma.onboardingState.findUnique({
+        where: { orgId: id },
+        select: { business: true, setupCompletedAt: true },
+      });
       const packs = await this.prisma.aiPack.findMany({
         where: { orgId: id },
         orderBy: { createdAt: "desc" },
@@ -281,6 +287,7 @@ export class PlatformService {
       const n = (v: unknown) => Number(v ?? 0);
       return {
         org,
+        business: readBusinessDetail(setup?.business, setup?.setupCompletedAt ?? null),
         users: users.map((u) => ({
           id: u.id,
           email: u.email,
@@ -753,6 +760,8 @@ interface OrgRow {
   won30: bigint;
   last_message_at: Date | null;
   onboarding_completed_at: Date | null;
+  /** Solo las claves del asistente que lee readBusiness. */
+  business: unknown;
   ai_own_key: boolean;
   ai_extra: bigint;
   ai_extra_month: bigint;
@@ -787,6 +796,8 @@ const ORG_SELECT = Prisma.sql`
     (SELECT count(*) FROM deals d JOIN pipeline_stages s ON s.id = d."stageId" WHERE d."orgId" = o.id AND s."isWon" AND coalesce(d."closedAt", d."updatedAt") >= now() - interval '30 days') AS won30,
     (SELECT max(m."createdAt") FROM messages m WHERE m."orgId" = o.id)                            AS last_message_at,
     (SELECT s."completedAt" FROM onboarding_states s WHERE s."orgId" = o.id)                     AS onboarding_completed_at,
+    (SELECT jsonb_build_object('businessType', s.business->'businessType', 'goal', s.business->'goal', 'city', s.business->'city', 'description', s.business->'description')
+       FROM onboarding_states s WHERE s."orgId" = o.id AND s.business IS NOT NULL)               AS business,
     EXISTS (SELECT 1 FROM ai_settings a WHERE a."orgId" = o.id AND (a."openaiKeyEnc" IS NOT NULL OR a."anthropicKeyEnc" IS NOT NULL)) AS ai_own_key,
     ${EXTRA_REMAINING} AS ai_extra,
     ${EXTRA_USED_MONTH} AS ai_extra_month

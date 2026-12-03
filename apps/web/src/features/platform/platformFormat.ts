@@ -1,9 +1,42 @@
-import { AI_TOKENS_PER_CONVERSATION, formatTokens, includedAiCapUsd, PLANS, PLAN_KEYS, type PlatformAuditEntry, type PlatformOrg } from "@crm/shared";
+import {
+  AGENT_GOAL_INFO,
+  AGENT_TONE_INFO,
+  AI_TOKENS_PER_CONVERSATION,
+  BUSINESS_TYPES,
+  formatTokens,
+  includedAiCapUsd,
+  PLANS,
+  PLAN_KEYS,
+  type PlatformAuditEntry,
+  type PlatformOrg,
+} from "@crm/shared";
 
 export const money = (n: number) => `USD ${n.toFixed(2)}`;
 export const date = (iso: string) => new Date(iso).toLocaleDateString("es", { day: "numeric", month: "short" });
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+// ── Mercado: lo que contó cada empresa en el asistente de bienvenida ──
+export const businessLabel = (type: string) => BUSINESS_TYPES[type as keyof typeof BUSINESS_TYPES]?.label ?? type;
+export const goalLabel = (goal: string | null) => (goal ? (AGENT_GOAL_INFO[goal as keyof typeof AGENT_GOAL_INFO]?.title ?? goal) : "");
+export const toneLabel = (tone: string | null) => (tone ? (AGENT_TONE_INFO[tone as keyof typeof AGENT_TONE_INFO]?.title ?? tone) : "");
+
+/**
+ * La ciudad se escribe a mano: «Lima», «lima», «Lima, Perú» y «Lima  » son la
+ * misma. Se agrupa sin mayúsculas, tildes ni lo que va tras la coma.
+ */
+export function cityKey(city: string): string {
+  return city
+    .split(",")[0]
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** Una web escrita a mano («tutienda.com») como enlace; solo http(s). */
+export const websiteHref = (w: string) => (/^https?:\/\//i.test(w) ? w : `https://${w}`);
 
 export function relative(iso: string | null): string {
   if (!iso) return "nunca";

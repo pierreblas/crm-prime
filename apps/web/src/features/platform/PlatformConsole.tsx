@@ -2,14 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatTokens, PLANS, PLAN_KEYS, planFor, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
+import { AGENT_GOALS, BUSINESS_TYPE_KEYS, formatTokens, PLANS, PLAN_KEYS, planFor, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { toast } from "@/lib/toast";
 import { fetchPlatformAudit, fetchPlatformHealth, fetchPlatformOrgs, fetchPlatformOverview, updatePlatformOrg } from "@/lib/bff";
 import { OrgDrawer } from "./OrgDrawer";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { ImplementationsPanel } from "./implementations/ImplementationsPanel";
-import { date, dateTime, describeAudit, expiry, money, orgAiCapUsd, relative, toCsv, trialTag } from "./platformFormat";
+import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, relative, toCsv, trialTag } from "./platformFormat";
 
 type SortKey = "created" | "activity" | "messages" | "name" | "expiry";
 type Tab = "orgs" | "impl" | "health" | "audit" | "feedback";
@@ -65,6 +65,8 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
   const [search, setSearch] = useState("");
   const [plan, setPlan] = useState<string>("all");
   const [state, setState] = useState<StateFilter>("all");
+  /** Rubro del asistente de bienvenida: una clave de BUSINESS_TYPES, "none" (no lo contó) o "all". */
+  const [rubro, setRubro] = useState<string>("all");
   const [sort, setSort] = useState<SortKey>("created");
   const [openOrg, setOpenOrg] = useState<string | null>(null);
 
@@ -98,9 +100,11 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
     onError: (e) => toast.error((e as Error).message),
   });
 
-  const filtered = useMemo(() => {
+  // Plan y estado: también acotan el resumen del mercado. El rubro se aplica
+  // aparte (si no, el resumen por rubro quedaría en una sola barra).
+  const base = useMemo(() => {
     const now = Date.now();
-    const list = (orgs.data ?? []).filter((o) => {
+    return (orgs.data ?? []).filter((o) => {
       if (plan !== "all" && o.plan !== plan) return false;
       switch (state) {
         case "active":
@@ -129,6 +133,10 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
           return true;
       }
     });
+  }, [orgs.data, plan, state]);
+
+  const filtered = useMemo(() => {
+    const list = base.filter((o) => (rubro === "all" ? true : rubro === "none" ? !o.business : o.business?.type === rubro));
     const by: Record<SortKey, (a: PlatformOrg, b: PlatformOrg) => number> = {
       created: (a, b) => b.createdAt.localeCompare(a.createdAt),
       activity: (a, b) => (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? ""),
@@ -137,7 +145,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
       expiry: (a, b) => expiry(a).days - expiry(b).days,
     };
     return list.sort(by[sort]);
-  }, [orgs.data, plan, state, sort]);
+  }, [base, rubro, sort]);
 
   const exportCsv = () => {
     const csv = toCsv(
@@ -149,6 +157,10 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
         pagado_hasta: o.planExpiresAt ? o.planExpiresAt.slice(0, 10) : "",
         prueba_hasta: o.trialEndsAt ? o.trialEndsAt.slice(0, 10) : "",
         estado: o.isActive ? "activa" : "suspendida",
+        rubro: o.business ? businessLabel(o.business.type) : "",
+        objetivo_agente: goalLabel(o.business?.goal ?? null),
+        ciudad: o.business?.city ?? "",
+        que_vende: o.business?.description ?? "",
         administrador: o.adminEmail ?? "",
         usuarios: o.users,
         numeros: o.numbers,
@@ -256,6 +268,8 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
             </section>
           </div>
 
+          <MarketPanel orgs={base} loading={orgs.isPending} narrowed={plan !== "all" || state !== "all" || search.trim() !== ""} rubro={rubro} onRubro={setRubro} />
+
           <section className="pc-panel">
             <div className="pc-panel__head">
               <h2>
@@ -278,6 +292,15 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                       {PLANS[k].name}
                     </option>
                   ))}
+                </select>
+                <select className="pc-select" value={rubro} onChange={(e) => setRubro(e.target.value)} aria-label="Filtrar por rubro">
+                  <option value="all">Todos los rubros</option>
+                  {BUSINESS_TYPE_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {businessLabel(k)}
+                    </option>
+                  ))}
+                  <option value="none">No contó su negocio</option>
                 </select>
                 <select className="pc-select" value={state} onChange={(e) => setState(e.target.value as StateFilter)} aria-label="Filtrar por estado">
                   {(Object.keys(STATE_LABEL) as StateFilter[]).map((k) => (
@@ -336,6 +359,19 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                             <span className="pc-org__meta">
                               {org.slug} · {org.adminEmail ?? "sin administrador"}
                             </span>
+                            {/* Su negocio, del asistente de bienvenida: va aquí y no en una columna para que la tabla siga cabiendo. */}
+                            {org.business && (
+                              <span
+                                className="pc-org__meta"
+                                data-org-business-line
+                                title={[goalLabel(org.business.goal) && `Quiere el agente para: ${goalLabel(org.business.goal)}`, org.business.description]
+                                  .filter(Boolean)
+                                  .join("\n")}
+                              >
+                                <b className="pc-org__biz">{businessLabel(org.business.type)}</b>
+                                {org.business.city && ` · ${org.business.city}`}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td>
@@ -731,6 +767,180 @@ function TrafficChart({ data, loading }: { data: { day: string; inbound: number;
         <span><i style={{ background: "var(--chart-2)" }} />Enviados · {totalOut.toLocaleString("es")}</span>
         <span style={{ marginLeft: "auto" }}>{date(days[0]!.day)} → hoy</span>
       </div>
+    </div>
+  );
+}
+
+// ── Mercado ──────────────────────────────────────────────────
+
+type Told = PlatformOrg & { business: NonNullable<PlatformOrg["business"]> };
+type MarketRow = { key: string; label: string; count: number };
+
+/**
+ * Cuenta por clave y ordena de más a menos. El rótulo de cada grupo es la
+ * forma más escrita (para la ciudad, «Lima» le gana a «lima»).
+ */
+function tally(items: Told[], keyOf: (o: Told) => string, labelOf: (o: Told) => string): MarketRow[] {
+  const groups = new Map<string, { count: number; labels: Map<string, number> }>();
+  for (const o of items) {
+    const key = keyOf(o);
+    if (!key) continue;
+    const g = groups.get(key) ?? { count: 0, labels: new Map<string, number>() };
+    g.count++;
+    const label = labelOf(o);
+    g.labels.set(label, (g.labels.get(label) ?? 0) + 1);
+    groups.set(key, g);
+  }
+  return [...groups]
+    .map(([key, g]) => ({ key, count: g.count, label: [...g.labels].sort((a, b) => b[1] - a[1])[0]![0] }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "es"));
+}
+
+const TOP_CITIES = 8;
+
+/**
+ * Lo que contaron las empresas en el asistente de bienvenida: de qué rubro
+ * son, para qué quieren el agente y dónde están. Sale del listado ya cargado
+ * (las 500 más recientes), con los filtros de plan, estado y búsqueda; un
+ * clic en un rubro deja solo ese en la lista de abajo.
+ */
+function MarketPanel({
+  orgs,
+  loading,
+  narrowed,
+  rubro,
+  onRubro,
+}: {
+  orgs: PlatformOrg[];
+  loading: boolean;
+  narrowed: boolean;
+  rubro: string;
+  onRubro: (k: string) => void;
+}) {
+  const told = orgs.filter((o): o is Told => !!o.business);
+  const types = tally(told, (o) => o.business.type, (o) => businessLabel(o.business.type));
+  const goals = tally(told, (o) => o.business.goal ?? "", (o) => goalLabel(o.business.goal));
+  const cities = tally(told, (o) => cityKey(o.business.city), (o) => o.business.city.split(",")[0]!.trim());
+  const noGoal = told.length - goals.reduce((n, r) => n + r.count, 0);
+  const noCity = told.length - cities.reduce((n, r) => n + r.count, 0);
+  const restCities = cities.slice(TOP_CITIES);
+  const restCount = restCities.reduce((n, r) => n + r.count, 0);
+  // A igual cuenta, el orden del asistente (vender, agendar, soporte, datos).
+  const goalOrder = (k: string) => (AGENT_GOALS as readonly string[]).indexOf(k);
+  goals.sort((a, b) => b.count - a.count || goalOrder(a.key) - goalOrder(b.key));
+
+  return (
+    <section className="pc-panel" data-market>
+      <div className="pc-panel__head">
+        <h2>
+          Mercado{" "}
+          {!loading && (
+            <span className="pc-muted" style={{ fontWeight: 500, fontSize: 13 }}>
+              · {told.length} de {orgs.length} {orgs.length === 1 ? "empresa contó" : "empresas contaron"} su negocio al darse de alta
+              {narrowed ? " · con los filtros de la lista" : ""}
+            </span>
+          )}
+        </h2>
+        {rubro !== "all" && (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRubro("all")}>
+            Ver todos los rubros
+          </button>
+        )}
+      </div>
+      {loading ? (
+        <div className="skeleton" style={{ height: 120 }} />
+      ) : told.length === 0 ? (
+        <p className="pc-empty">Ninguna empresa ha contado todavía su negocio en el asistente de bienvenida.</p>
+      ) : (
+        <div className="pc-market">
+          <MarketList
+            title="Rubro"
+            rows={types}
+            total={told.length}
+            active={rubro}
+            onPick={(k) => onRubro(rubro === k ? "all" : k)}
+          />
+          <MarketList title="Para qué quieren el agente" rows={goals} total={told.length} foot={noGoal > 0 ? `${noGoal} sin elegir` : undefined} />
+          <MarketList
+            title="Ciudad"
+            rows={cities.slice(0, TOP_CITIES)}
+            total={told.length}
+            foot={
+              [
+                restCities.length > 0 ? `${restCities.length} ${restCities.length === 1 ? "ciudad más" : "ciudades más"} · ${restCount} ${restCount === 1 ? "empresa" : "empresas"}` : "",
+                noCity > 0 ? `${noCity} sin ciudad` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ") || undefined
+            }
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function MarketList({
+  title,
+  rows,
+  total,
+  active,
+  onPick,
+  foot,
+}: {
+  title: string;
+  rows: MarketRow[];
+  total: number;
+  active?: string;
+  onPick?: (key: string) => void;
+  foot?: string;
+}) {
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  return (
+    <div>
+      <h3 className="pc-market__title">{title}</h3>
+      {rows.length === 0 ? (
+        <p className="pc-empty">Sin datos.</p>
+      ) : (
+        <ul className="pc-market__list">
+          {rows.map((r) => {
+            const pct = Math.round((r.count / total) * 100);
+            const tip = `${r.label}: ${r.count} ${r.count === 1 ? "empresa" : "empresas"} (${pct}%)`;
+            const body = (
+              <>
+                <span className="pc-market__label">{r.label}</span>
+                <span className="pc-market__count">
+                  {r.count}
+                  <small>{pct}%</small>
+                </span>
+                <span className="pc-market__bar" aria-hidden="true">
+                  <i style={{ width: `${(r.count / max) * 100}%` }} />
+                </span>
+              </>
+            );
+            return (
+              <li key={r.key}>
+                {onPick ? (
+                  <button
+                    type="button"
+                    className={`pc-market__row${active === r.key ? " is-active" : ""}`}
+                    aria-pressed={active === r.key}
+                    title={active === r.key ? `${tip} · clic para ver todos` : `${tip} · clic para ver solo este rubro en la lista`}
+                    onClick={() => onPick(r.key)}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="pc-market__row" title={tip}>
+                    {body}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {foot && <p className="pc-market__foot">{foot}</p>}
     </div>
   );
 }
