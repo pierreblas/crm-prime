@@ -15,8 +15,12 @@ import { NavIcon } from "@/components/NavIcons";
  * su propio login (TikTok nos devuelve al API con un pase de un solo uso) y
  * sus mensajes directos entran en la bandeja. Por cuenta: encendida o no, y
  * quién la atiende.
+ *
+ * Mientras el servidor no tiene la app de TikTok, el canal no se puede
+ * conectar: en driony.com (`hub`) se anuncia como «Disponible pronto»; en una
+ * instalación propia se explica qué llaves faltan.
  */
-export function TikTokSettings() {
+export function TikTokSettings({ hub = false }: { hub?: boolean }) {
   const queryClient = useQueryClient();
   const params = useSearchParams();
   const { data, isPending } = useQuery({ queryKey: ["tiktok-accounts"], queryFn: fetchTikTokAccounts });
@@ -58,7 +62,16 @@ export function TikTokSettings() {
         )}
       </div>
 
-      {data && !data.configured && (
+      {data && !data.configured && hub && (
+        <div style={card} data-tiktok-soon>
+          <strong>Disponible pronto</strong>
+          <p style={{ ...muted, margin: "4px 0 0" }}>
+            Estamos terminando la revisión que TikTok pide para abrir este canal. Cuando esté listo, aquí aparecerá el botón «Conectar con
+            TikTok» y los mensajes directos de tu cuenta entrarán en la bandeja como un chat más.
+          </p>
+        </div>
+      )}
+      {data && !data.configured && !hub && (
         <div style={card}>
           <strong>Falta configurar la app de TikTok</strong>
           <p style={{ ...muted, margin: "4px 0 0" }}>

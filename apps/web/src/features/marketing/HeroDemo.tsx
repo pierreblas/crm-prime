@@ -28,11 +28,13 @@ type Mode = "auto" | "copilot";
 type Channel = "whatsapp" | "instagram" | "messenger" | "tiktok";
 type Phase = "waiting" | "typing" | "suggest" | "acting" | "done" | "discarded";
 
-const CHANNELS: { key: Channel; label: string }[] = [
+/** `soon`: el canal aún no se puede conectar en driony.com; la pestaña lo dice con la etiqueta «Pronto». */
+const CHANNELS: { key: Channel; label: string; soon?: boolean }[] = [
   { key: "whatsapp", label: "WhatsApp" },
   { key: "instagram", label: "Instagram" },
   { key: "messenger", label: "Messenger" },
-  { key: "tiktok", label: "TikTok" },
+  // En revisión con TikTok: quitar `soon` cuando la app esté aprobada y las llaves en producción.
+  { key: "tiktok", label: "TikTok", soon: true },
 ];
 const CHANNEL_LABEL = Object.fromEntries(CHANNELS.map((c) => [c.key, c.label])) as Record<Channel, string>;
 
@@ -503,6 +505,7 @@ export function HeroDemo() {
             <button key={c.key} type="button" role="tab" aria-selected={filter === c.key} onClick={() => setFilter(c.key)} data-channel={c.key} data-demo-filter={c.key}>
               <ChannelIcon channel={c.key} />
               {c.label}
+              {c.soon && <small className="lp-demo__soon">Pronto</small>}
             </button>
           ))}
         </div>

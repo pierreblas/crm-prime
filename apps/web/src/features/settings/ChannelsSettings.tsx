@@ -82,7 +82,9 @@ export function ChannelsSettings({ hub }: { hub: boolean }) {
           };
   const ttStatus: Status =
     tiktokAccounts.length === 0
-      ? { tone: "muted", text: tiktok && !tiktok.configured ? "Sin app" : "Sin conectar" }
+      ? // Sin la app de TikTok en el servidor: en driony.com el canal aún no se abre («Pronto»);
+        // en una instalación propia falta que quien la administra ponga las llaves («Sin app»).
+        { tone: "muted", text: tiktok && !tiktok.configured ? (hub ? "Pronto" : "Sin app") : "Sin conectar" }
       : tiktokAccounts.some((a) => a.status !== "connected")
         ? { tone: "warn", text: "Reautorizar" }
         : tiktokAccounts.filter((a) => a.isActive).length === 0
@@ -118,7 +120,7 @@ export function ChannelsSettings({ hub }: { hub: boolean }) {
         ) : channel === "facebook" ? (
           <MetaLeadsSettings hub={hub} />
         ) : channel === "tiktok" ? (
-          <TikTokSettings />
+          <TikTokSettings hub={hub} />
         ) : (
           <MetaMessagingSettings kind={channel} hub={hub} />
         )}
