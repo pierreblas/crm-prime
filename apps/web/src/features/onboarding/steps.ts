@@ -20,6 +20,8 @@ export interface StepMeta {
   /** Qué hacer exactamente, cuando el paso está desplegado. */
   details: string[];
   doc?: { slug: string; label: string };
+  /** El tutorial en video que lo enseña: la entrada del blog (`content/blog/<slug>.md`). */
+  video?: string;
   /** Cómo leer la cifra que devuelve la API para este paso. */
   count?: (n: number) => string;
 }
@@ -72,6 +74,7 @@ export const STEPS: StepMeta[] = [
       "Elige qué puede hacer: consultar el catálogo, buscar en el conocimiento, mover el embudo, escalar a un humano.",
     ],
     doc: { slug: "agentes", label: "Guía: agentes de IA" },
+    video: "crea-tu-agente-de-ia",
   },
   {
     key: "products",
@@ -116,6 +119,7 @@ export const STEPS: StepMeta[] = [
       "Pregúntale precios, pide una foto, ponlo en aprietos: verás qué herramientas usa y cuándo escala.",
       "Ajusta las instrucciones y vuelve a probar hasta que responda como lo harías tú.",
     ],
+    video: "prueba-tu-agente",
   },
   {
     key: "first_chat",
@@ -131,6 +135,7 @@ export const STEPS: StepMeta[] = [
       "En Copilot la IA sugiere y tú apruebas; en Autopilot responde sola.",
     ],
     doc: { slug: "bandeja", label: "Guía: la Bandeja" },
+    video: "recorre-tu-bandeja",
     count: (n) => plural(n, "conversación", "conversaciones"),
   },
   {
@@ -147,6 +152,7 @@ export const STEPS: StepMeta[] = [
       "¿Trabajas solo? Omite este paso; puedes retomarlo cuando quieras.",
     ],
     doc: { slug: "empezar", label: "Guía: equipo y roles" },
+    video: "trabaja-en-equipo",
     count: (n) => plural(n, "usuario", "usuarios"),
   },
 ];

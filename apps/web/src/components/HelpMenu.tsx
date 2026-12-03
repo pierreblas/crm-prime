@@ -7,19 +7,27 @@ import { NavIcon } from "./NavIcons";
 import { useT } from "@/i18n/I18nProvider";
 import { requestTour, tourForPath } from "@/features/onboarding/tours";
 import { FeedbackDialog, type FeedbackTab } from "@/features/feedback/FeedbackDialog";
+import { seriesForPath } from "@/features/tutorials/catalog";
+import { TutorialsDialog } from "@/features/tutorials/TutorialsDialog";
+import { useTutorials } from "@/features/tutorials/useTutorials";
 
 /**
- * El «?» de la cabecera: repetir el tour de la pantalla actual, volver a
- * Primeros pasos o abrir la documentación. Siempre a un clic, sin ocupar
- * sitio: la ayuda que se esconde no se usa.
+ * El «?» de la cabecera: repetir el tour de la pantalla actual, ver los
+ * tutoriales en video (primero los de esta pantalla), volver a Primeros pasos
+ * o abrir la documentación. Siempre a un clic, sin ocupar sitio: la ayuda que
+ * se esconde no se usa.
  */
 export function HelpMenu() {
   const t = useT();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [feedback, setFeedback] = useState<FeedbackTab | null>(null);
+  const [videos, setVideos] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const tour = tourForPath(pathname);
+  const screenSeries = seriesForPath(pathname);
+  // Al abrir el menú ya se pide el catálogo: la ventana de videos abre al instante.
+  useTutorials(open);
 
   useEffect(() => {
     if (!open) return;
@@ -69,6 +77,21 @@ export function HelpMenu() {
               {tour && <small>{tour.name}</small>}
             </span>
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="help-menu__item"
+            onClick={() => {
+              setOpen(false);
+              setVideos(true);
+            }}
+          >
+            <NavIcon name="video" size={14} />
+            <span>
+              {t("nav.helpVideos")}
+              {screenSeries && <small>{screenSeries}</small>}
+            </span>
+          </button>
           <Link role="menuitem" className="help-menu__item" href="/getting-started" onClick={() => setOpen(false)}>
             <NavIcon name="rocket" size={14} />
             <span>{t("nav.gettingStarted")}</span>
@@ -95,6 +118,7 @@ export function HelpMenu() {
         </div>
       )}
       {feedback && <FeedbackDialog initial={feedback} onClose={() => setFeedback(null)} />}
+      {videos && <TutorialsDialog series={screenSeries} onClose={() => setVideos(false)} />}
     </div>
   );
 }

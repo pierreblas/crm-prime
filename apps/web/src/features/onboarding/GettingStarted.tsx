@@ -4,10 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { OnboardingStep, OnboardingStepKey } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
+import { clock } from "@/features/blog/video";
+import { findTutorial } from "@/features/tutorials/catalog";
+import { TutorialsDialog } from "@/features/tutorials/TutorialsDialog";
+import { useTutorials } from "@/features/tutorials/useTutorials";
 import { ProgressRing } from "./ProgressRing";
 import { STEPS } from "./steps";
 import { TOURS, requestTour } from "./tours";
 import { useOnboarding, useOnboardingActions } from "./useOnboarding";
+
+/** Qué abre la ventana de tutoriales: un video concreto o una serie. */
+type Watch = { slug: string } | { series: string };
 
 /**
  * Primeros pasos: la lista de configuración inicial, con seguimiento.
@@ -22,6 +29,8 @@ export function GettingStarted({ role }: { role?: string }) {
   const { data, isPending, isError, refetch } = useOnboarding();
   const { skip, dismiss } = useOnboardingActions();
   const [expanded, setExpanded] = useState<OnboardingStepKey | null>(null);
+  const { data: tutorials = [] } = useTutorials();
+  const [watch, setWatch] = useState<Watch | null>(null);
 
   const byKey = new Map<OnboardingStepKey, OnboardingStep>(data?.steps.map((s) => [s.key, s]) ?? []);
   const statusOf = (key: OnboardingStepKey) => byKey.get(key)?.status ?? "pending";
@@ -132,6 +141,7 @@ export function GettingStarted({ role }: { role?: string }) {
           const status = st?.status ?? "pending";
           const open = expanded === meta.key;
           const current = meta.key === firstPending;
+          const video = meta.video ? findTutorial(tutorials, meta.video)?.tutorial : undefined;
           const sub =
             status === "done"
               ? `Hecho${st?.count != null && meta.count ? ` · ${meta.count(st.count)}` : ""}`
@@ -183,6 +193,12 @@ export function GettingStarted({ role }: { role?: string }) {
                         {meta.doc.label}
                       </a>
                     )}
+                    {video && (
+                      <button type="button" className="btn btn-ghost" onClick={() => setWatch({ slug: video.slug })}>
+                        <NavIcon name="play" size={14} />
+                        Ver video{video.duration ? ` · ${clock(video.duration)}` : ""}
+                      </button>
+                    )}
                     {isAdmin && status !== "done" && (
                       <button
                         type="button"
@@ -223,6 +239,38 @@ export function GettingStarted({ role }: { role?: string }) {
           })}
         </ul>
       </section>
+
+      {tutorials.length > 0 && (
+        <section className="gs-tours" aria-labelledby="gs-videos-title">
+          <h2 id="gs-videos-title">Tutoriales en video</h2>
+          <p>Una función en cada video, con la pantalla real y en menos de un minuto. También están en Ayuda, arriba a la derecha.</p>
+          <ul className="gs-tour-list">
+            {tutorials.map((g) => (
+              <li key={g.slug} className="gs-tour">
+                <span className="gs-tour__icon">
+                  <NavIcon name="video" size={16} />
+                </span>
+                <span className="gs-tour__name">{g.name}</span>
+                <span className="gs-tour__state">
+                  {g.tutorials.length} {g.tutorials.length === 1 ? "video" : "videos"}
+                </span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWatch({ series: g.name })}>
+                  <NavIcon name="play" size={13} />
+                  Ver
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {watch && (
+        <TutorialsDialog
+          slug={"slug" in watch ? watch.slug : null}
+          series={"series" in watch ? watch.series : null}
+          onClose={() => setWatch(null)}
+        />
+      )}
 
       <footer className="gs-foot">
         ¿Te atascas en algo?{" "}

@@ -1639,6 +1639,130 @@ code {
 .feedback-dialog__body textarea { resize: vertical; font-family: inherit; line-height: 1.5; }
 .feedback-dialog__foot { display: flex; justify-content: flex-end; gap: 8px; }
 .feedback-label { font-size: 13px; font-weight: 600; margin-top: 4px; }
+
+/* Tutoriales en video (Ayuda y Primeros pasos): el video y, al lado, su serie */
+.tut-dialog {
+  width: min(1000px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+}
+.tut-dialog__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tut-dialog__head h3 { margin: 0; font-size: 17px; display: inline-flex; align-items: center; gap: 8px; }
+.tut-dialog__head h3 svg { color: var(--accent-text); }
+.tut-dialog__tabs { align-self: flex-start; max-width: 100%; overflow-x: auto; }
+.tut-dialog__tabs small { margin-left: 6px; font-size: 11px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.tut-dialog__body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 18px;
+}
+.tut-dialog__main { min-width: 0; min-height: 0; overflow-y: auto; }
+.tut-player {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: #04222a;
+}
+.tut-player iframe,
+.tut-player video,
+.tut-player img { display: block; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.tut-player video { object-fit: contain; }
+.tut-player__start { position: absolute; inset: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.tut-player__play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #e2f80d;
+  color: #0b3a45;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 10px 30px -10px rgb(2 20 26 / 0.7);
+  transition: transform 0.2s ease;
+}
+.tut-player__play svg { margin-left: 3px; }
+.tut-player__start:hover .tut-player__play { transform: translate(-50%, -50%) scale(1.08); }
+.tut-player__start:focus-visible { outline: 3px solid #e2f80d; outline-offset: -5px; }
+.tut-player__time,
+.tut-item__time {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: rgb(4 30 37 / 0.82);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tut-dialog__info { padding-top: 14px; }
+.tut-dialog__kicker { font-size: 12px; font-weight: 600; color: var(--accent-text); }
+.tut-dialog__info h4 { margin: 4px 0 6px; font-size: 18px; }
+.tut-dialog__info p { margin: 0 0 12px; font-size: 14px; line-height: 1.55; color: var(--muted); max-width: 64ch; }
+.tut-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.tut-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px;
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tut-item:hover { background: var(--surface); }
+.tut-item.is-on { background: var(--accent-soft); border-color: var(--accent-edge); }
+.tut-item__thumb {
+  position: relative;
+  flex-shrink: 0;
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-sm);
+  background: #04222a;
+}
+.tut-item__thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tut-item__time { right: 4px; bottom: 4px; padding: 1px 6px; font-size: 10.5px; }
+.tut-item__text { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.tut-item__num { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tut-item__title { font-size: 13.5px; line-height: 1.35; font-weight: 500; }
+.tut-dialog__state { padding: 30px 0; text-align: center; color: var(--muted); }
+.tut-dialog__foot { display: flex; justify-content: flex-end; font-size: 13px; }
+.tut-dialog__foot a { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text); }
+/* En el celular, todo en una columna que se desplaza entera: el video, su texto y la serie debajo. */
+@media (max-width: 760px) {
+  .tut-dialog__body { display: flex; flex-direction: column; overflow-y: auto; }
+  .tut-dialog__main,
+  .tut-list { flex-shrink: 0; overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tut-player__play { transition: none; }
+}
 .feedback-hint { color: var(--muted); font-size: 12px; }
 .feedback-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .feedback-kind { display: flex; align-items: flex-start; gap: 9px; padding: 10px 11px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }

@@ -13,6 +13,7 @@
     "test:promptdiff": "tsx --test test/prompt-diff.test.ts",
     "test:theme": "tsx --test test/theme.test.ts",
     "test:blog": "tsx --test test/blog.test.ts",
+    "test:tutorials": "tsx --test test/tutorials.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",
     "test:attach": "tsx --test test/inbox-attach.test.ts",
     "test:realtime": "tsx --test test/realtime-retry.test.ts"
