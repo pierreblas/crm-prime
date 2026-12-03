@@ -558,4 +558,10 @@ export interface SetupAgentResult {
   welcome: boolean;
   hours: boolean;
   tools: number;
+  /**
+   * La misión es agendar y la agenda aún no tiene servicios: el agente ya trae
+   * las herramientas de cita, pero no reservará hasta que el negocio cree sus
+   * servicios y horarios en Ajustes › Agenda.
+   */
+  agendaPending: boolean;
 }

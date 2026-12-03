@@ -42,7 +42,7 @@ El agente sabe qué día es hoy en la zona del negocio y qué citas tiene ya el 
 
 En **copiloto**, reservar, mover y cancelar quedan **pendientes** hasta que una persona envía la respuesta; si en ese rato otra persona ocupó la hora, la reserva no se hace y se avisa. En **piloto automático** se aplican al momento.
 
-Si eliges la misión **«Agendar»** en el asistente de bienvenida, el agente sale con estas herramientas puestas.
+Si eliges la misión **«Agendar»** en el asistente de bienvenida, el agente sale con estas herramientas puestas, también si todavía no creaste tus servicios. Mientras la agenda está vacía, toma el día y la hora que prefiere el cliente y le pasa el chat a tu equipo; desde que existe el primer servicio con alguien que lo atienda, ofrece tus horas libres y reserva él mismo, sin que tengas que tocar su configuración.
 
 ## Dos reservas a la vez
 

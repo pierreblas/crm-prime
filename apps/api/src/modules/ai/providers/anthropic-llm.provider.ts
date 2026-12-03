@@ -13,6 +13,7 @@ import type {
   LlmResponse,
 } from "../llm.types";
 import { AiUsageService } from "../ai-usage.service";
+import { classifySystem } from "../classify.prompt";
 
 /**
  * Adaptador real de la API de Claude (Anthropic).
@@ -123,7 +124,7 @@ export class AnthropicLLMProvider implements LLMProvider {
     };
   }
 
-  async classify(text: string): Promise<Classification> {
+  async classify(text: string, about?: string): Promise<Classification> {
     const cfg = await this.config();
     // Salida estructurada (output_config.format) para una clasificación fiable.
     const body: Record<string, unknown> = {
@@ -148,8 +149,7 @@ export class AnthropicLLMProvider implements LLMProvider {
           },
         },
       },
-      system:
-        "Clasifica el último mensaje del cliente. Responde solo con el JSON pedido.",
+      system: classifySystem(about),
       messages: [{ role: "user", content: text }],
     };
     const msg = await cfg.client.messages.create(

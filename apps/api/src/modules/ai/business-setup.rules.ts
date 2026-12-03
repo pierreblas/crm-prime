@@ -32,10 +32,27 @@ const TOOLS_BY_GOAL: Record<AgentGoal, string[]> = {
 /** Las que todo agente necesita: saber, recordar y apartarse a tiempo. */
 const BASE_TOOLS = ["search_knowledge", "search_contact", "update_contact", "handoff_to_human"];
 
-/** Herramientas del agente: las de su misión que se pueden usar hoy en esta empresa. */
+/** Las de cita. Solo hay una razón para que no se puedan usar: que la agenda aún no tenga servicios. */
+const AGENDA_TOOLS = ["check_availability", "book_appointment", "reschedule_appointment", "cancel_appointment"];
+
+/**
+ * Herramientas del agente: las de su misión que se pueden usar hoy en esta empresa.
+ *
+ * Quien agenda se queda además con las de cita aunque todavía no haya
+ * servicios. Al crear la cuenta nunca los hay, y el agente salía sin ellas y se
+ * quedaba así: el negocio armaba después su agenda y su IA seguía diciendo «una
+ * persona te confirmará». Puestas desde el principio, no existen para el modelo
+ * mientras no haya servicios y empiezan a funcionar solas con el primero.
+ */
 export function toolsForGoal(goal: AgentGoal, available: AgentToolInfo[]): string[] {
   const usable = new Set(available.filter((t) => !t.unavailableReason).map((t) => t.name));
+  if (goal === "agendar") for (const t of available) if (AGENDA_TOOLS.includes(t.name)) usable.add(t.name);
   return [...new Set([...BASE_TOOLS, ...TOOLS_BY_GOAL[goal]])].filter((n) => usable.has(n));
+}
+
+/** La misión es agendar y la agenda aún no tiene servicios con quien los atienda: falta ese paso. */
+export function agendaPending(goal: AgentGoal, available: AgentToolInfo[]): boolean {
+  return goal === "agendar" && available.some((t) => AGENDA_TOOLS.includes(t.name) && !!t.unavailableReason);
 }
 
 const GOAL_TEXT: Record<AgentGoal, string> = {
@@ -178,6 +195,11 @@ export interface SetupFacts {
   productFields: string[];
   /** Campos «Archivo» que ve la IA («Temario», «Brochure»…). */
   productFiles: string[];
+  /**
+   * Tiene las herramientas de cita, pero la agenda aún no tiene servicios: los
+   * pasos se escriben para los dos momentos (cuando ya pueda reservar y mientras tanto).
+   */
+  agendaPending?: boolean;
 }
 export const NO_FACTS: SetupFacts = { stages: [], products: 0, productFields: [], productFiles: [] };
 
@@ -309,6 +331,9 @@ export function localAgentPrompt(p: BusinessSetupInput, orgName: string, tools: 
     "",
     "# HERRAMIENTAS",
     ...tools.map((t) => (STEP_TOOL_RULES[t] ?? TOOL_RULES[t] ? `- ${t}: ${STEP_TOOL_RULES[t] ?? TOOL_RULES[t]}` : null)),
+    facts.agendaPending && AGENDA_TOOLS.some(has)
+      ? "Las de cita (check_availability, book_appointment, reschedule_appointment y cancel_appointment) aparecen cuando el negocio termina de configurar su agenda. Mientras no las tengas, no ofrezcas ni confirmes horarios: sigue la parte «si todavía no la tienes» de cada paso."
+      : null,
     "",
     "# ESTILO",
     `Tono ${TONE_TEXT[p.tone]}. Responde siempre en español, en mensajes de 1 a 3 frases (máximo 4 líneas) y sin negritas, tablas ni listas largas. Solo hablas de ${orgName}; no hablas mal de la competencia ni pides documentos, claves o datos de tarjetas.`,
@@ -400,7 +425,13 @@ function localExamples(goal: AgentGoal, agent: string, h: StepHelpers & { yes: s
         `${agent}: ${answer} ${question}${tail}`,
         "",
         "Cliente: Sí, el jueves en la tarde",
-        `${agent}: ${has("check_availability") ? "[usa check_availability y ofrece dos o tres horarios reales de ese día]" : "[pregunta a qué hora le queda mejor]"}`,
+        `${agent}: ${
+          !has("check_availability")
+            ? "[pregunta a qué hora le queda mejor]"
+            : h.facts.agendaPending
+              ? "[con check_availability, ofrece dos o tres horarios reales de ese día; si aún no la tiene, pregunta a qué hora le queda mejor]"
+              : "[usa check_availability y ofrece dos o tres horarios reales de ese día]"
+        }`,
         "",
         ...wrong(say("Tengo libre mañana a las 10, te espero.", "Tengo libre mañana a las 10, le espero."), "un horario ofrecido sin consultarlo ni reservarlo."),
       ];
@@ -488,7 +519,10 @@ function localSteps(goal: AgentGoal, h: StepHelpers): string[] {
         "",
         line("Luego usa ", uses(["handoff_to_human", "mark_lead con «purchase»"]), ".") ?? "Luego deja el chat para que lo siga una persona del equipo.",
       ].filter((l): l is string => l !== null);
-    case "agendar":
+    case "agendar": {
+      // Con las herramientas de cita puestas y la agenda aún sin servicios, cada
+      // paso dice qué hacer cuando ya pueda reservar y qué hacer mientras tanto.
+      const later = !!facts.agendaPending;
       return [
         "## PASO 1 — Llega interesado",
         "Entiende qué servicio necesita con una sola pregunta. Si ya lo dijo, pasa al Paso 2.",
@@ -497,21 +531,28 @@ function localSteps(goal: AgentGoal, h: StepHelpers): string[] {
         `Responde en 1 a 3 frases con ${source} (qué incluye y su precio) y, en ese mismo mensaje, termina con ${close}.`,
         "",
         "## PASO 3 — Quiere una cita",
-        has("check_availability")
-          ? "Usa check_availability y ofrécele dos o tres horarios reales, en una sola pregunta."
-          : "Pregúntale qué día y a qué hora le queda mejor.",
+        !has("check_availability")
+          ? "Pregúntale qué día y a qué hora le queda mejor."
+          : later
+            ? "Si tienes la herramienta check_availability, úsala y ofrécele dos o tres horarios reales, en una sola pregunta. Si todavía no la tienes (el negocio aún no termina de configurar su agenda), pregúntale qué día y a qué hora le queda mejor."
+            : "Usa check_availability y ofrécele dos o tres horarios reales, en una sola pregunta.",
         "",
         "## PASO 4 — Elige día y hora",
-        has("book_appointment")
-          ? "Resérvala con book_appointment y confirma en un solo mensaje el servicio, el día, la hora y la dirección."
-          : `Dile que una persona del equipo le confirmará la cita${pass}.`,
+        !has("book_appointment")
+          ? `Dile que una persona del equipo le confirmará la cita${pass}.`
+          : later
+            ? `Si tienes book_appointment, resérvala con ella y confirma en un solo mensaje el servicio, el día, la hora y la dirección. Si todavía no la tienes, dile que una persona del equipo le confirmará la cita${pass}.`
+            : "Resérvala con book_appointment y confirma en un solo mensaje el servicio, el día, la hora y la dirección.",
         line("Usa ", uses(["mark_lead con «purchase»", stage ? `move_deal_stage a «${stage}»` : null]), " cuando la cita quede confirmada."),
         "",
         "## PASO 5 — Quiere cambiar o cancelar",
-        has("reschedule_appointment") || has("cancel_appointment")
-          ? "Usa reschedule_appointment o cancel_appointment y confírmale el cambio en una frase."
-          : `Dile que una persona del equipo lo verá${pass}.`,
+        !(has("reschedule_appointment") || has("cancel_appointment"))
+          ? `Dile que una persona del equipo lo verá${pass}.`
+          : later
+            ? `Si tienes reschedule_appointment y cancel_appointment, úsalas y confírmale el cambio en una frase. Si todavía no las tienes, dile que una persona del equipo lo verá${pass}.`
+            : "Usa reschedule_appointment o cancel_appointment y confírmale el cambio en una frase.",
       ].filter((l): l is string => l !== null);
+    }
     case "soporte":
       return [
         "## PASO 1 — Cuenta su duda o su problema",

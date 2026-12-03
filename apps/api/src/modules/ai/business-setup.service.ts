@@ -36,6 +36,7 @@ import {
   quickRepliesFor,
   stagePlan,
   toolsForGoal,
+  agendaPending,
 } from "./business-setup.rules";
 
 /** Páginas de su web que se leen al construir: suficiente para aprender sin hacer esperar. */
@@ -183,14 +184,17 @@ export class BusinessSetupService {
     const orgId = this.tenant.orgId();
     const profile = await this.profile();
     const orgName = await this.orgName();
-    const tools = toolsForGoal(profile.goal, availableTools(await this.actions.loadContext()));
+    const available = availableTools(await this.actions.loadContext());
+    const tools = toolsForGoal(profile.goal, available);
+    // Quien agenda y aún no creó sus servicios: el agente sale preparado para cuando los tenga.
+    const pending = agendaPending(profile.goal, available);
 
     // Primero el borrador: los pasos de su rubro con las herramientas, las
     // etapas y los datos de catálogo que la cuenta tiene de verdad. Con IA, el
     // modelo lo pule con las palabras del negocio; si lo que devuelve nombra
     // algo que la cuenta no tiene, o no hay IA, queda el borrador: el agente
     // sale bien configurado igualmente.
-    const draft = localAgentPrompt(profile, orgName, tools, await this.facts());
+    const draft = localAgentPrompt(profile, orgName, tools, { ...(await this.facts()), agendaPending: pending });
     let prompt: string | null = null;
     const ai = await this.aiSettings.status();
     if (ai.ready) {
@@ -254,6 +258,7 @@ export class BusinessSetupService {
       welcome: saved.welcomeEnabled,
       hours: saved.businessHoursEnabled,
       tools: tools.length,
+      agendaPending: pending,
     };
   }
 

@@ -40,6 +40,7 @@ import { agentPrice, DEFAULT_DISCOUNT_TIME_ZONE } from "./product-agent-price";
 import { consultedProductNames, followUpDraftAsk, productFactLine } from "./follow-up.rules";
 import { AUTO_SENT_RULE, HISTORY_MAX, openHistory, repliedToAutomatic } from "./agent-history";
 import { checkReply, NO_REPLY_RULE, repeatedAction, REPLY_RULE, retryNote, SENDING_TOOLS } from "./agent-reply";
+import { classifyAbout } from "./classify.prompt";
 import { missingFilesNote, productDetails } from "./product-details";
 import { buttonRules, endsWithQuestion, parseReplyOptions, REPLY_OPTIONS_SYSTEM, replyOptionsInput } from "./reply-options";
 import { groundReview, parseSimulationReview, SIMULATION_REVIEW_MODEL, SIMULATION_REVIEW_SYSTEM, simulationReviewInput } from "./simulation-review";
@@ -129,6 +130,7 @@ export class AgentService {
       referral: conversation.referral,
       source: conversation.contact.source?.name,
       bookings: await this.bookingContext(config?.enabledTools ?? [], conversation.contact.id),
+      bookingReady: tools.some((t) => BOOKING_TOOLS.has(t.name)),
       channel: conversation.channelKind,
       paymentTool: tools.some((t) => t.name === PAYMENT_METHODS_TOOL),
       autoSent,
@@ -145,13 +147,38 @@ export class AgentService {
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
     const lastUserText =
       typeof lastUser?.content === "string" ? lastUser.content : "";
-    const classification = await this.classifySafe(lastUserText);
+    const classification = await this.classifySafe(
+      lastUserText,
+      classifyAbout({ instructions: config?.systemPrompt, services: toolContext.bookingServices, staff: toolContext.bookingStaff }),
+    );
+
+    // «Cuándo te pasa el chat» (palabras, enojo, nivel de confianza, foto o
+    // documento). Nada de eso depende de lo que haga el agente, así que se mira
+    // ANTES de que trabaje. Se aplicaba al final: el agente consultaba, reservaba
+    // o cancelaba, y su respuesta se cambiaba por el aviso genérico. Un cliente
+    // canceló su cita y nunca recibió la confirmación.
+    const lastInboundRow = await this.prisma.message.findFirst({
+      where: { conversationId, direction: "INBOUND" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { type: true },
+    });
+    const handoffRule = this.checkEscalationRules(
+      (config?.escalationRules as EscalationRules | null) ?? null,
+      classification,
+      lastUserText,
+      lastInboundRow?.type ?? null,
+    );
+    // En piloto automático el chat pasa ya, sin que el agente toque nada. Dos
+    // casos sí siguen: en copiloto, quien atiende quiere la sugerencia igual; y
+    // con una foto o un documento la despedida la escribe el agente («una
+    // persona validará tu pago»).
+    const handoffFirst = autoApply && !!handoffRule && handoffRule !== HANDOFF_REASON_MEDIA;
 
     // RAG: si la tool search_knowledge está habilitada, recuperar fragmentos
     // relevantes de la base de conocimiento y fundamentar la respuesta.
     const ragEnabled = (config?.enabledTools ?? []).includes("search_knowledge");
     const knowledge =
-      ragEnabled && lastUserText ? await this.retrieveSafe(lastUserText) : [];
+      ragEnabled && lastUserText && !handoffFirst ? await this.retrieveSafe(lastUserText) : [];
 
     // IA incluida con el cupo lleno: el agente termina lo que ya atendía este
     // mes, pero no empieza conversaciones nuevas (pasan al equipo).
@@ -204,6 +231,33 @@ export class AgentService {
         model: config?.model ?? "claude-opus-4-8",
       },
     });
+    if (handoffFirst) {
+      await this.prisma.aiRun.update({
+        where: { id: run.id },
+        data: {
+          status: "ESCALATED",
+          classification: classification ? (classification as unknown as Prisma.InputJsonObject) : undefined,
+          confidence: classification ? this.confidence(classification) : null,
+          escalationReason: handoffRule,
+          latencyMs: Date.now() - started,
+        },
+      });
+      return {
+        runId: run.id,
+        suggestion: null,
+        classification: classification ?? null,
+        escalate: true,
+        escalationReason: handoffRule,
+        windowOpen,
+        model: config?.model ?? "—",
+        provider: this.llm.name,
+        toolsUsed: [],
+        pendingActions: [],
+        options: [],
+        silent: false,
+      };
+    }
+
     // Lo que trajo la búsqueda automática en el conocimiento queda como una
     // consulta más: así «¿Por qué respondió esto?» enseña de dónde salió.
     if (knowledge.length) {
@@ -349,24 +403,12 @@ export class AgentService {
     // el chat» (checkEscalationRules) el que decide. Con «Nunca por su cuenta»
     // el agente lo intenta todo, como promete la pantalla.
 
-    // Reglas de escalado configuradas en el bot.
-    if (!escalate) {
-      const lastInboundRow = await this.prisma.message.findFirst({
-        where: { conversationId, direction: "INBOUND" },
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { type: true },
-      });
-      const rule = this.checkEscalationRules(
-        (config?.escalationRules as EscalationRules | null) ?? null,
-        classification,
-        lastUserText,
-        lastInboundRow?.type ?? null,
-      );
-      if (rule) {
-        escalate = true;
-        escalationReason = rule;
-        if (status === "COMPLETED") status = "ESCALATED";
-      }
+    // Reglas de escalado configuradas en el bot, ya miradas arriba: aquí llegan
+    // el copiloto y la foto o el documento, que sí dejan trabajar al agente.
+    if (!escalate && handoffRule) {
+      escalate = true;
+      escalationReason = handoffRule;
+      if (status === "COMPLETED") status = "ESCALATED";
     }
 
     // Botones: si la respuesta termina en una pregunta para elegir. No con un
@@ -519,6 +561,7 @@ export class AgentService {
       catalogFields: catalogFields.map((f) => f.label),
       contactFields: contactFieldDefs,
       bookings: await this.bookingContext(config?.enabledTools ?? [], null),
+      bookingReady: tools.some((t) => BOOKING_TOOLS.has(t.name)),
       paymentTool: tools.some((t) => t.name === PAYMENT_METHODS_TOOL),
       // Solo lo de la empresa antes de este mensaje: el cliente contesta a una bienvenida.
       autoSent: input.history.length > 0 && input.history.every((h) => h.role === "assistant"),
@@ -825,10 +868,10 @@ export class AgentService {
     }
   }
 
-  private async classifySafe(text: string): Promise<Classification | null> {
+  private async classifySafe(text: string, about = ""): Promise<Classification | null> {
     if (!text.trim()) return null;
     try {
-      return await this.llm.classify(text);
+      return await this.llm.classify(text, about);
     } catch (e) {
       this.logger.warn(`Clasificación falló: ${(e as Error).message}`);
       return null;
@@ -1231,6 +1274,12 @@ export class AgentService {
       leadFields?: unknown;
       referral?: unknown;
       bookings?: string;
+      /**
+       * Las herramientas de cita están puestas y además se pueden usar (la agenda
+       * tiene algún servicio con quien lo atienda). false: están puestas pero la
+       * agenda aún no está lista, y el agente tiene que saberlo.
+       */
+      bookingReady?: boolean;
       channel?: string;
       /** Contesta a un mensaje automático (bienvenida, difusión, flujo): que no lo repita. */
       autoSent?: boolean;
@@ -1305,9 +1354,16 @@ export class AgentService {
       enabledTools.includes("handoff_to_human")
         ? "\n\nPara pasar el chat a una persona no basta con decirlo: llama a la herramienta handoff_to_human en ese mismo turno (puedes escribir tu despedida y llamarla a la vez). Sin esa llamada, el chat sigue contigo."
         : "",
-      enabledTools.some((t) => BOOKING_TOOLS.has(t))
-        ? "\n\nCitas: antes de ofrecer horarios consulta check_availability y propón dos o tres horas de las que devuelve; nunca inventes ni prometas una hora sin consultarla. Cuando el cliente elija una, resérvala con book_appointment pasando la fecha y hora tal cual (AAAA-MM-DDTHH:mm, hora del negocio) y confirma solo lo que diga la herramienta. Para cambiar una cita usa reschedule_appointment; para anularla, cancel_appointment. Interpreta «mañana», «el lunes» o «a las 5» con la fecha de hoy que tienes más abajo."
-        : "",
+      !enabledTools.some((t) => BOOKING_TOOLS.has(t))
+        ? ""
+        : extra.bookingReady === false
+          ? // Puestas desde el asistente de bienvenida, antes de que el negocio cree sus servicios.
+            `\n\nCitas: la agenda del negocio aún no está configurada, así que todavía no puedes consultar horarios ni reservar. No ofrezcas ni confirmes ninguna hora: pregunta qué día y a qué hora le queda mejor y ${
+              enabledTools.includes("handoff_to_human")
+                ? "pasa el chat a una persona con handoff_to_human para que le confirme la cita"
+                : "dile que una persona del equipo le confirmará la cita"
+            }.`
+          : "\n\nCitas: antes de ofrecer horarios consulta check_availability y propón dos o tres horas de las que devuelve; nunca inventes ni prometas una hora sin consultarla. Cuando el cliente elija una, resérvala con book_appointment pasando la fecha y hora tal cual (AAAA-MM-DDTHH:mm, hora del negocio) y confirma solo lo que diga la herramienta. Para cambiar una cita usa reschedule_appointment; para anularla, cancel_appointment. Interpreta «mañana», «el lunes» o «a las 5» con la fecha de hoy que tienes más abajo.",
       // Las opciones se sacan de la pregunta final: que la escriba clara y las nombre.
       enabledTools.includes(REPLY_BUTTONS_TOOL)
         ? "\n\nBotones: cuando termines con una pregunta para que el cliente elija (sí o no, o entre pocas opciones), haz una sola pregunta al final y nombra en ella las opciones («¿Prefieres transferencia o Yape?», «¿Te separo un cupo?»): al cliente le llegarán como botones para pulsar. Si tus instrucciones dicen qué botones usar en un caso, haz la pregunta y no escribas el texto de los botones: salen solos. Cuando pulsa uno, te llega su texto como un mensaje más."

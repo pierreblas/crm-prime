@@ -49,9 +49,9 @@ export class RoutingLLMProvider implements LLMProvider {
     return res;
   }
 
-  async classify(text: string): Promise<Classification> {
+  async classify(text: string, about?: string): Promise<Classification> {
     const provider = await this.pick();
-    return provider.classify(text);
+    return provider.classify(text, about);
   }
 
   // El modelo pedido por el bot puede decidir el proveedor cuando hay más de

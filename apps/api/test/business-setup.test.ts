@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { BUSINESS_TYPES, businessSetupSchema, welcomeMessageFor, type AgentToolInfo, type BusinessSetupInput } from "@crm/shared";
 import {
+  agendaPending,
   businessHoursFor,
   composeBrief,
   knowledgeDoc,
@@ -182,4 +183,50 @@ test("el saludo cambia con el tono y nunca queda sin nombre", () => {
   assert.match(welcomeMessageFor("cercano", "Sofía", "Acme"), /Soy Sofía.*Acme|Acme.*Soy Sofía/);
   assert.match(welcomeMessageFor("formal", "Sofía", "Acme"), /Le saluda Sofía/);
   assert.match(welcomeMessageFor("juvenil", "", ""), /tu asistente/);
+});
+
+// ── Misión «Agendar» antes de que exista la agenda ────────────
+// Al crear la cuenta todavía no hay servicios: el agente salía sin las
+// herramientas de cita y con «una persona te confirmará», y se quedaba así
+// aunque después el negocio armara su agenda.
+const NO_AGENDA = "No hay servicios con alguien que los atienda en Ajustes › Agenda.";
+const BOOKING = ["check_availability", "book_appointment", "reschedule_appointment", "cancel_appointment"];
+const beforeAgenda = [
+  tool("search_knowledge"),
+  tool("search_contact"),
+  tool("update_contact"),
+  tool("handoff_to_human"),
+  tool("mark_lead"),
+  tool("reply_with_buttons"),
+  ...BOOKING.map((n) => tool(n, NO_AGENDA)),
+];
+
+test("con la misión agendar, las herramientas de cita quedan puestas aunque la agenda aún no tenga servicios", () => {
+  const tools = toolsForGoal("agendar", beforeAgenda);
+  for (const n of BOOKING) assert.ok(tools.includes(n), `${n} queda puesta: empieza a funcionar sola cuando haya servicios`);
+  // Solo para quien agenda, y solo las de cita: lo demás que no se puede usar sigue fuera.
+  for (const n of BOOKING) assert.ok(!toolsForGoal("vender", beforeAgenda).includes(n));
+  assert.ok(!toolsForGoal("agendar", [...beforeAgenda, tool("add_tag", "No hay etiquetas")]).includes("add_tag"));
+  // Una cuenta sin el módulo de agenda (la herramienta ni existe) no las recibe.
+  assert.ok(!toolsForGoal("agendar", beforeAgenda.filter((t) => !BOOKING.includes(t.name))).includes("book_appointment"));
+
+  assert.equal(agendaPending("agendar", beforeAgenda), true);
+  assert.equal(agendaPending("agendar", beforeAgenda.map((t) => ({ ...t, unavailableReason: null }))), false, "con servicios ya no falta nada");
+  assert.equal(agendaPending("vender", beforeAgenda), false);
+});
+
+test("sin agenda todavía, los pasos sirven para los dos momentos: reservar cuando la haya y, mientras tanto, pasar a una persona", () => {
+  const p = base({ businessType: "salud", goal: "agendar" });
+  const tools = toolsForGoal("agendar", beforeAgenda);
+  const pending = localAgentPrompt(p, "Acme", tools, { stages: [], products: 0, productFields: [], productFiles: [], agendaPending: true });
+  assert.match(pending, /## PASO 3 — Quiere una cita\nSi tienes la herramienta check_availability, úsala y ofrécele dos o tres horarios reales, en una sola pregunta\. Si todavía no la tienes/);
+  assert.match(pending, /## PASO 4 — Elige día y hora\nSi tienes book_appointment, resérvala con ella y confirma[^\n]*\. Si todavía no la tienes, dile que una persona del equipo le confirmará la cita y usa handoff_to_human\./);
+  assert.match(pending, /## PASO 5 — Quiere cambiar o cancelar\nSi tienes reschedule_appointment y cancel_appointment, úsalas[^\n]*\. Si todavía no las tienes, dile que una persona del equipo lo verá y usa handoff_to_human\./);
+  assert.match(pending, /# HERRAMIENTAS[\s\S]*Las de cita \(check_availability, book_appointment, reschedule_appointment y cancel_appointment\) aparecen cuando el negocio termina de configurar su agenda/);
+  assert.match(pending, /\[con check_availability, ofrece dos o tres horarios reales de ese día; si aún no la tiene, pregunta a qué hora le queda mejor\]/);
+
+  // Con la agenda ya armada, los pasos de siempre, sin condicionales.
+  const ready = localAgentPrompt(p, "Acme", tools);
+  assert.match(ready, /## PASO 3 — Quiere una cita\nUsa check_availability y ofrécele dos o tres horarios reales, en una sola pregunta\./);
+  assert.doesNotMatch(ready, /todavía no la tienes|termina de configurar su agenda/);
 });

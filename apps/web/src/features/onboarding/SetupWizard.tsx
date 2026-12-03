@@ -930,6 +930,10 @@ function tasksFor(input: BusinessSetupInput): Task[] {
       doneTitle: "Saludo, horario y traspaso",
       icon: "settings",
     },
+    // Quien agenda: su agente ya sale con la agenda, lista o por configurar (se dice cuál).
+    input.goal === "agendar"
+      ? { key: "agenda", phase: "agent", title: `Preparando a ${input.agentName} para tu agenda`, doneTitle: "Tu agenda", icon: "calendar" }
+      : null,
     { key: "activate", phase: "agent", title: `Activando a ${input.agentName}`, doneTitle: `${input.agentName} en marcha`, icon: "zap" },
   ];
   return tasks.filter((t): t is Task => t !== null);
@@ -982,6 +986,15 @@ function outcome(task: Task, input: BusinessSetupInput, r: BuildResults): { stat
           .filter(Boolean)
           .join(" · "),
       };
+    case "agenda":
+      // Al crear la cuenta aún no hay servicios: el agente ya sabe reservar, pero
+      // no lo hará hasta que existan. Que no se quede sin saberlo.
+      return r.agent?.agendaPending
+        ? {
+            status: "warn",
+            detail: `Falta un paso: crea tus servicios y horarios en Ajustes › Agenda. Desde ese momento ${input.agentName} ofrece tus horas libres y reserva; mientras tanto, pasa cada cita a tu equipo.`,
+          }
+        : { status: "done", detail: "Ofrece tus horas libres y reserva las citas" };
     case "activate":
       return {
         status: "done",
@@ -1226,6 +1239,11 @@ function Done({
       </section>
 
       <div className="sw-done__actions">
+        {results.agent?.agendaPending && (
+          <Link href="/settings?tab=agenda" className="btn btn-soft">
+            <NavIcon name="calendar" size={15} /> Configurar mi agenda
+          </Link>
+        )}
         <Link href="/agentes?probar=1" className="btn btn-soft">
           <NavIcon name="flask" size={15} /> Probar a {agent} en el simulador
         </Link>

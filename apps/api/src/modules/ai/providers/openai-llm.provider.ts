@@ -12,6 +12,7 @@ import type {
   LlmResponse,
 } from "../llm.types";
 import { AiUsageService } from "../ai-usage.service";
+import { classifySystem } from "../classify.prompt";
 
 // Formas mínimas de la API de OpenAI (Chat Completions) que usamos.
 interface OaiToolCall {
@@ -148,7 +149,7 @@ export class OpenAILLMProvider implements LLMProvider {
     };
   }
 
-  async classify(text: string): Promise<Classification> {
+  async classify(text: string, about?: string): Promise<Classification> {
     const fallback: Classification = {
       intent: "general",
       sentiment: "neutral",
@@ -161,11 +162,7 @@ export class OpenAILLMProvider implements LLMProvider {
         model: cfg.model,
         ...outputLimit(cfg.model, 256, "low"),
         messages: [
-          {
-            role: "system",
-            content:
-              "Clasifica el último mensaje del cliente. Responde solo con el JSON pedido.",
-          },
+          { role: "system", content: classifySystem(about) },
           { role: "user", content: text },
         ],
         response_format: {
