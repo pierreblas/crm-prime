@@ -62,7 +62,7 @@ test("el archivo elegido en el envío manda sobre el de la plantilla", async () 
 });
 
 test("si no hay ninguno, se dice qué hacer antes de molestar a Meta", async () => {
-  await assert.rejects(fills.build(tpl({ format: "IMAGE" }), AUTO, contact), /lleva una imagen.*Difusiones › Plantillas/);
+  await assert.rejects(fills.build(tpl({ format: "IMAGE" }), AUTO, contact), /lleva una imagen.*Plantillas › WhatsApp/);
   await assert.rejects(fills.build(tpl({ format: "DOCUMENT" }), AUTO, contact), /lleva un documento/);
   await assert.rejects(fills.build(tpl({ format: "VIDEO" }), AUTO, contact), /lleva un video/);
   await assert.rejects(fills.build(tpl({ format: "IMAGE", example: REF(8) }), AUTO, contact), /ya no está disponible/);

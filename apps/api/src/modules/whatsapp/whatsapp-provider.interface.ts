@@ -35,6 +35,10 @@ export interface TemplateSendSpec {
   };
   /** Sufijo dinámico de los botones de URL, por posición del botón. */
   urlButtonParams?: { index: number; value: string }[];
+  /** Carrusel: el archivo ya resuelto y los botones de cada tarjeta, en orden. */
+  cards?: { format: "IMAGE" | "VIDEO"; media: MediaRef; buttons: TemplateButton[] }[];
+  /** Lo que vuelve con la respuesta del formulario (botón «Abrir formulario»). */
+  flowToken?: string;
 }
 
 /** Botón de un mensaje interactivo (sin plantilla, dentro de las 24h). */

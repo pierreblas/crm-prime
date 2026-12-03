@@ -75,11 +75,14 @@ export function TemplatesPanel() {
           flexWrap: "wrap",
         }}
       >
-        <p style={{ color: "var(--muted)", margin: 0, fontSize: 14, maxWidth: 560 }}>
-          Plantillas aprobadas por Meta: es lo único que se puede enviar fuera de
-          la ventana de 24h. Admiten encabezado con imagen, video, documento o
-          ubicación, y botones. Usa <code>{"{{1}}"}</code>, <code>{"{{2}}"}</code>…
-          para los datos que cambian en cada envío.
+        <p style={{ color: "var(--muted)", margin: 0, fontSize: 14, maxWidth: 600 }}>
+          Mensajes aprobados por Meta: lo único que se puede enviar fuera de la
+          ventana de 24 h. Salen en las difusiones, la bandeja, la agenda, los
+          flujos y los seguimientos. Pueden ser normales (encabezado, texto y
+          botones), un <strong>carrusel</strong> de tarjetas con foto o video, o
+          llevar un botón que abre un <strong>formulario</strong> dentro de
+          WhatsApp. Usa <code>{"{{1}}"}</code>, <code>{"{{2}}"}</code>… para los
+          datos que cambian en cada envío.
         </p>
         <div style={{ display: "flex", gap: 8 }}>
           <button
@@ -219,7 +222,29 @@ function TemplateRow({
           {template.buttons.length > 0 && (
             <span style={badge("#3f5b6b")}>{template.buttons.length} botón(es)</span>
           )}
+          {template.cards && (
+            <span style={badge("#3f5b6b")} data-template-carousel>
+              Carrusel · {template.cards.length} tarjetas
+            </span>
+          )}
+          {template.buttons.some((b) => b.type === "FLOW") && (
+            <span style={badge("#3f5b6b")} data-template-form>
+              Con formulario
+            </span>
+          )}
         </div>
+
+        {template.readOnly && (
+          <div style={{ color: "var(--warning)", fontSize: 12.5, marginTop: 6 }} data-template-readonly>
+            Usa partes que Driony aún no sabe enviar (un catálogo, un código de verificación o variables en las
+            tarjetas): la ves aquí, pero no se puede elegir en los envíos. Envíala desde el panel de Meta.
+          </div>
+        )}
+        {template.cards?.some((c) => !c.header.example) && (
+          <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 6 }}>
+            Faltan los archivos de algunas tarjetas: pulsa «Importar de Meta» para traerlos.
+          </div>
+        )}
 
         {template.status === "REJECTED" && template.rejectedReason && (
           <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 6 }}>
@@ -252,6 +277,7 @@ function TemplateRow({
               body={template.body}
               footer={template.footer}
               buttons={template.buttons}
+              cards={template.cards}
             />
           </div>
         )}

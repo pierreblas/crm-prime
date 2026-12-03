@@ -424,8 +424,41 @@ export function buildTemplateComponents(
         index: String(index),
         parameters: [{ type: "coupon_code", coupon_code: button.example }],
       });
+    } else if (button.type === "FLOW") {
+      // El token vuelve con las respuestas: así se sabe de qué plantilla son.
+      components.push({
+        type: "button",
+        sub_type: "flow",
+        index: String(index),
+        parameters: [{ type: "action", action: { flow_token: spec.flowToken ?? "unused" } }],
+      });
     }
   });
+
+  // Carrusel: Meta pide el archivo de cada tarjeta en cada envío. Las
+  // respuestas rápidas llevan su texto de payload para saber qué se pulsó.
+  if (spec.cards?.length) {
+    components.push({
+      type: "carousel",
+      cards: spec.cards.map((card, cardIndex) => {
+        const kind = card.format.toLowerCase();
+        const media: Record<string, string> = {};
+        if (card.media.id) media.id = card.media.id;
+        if (card.media.link) media.link = card.media.link;
+        return {
+          card_index: cardIndex,
+          components: [
+            { type: "header", parameters: [{ type: kind, [kind]: media }] },
+            ...card.buttons.flatMap((b, index) =>
+              b.type === "QUICK_REPLY"
+                ? [{ type: "button", sub_type: "quick_reply", index: String(index), parameters: [{ type: "payload", payload: b.text }] }]
+                : [],
+            ),
+          ],
+        };
+      }),
+    });
+  }
 
   return components;
 }

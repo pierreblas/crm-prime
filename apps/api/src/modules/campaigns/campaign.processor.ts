@@ -6,8 +6,6 @@ import {
   MessageDirection,
   MessageStatus,
   MessageType,
-  type TemplateButton,
-  type TemplateHeader,
 } from "@crm/shared";
 import { QUEUE_CAMPAIGN } from "../../infra/queue/queue.constants";
 import { PrismaService } from "../../infra/prisma/prisma.service";
@@ -21,7 +19,7 @@ import {
   type WhatsAppProvider,
 } from "../whatsapp/whatsapp-provider.interface";
 import { CampaignService } from "./campaign.service";
-import { headerMediaFor, TemplateFillService, normalizeFill } from "./template-fill.service";
+import { fillableOf, headerMediaFor, TemplateFillService, normalizeFill } from "./template-fill.service";
 
 // `orgId` lo pone quien encola. Los trabajos anteriores al cambio no lo traen
 // y la empresa se deduce de la plantilla de la campaña.
@@ -92,14 +90,7 @@ export class CampaignProcessor extends WorkerHost {
     let fillError: string | null = null;
     try {
       spec = await this.fills.build(
-        {
-          id: campaign.template.id,
-          name: campaign.template.name,
-          language: campaign.template.language,
-          header: (campaign.template.header as TemplateHeader | null) ?? null,
-          buttons: (campaign.template.buttons as TemplateButton[] | null) ?? [],
-          body: campaign.template.body,
-        },
+        fillableOf(campaign.template),
         fill,
         contact,
         campaign.channel?.phoneNumberId,

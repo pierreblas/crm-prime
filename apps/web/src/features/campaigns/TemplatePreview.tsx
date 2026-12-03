@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import type { TemplateButton, TemplateHeader } from "@crm/shared";
+import type { TemplateButton, TemplateCard, TemplateHeader } from "@crm/shared";
 import { NavIcon, type IconName } from "@/components/NavIcons";
 import { mediaSrc } from "@/lib/bff";
 
@@ -23,7 +23,55 @@ const BUTTON_ICON: Partial<Record<TemplateButton["type"], IconName>> = {
   URL: "link",
   PHONE_NUMBER: "phone",
   COPY_CODE: "copy",
+  FLOW: "note",
 };
+
+function ButtonPill({ button: b }: { button: TemplateButton }) {
+  const icon = BUTTON_ICON[b.type];
+  return (
+    <div style={buttonPill}>
+      {icon && <NavIcon name={icon} size={14} />}
+      {b.type === "COPY_CODE" ? `Copiar código (${b.example || "…"})` : b.text || "Botón"}
+    </div>
+  );
+}
+
+/** Las tarjetas que se deslizan debajo del texto. */
+function CarouselPreview({ cards }: { cards: TemplateCard[] }) {
+  return (
+    <div className="tpl-carousel" aria-label={`Carrusel de ${cards.length} tarjetas`}>
+      {cards.map((card, i) => {
+        const src = card.header.example && card.header.format === "IMAGE" ? mediaSrc(card.header.example) : null;
+        return (
+          <div key={i} className="tpl-carousel__card">
+            {src ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={src} alt={`Tarjeta ${i + 1}`} />
+            ) : (
+              <div className="tpl-carousel__media">
+                <NavIcon name={card.header.format === "VIDEO" ? "video" : "image"} size={22} />
+              </div>
+            )}
+            {card.body !== null && <div className="tpl-carousel__text">{card.body || "Texto de la tarjeta"}</div>}
+            {card.buttons.length > 0 && (
+              <div className="tpl-carousel__buttons">
+                {card.buttons.map((b, j) => {
+                  const icon = BUTTON_ICON[b.type];
+                  return (
+                    <div key={j} className="tpl-carousel__button">
+                      {icon && <NavIcon name={icon} size={13} />}
+                      {"text" in b ? b.text || "Botón" : "Botón"}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Cómo se verá el mensaje en el celular del cliente. */
 export function TemplatePreview({
@@ -31,11 +79,14 @@ export function TemplatePreview({
   body,
   footer,
   buttons,
+  cards = null,
 }: {
   header: TemplateHeader | null;
   body: string;
   footer?: string | null;
   buttons: TemplateButton[];
+  /** Carrusel: las tarjetas debajo del texto. */
+  cards?: TemplateCard[] | null;
 }) {
   return (
     <div style={phone}>
@@ -68,19 +119,13 @@ export function TemplatePreview({
 
       {buttons.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
-          {buttons.map((b, i) => {
-            const icon = BUTTON_ICON[b.type];
-            return (
-              <div key={i} style={buttonPill}>
-                {icon && <NavIcon name={icon} size={14} />}
-                {b.type === "COPY_CODE"
-                  ? `Copiar código (${b.example || "…"})`
-                  : b.text || "Botón"}
-              </div>
-            );
-          })}
+          {buttons.map((b, i) => (
+            <ButtonPill key={i} button={b} />
+          ))}
         </div>
       )}
+
+      {cards && cards.length > 0 && <CarouselPreview cards={cards} />}
     </div>
   );
 }

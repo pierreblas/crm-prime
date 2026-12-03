@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  isSendableTemplate,
   BOOKING_TEMPLATE_VAR_LABEL,
   REMINDER_HOURS_OPTIONS,
   bookingTemplateVarSources,
@@ -455,7 +456,7 @@ function NoticesSection({ settings }: { settings: BookingSettingsDto }) {
   const [form, setForm] = useState(settings);
   useEffect(() => setForm(settings), [settings]);
   const set = <K extends keyof BookingSettingsDto>(k: K, v: BookingSettingsDto[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const approved = useMemo(() => (templates ?? []).filter((t) => t.status === "APPROVED"), [templates]);
+  const approved = useMemo(() => (templates ?? []).filter(isSendableTemplate), [templates]);
 
   const save = useMutation({
     mutationFn: () =>
@@ -528,8 +529,8 @@ function NoticesSection({ settings }: { settings: BookingSettingsDto }) {
       {approved.length === 0 && (
         <p className="agenda-muted agenda-hint">
           Todavía no tienes plantillas aprobadas. Créalas en{" "}
-          <Link href="/difusiones" className="cp-link">
-            Difusiones › Plantillas
+          <Link href="/plantillas" className="cp-link">
+            Plantillas › WhatsApp
           </Link>
           : una de categoría «Utilidad» con el texto del aviso y, si quieres, los botones «Confirmar» y «Cancelar».
         </p>

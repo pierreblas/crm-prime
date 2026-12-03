@@ -7,14 +7,18 @@ import type {
   CreateTemplateInput,
   HeaderFormat,
   TemplateButton,
+  TemplateCard,
   TemplateCategory,
   TemplateDto,
   TemplateHeader,
+  WaForm,
 } from "@crm/shared";
-import { validateButtons } from "@crm/shared";
+import { templateProblem } from "@crm/shared";
 import { createTemplate, updateTemplate, uploadMedia } from "@/lib/bff";
 import { box, ghostBtn, input, label, primaryBtn } from "./styles";
 import { TemplatePreview } from "./TemplatePreview";
+import { CarouselEditor, NEW_CARDS } from "./CarouselEditor";
+import { NEW_FORM, WaFormBuilder } from "./WaFormBuilder";
 
 // Extrae los índices {{1}}, {{2}}… de un texto.
 export function extractVars(body: string): number[] {
@@ -37,6 +41,7 @@ const BUTTON_OPTIONS: { value: TemplateButton["type"]; text: string }[] = [
   { value: "URL", text: "Ir a una web" },
   { value: "PHONE_NUMBER", text: "Llamar" },
   { value: "COPY_CODE", text: "Copiar código" },
+  { value: "FLOW", text: "Abrir formulario" },
 ];
 
 const CATEGORY_HELP: Record<TemplateCategory, string> = {
@@ -55,6 +60,8 @@ function newButton(type: TemplateButton["type"]): TemplateButton {
       return { type, text: "", phoneNumber: "" };
     case "COPY_CODE":
       return { type, example: "" };
+    case "FLOW":
+      return { type, text: "Llenar formulario", flowId: null, form: NEW_FORM };
   }
 }
 
@@ -82,6 +89,10 @@ export function TemplateEditor({
   const [buttons, setButtons] = useState<TemplateButton[]>(
     template?.buttons ?? [],
   );
+  // Carrusel: las tarjetas; null = mensaje normal.
+  const [cards, setCards] = useState<TemplateCard[] | null>(template?.cards ?? null);
+  // El botón de formulario cuyo formulario se está armando.
+  const [formOf, setFormOf] = useState<number | null>(null);
   const [submitToMeta, setSubmitToMeta] = useState(true);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -89,7 +100,16 @@ export function TemplateEditor({
   const [varLabels, setVarLabels] = useState<Record<number, string>>(
     Object.fromEntries((template?.variables ?? []).map((v) => [v.index, v.label])),
   );
-  const buttonsError = validateButtons(buttons);
+  const isCarousel = cards !== null;
+  // Lo que Meta rechazaría, dicho antes de mandarla.
+  const problem = templateProblem(
+    { category, header, footer: footer.trim() || null, buttons, cards },
+    { allowAuthentication: editing },
+  );
+  const missingCardFile =
+    !editing && submitToMeta && !!cards?.some((c) => !c.header.example)
+      ? `Sube ${cards.find((c) => !c.header.example)!.header.format === "VIDEO" ? "el video" : "la imagen"} de la tarjeta ${cards.findIndex((c) => !c.header.example) + 1}`
+      : null;
   const headerNeedsFile =
     header?.format === "IMAGE" ||
     header?.format === "VIDEO" ||
@@ -119,6 +139,7 @@ export function TemplateEditor({
         body,
         footer: footer.trim() || null,
         buttons,
+        cards,
         variables: vars.map((index) => ({
           index,
           label: varLabels[index]?.trim() || `Variable ${index}`,
@@ -142,11 +163,28 @@ export function TemplateEditor({
     else setHeader({ format: value });
   }
 
+  function setKind(carousel: boolean) {
+    if (carousel === isCarousel) return;
+    if (carousel) {
+      // Meta: el carrusel es de Marketing y lleva solo el texto de arriba y las tarjetas.
+      setCategory("MARKETING");
+      setHeader(null);
+      setHeaderFileName(null);
+      setFooter("");
+      setButtons([]);
+      setCards(NEW_CARDS());
+    } else {
+      setCards(null);
+    }
+  }
+
+  const hasFlow = buttons.some((b) => b.type === "FLOW");
   const disabled =
     save.isPending ||
     !body.trim() ||
     (!editing && !name) ||
-    !!buttonsError ||
+    !!problem ||
+    !!missingCardFile ||
     missingHeaderFile ||
     (header?.format === "TEXT" && !header.text.trim());
 
@@ -180,19 +218,42 @@ export function TemplateEditor({
             <select
               style={input}
               value={category}
+              disabled={isCarousel}
               onChange={(e) => setCategory(e.target.value as TemplateCategory)}
             >
               <option value="MARKETING">Marketing</option>
               <option value="UTILITY">Utilidad</option>
-              <option value="AUTHENTICATION">Autenticación</option>
+              {/* Meta les pone un texto fijo: se crean en su panel y se importan. */}
+              <option value="AUTHENTICATION" disabled={!(editing && template?.category === "AUTHENTICATION")}>
+                Autenticación (se crea en Meta)
+              </option>
             </select>
           </div>
         </div>
         <p style={{ color: "var(--muted)", fontSize: 12.5, margin: 0 }}>
+          {isCarousel ? "El carrusel solo existe en Marketing. " : ""}
           {CATEGORY_HELP[category]}
         </p>
 
+        {/* ── Tipo de mensaje ── */}
+        {!editing ? (
+          <div>
+            <div style={label}>Tipo de mensaje</div>
+            <div className="tpl-kind" role="radiogroup" aria-label="Tipo de mensaje">
+              <button type="button" role="radio" aria-checked={!isCarousel} className={`tpl-kind__opt${!isCarousel ? " is-on" : ""}`} onClick={() => setKind(false)}>
+                <strong>Normal</strong>
+                <span>Encabezado, texto y botones</span>
+              </button>
+              <button type="button" role="radio" aria-checked={isCarousel} className={`tpl-kind__opt${isCarousel ? " is-on" : ""}`} onClick={() => setKind(true)}>
+                <strong>Carrusel</strong>
+                <span>De 2 a 10 tarjetas con foto o video que se deslizan</span>
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {/* ── Encabezado ── */}
+        {!isCarousel && (
         <div>
           <div style={label}>Encabezado</div>
           <select
@@ -207,6 +268,7 @@ export function TemplateEditor({
             ))}
           </select>
         </div>
+        )}
 
         {header?.format === "TEXT" && (
           <div>
@@ -257,7 +319,7 @@ export function TemplateEditor({
 
         {/* ── Cuerpo ── */}
         <div>
-          <div style={label}>Cuerpo del mensaje</div>
+          <div style={label}>{isCarousel ? "Texto de arriba (antes de las tarjetas)" : "Cuerpo del mensaje"}</div>
           <textarea
             style={{ ...input, minHeight: 120, resize: "vertical", fontFamily: "inherit" }}
             value={body}
@@ -289,7 +351,11 @@ export function TemplateEditor({
           </div>
         )}
 
+        {/* ── Tarjetas del carrusel ── */}
+        {cards && <CarouselEditor cards={cards} onChange={setCards} />}
+
         {/* ── Pie ── */}
+        {!isCarousel && (
         <div>
           <div style={label}>Pie (opcional, 60 caracteres)</div>
           <input
@@ -300,14 +366,18 @@ export function TemplateEditor({
             onChange={(e) => setFooter(e.target.value)}
           />
         </div>
+        )}
 
         {/* ── Botones ── */}
+        {!isCarousel && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={label}>Botones (opcional)</div>
           {buttons.map((b, i) => (
             <ButtonRow
               key={i}
               button={b}
+              locked={editing && b.type === "FLOW" && !!template?.waTemplateId}
+              onEditForm={() => setFormOf(i)}
               onChange={(next) =>
                 setButtons((prev) => prev.map((x, j) => (j === i ? next : x)))
               }
@@ -317,21 +387,28 @@ export function TemplateEditor({
             />
           ))}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {BUTTON_OPTIONS.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                style={ghostBtn}
-                onClick={() => setButtons((prev) => [...prev, newButton(o.value)])}
-              >
-                + {o.text}
-              </button>
-            ))}
+            {BUTTON_OPTIONS.filter((o) => o.value !== "FLOW" || !editing).map((o) => {
+              const flowOff = o.value === "FLOW" && (category !== "MARKETING" || hasFlow);
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  style={ghostBtn}
+                  disabled={flowOff}
+                  title={o.value === "FLOW" ? (hasFlow ? "Una plantilla lleva un solo formulario" : category !== "MARKETING" ? "Meta solo admite formularios en plantillas de Marketing" : "Un formulario que se abre dentro de WhatsApp") : undefined}
+                  onClick={() => {
+                    const next = newButton(o.value);
+                    setButtons((prev) => [...prev, next]);
+                    if (next.type === "FLOW") setFormOf(buttons.length);
+                  }}
+                >
+                  + {o.text}
+                </button>
+              );
+            })}
           </div>
-          {buttonsError && (
-            <div style={{ color: "var(--danger)", fontSize: 12.5 }}>{buttonsError}</div>
-          )}
         </div>
+        )}
 
         {!editing && (
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
@@ -345,11 +422,15 @@ export function TemplateEditor({
         )}
 
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "center" }}>
-          {save.isError && (
+          {save.isError ? (
             <span style={{ color: "var(--danger)", fontSize: 13 }}>
               {(save.error as Error).message}
             </span>
-          )}
+          ) : (problem || missingCardFile) && body.trim() ? (
+            <span style={{ color: "var(--danger)", fontSize: 13 }} data-template-problem>
+              {problem ?? missingCardFile}
+            </span>
+          ) : null}
           <button onClick={onClose} style={ghostBtn}>
             Cancelar
           </button>
@@ -370,18 +451,36 @@ export function TemplateEditor({
           body={body}
           footer={footer}
           buttons={buttons}
+          cards={cards}
         />
       </div>
+
+      {formOf !== null && buttons[formOf]?.type === "FLOW" && (
+        <WaFormBuilder
+          form={(buttons[formOf] as { form: WaForm | null }).form ?? NEW_FORM}
+          readOnly={editing && !!template?.waTemplateId}
+          onClose={() => setFormOf(null)}
+          onSave={(form) => {
+            setButtons((prev) => prev.map((b, j) => (j === formOf && b.type === "FLOW" ? { ...b, form } : b)));
+            setFormOf(null);
+          }}
+        />
+      )}
     </div>
   );
 }
 
 function ButtonRow({
   button,
+  locked = false,
+  onEditForm,
   onChange,
   onRemove,
 }: {
   button: TemplateButton;
+  /** Botón de formulario de una plantilla ya creada en Meta: no se cambia. */
+  locked?: boolean;
+  onEditForm: () => void;
   onChange: (b: TemplateButton) => void;
   onRemove: () => void;
 }) {
@@ -410,6 +509,7 @@ function ButtonRow({
           maxLength={25}
           value={button.text}
           placeholder="Texto del botón"
+          disabled={locked}
           onChange={(e) => onChange({ ...button, text: e.target.value })}
         />
       )}
@@ -442,9 +542,21 @@ function ButtonRow({
         />
       )}
 
-      <button type="button" onClick={onRemove} style={{ ...ghostBtn, color: "var(--danger)" }}>
-        Quitar
-      </button>
+      {button.type === "FLOW" &&
+        (button.form ? (
+          <button type="button" style={ghostBtn} onClick={onEditForm} data-edit-form>
+            {locked ? "Ver formulario" : "Editar formulario"} · {button.form.fields.length}{" "}
+            {button.form.fields.length === 1 ? "pregunta" : "preguntas"}
+          </button>
+        ) : (
+          <span style={{ fontSize: 12.5, color: "var(--muted)" }}>Formulario hecho en Meta</span>
+        ))}
+
+      {!locked && (
+        <button type="button" onClick={onRemove} style={{ ...ghostBtn, color: "var(--danger)" }}>
+          Quitar
+        </button>
+      )}
     </div>
   );
 }

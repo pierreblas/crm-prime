@@ -16,6 +16,8 @@ export interface InboundMessageJob {
   text?: string;
   /** Lo que explica Driony si no hay texto escrito (ver meta-message-content). */
   note?: string;
+  /** Respuestas de un formulario de WhatsApp tal cual (response_json), para escribirlas con sus preguntas. */
+  formResponse?: string;
   mediaId?: string;
   /** Medio ya guardado en el almacén (simulador de desarrollo): no hay nada que descargar de Meta. */
   mediaUrl?: string;

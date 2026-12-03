@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { NavIcon } from "@/components/NavIcons";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -15,12 +16,8 @@ import {
 import { CampaignWizard } from "./CampaignWizard";
 import { CampaignDetail } from "./CampaignDetail";
 import { takeCampaignPreset, type CampaignPreset } from "./preset";
-import { TemplatesPanel } from "./TemplatesPanel";
-import { EmailTemplatesPanel } from "@/features/email/EmailTemplatesPanel";
 import { PlanGate } from "@/features/plans/usePlan";
 import { box, ghostBtn, primaryBtn } from "./styles";
-
-type Tab = "campaigns" | "templates" | "emailTemplates";
 
 export const STATUS_LABEL: Record<CampaignDto["status"], string> = {
   DRAFT: "Borrador",
@@ -32,7 +29,6 @@ export const STATUS_LABEL: Record<CampaignDto["status"], string> = {
 
 export function CampaignsManager() {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("campaigns");
   const [wizard, setWizard] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [preset, setPreset] = useState<CampaignPreset | null>(null);
@@ -41,7 +37,6 @@ export function CampaignsManager() {
     const p = takeCampaignPreset();
     if (p) {
       setPreset(p);
-      setTab("campaigns");
       setWizard(true);
     }
   }, []);
@@ -73,20 +68,13 @@ export function CampaignsManager() {
 
   return (
     <div style={{ maxWidth: 980, margin: "0 auto", padding: 24 }}>
-      {tab !== "emailTemplates" && <PlanGate feature="broadcasts" />}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <div style={{ display: "flex", gap: 6 }}>
-          <TabBtn active={tab === "campaigns"} onClick={() => setTab("campaigns")}>
-            Difusiones
-          </TabBtn>
-          <TabBtn active={tab === "templates"} onClick={() => setTab("templates")}>
-            Plantillas de WhatsApp
-          </TabBtn>
-          <TabBtn active={tab === "emailTemplates"} onClick={() => setTab("emailTemplates")}>
-            Plantillas de correo
-          </TabBtn>
-        </div>
-        {tab === "campaigns" && !wizard && (
+      <PlanGate feature="broadcasts" />
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <p style={{ color: "var(--muted)", margin: 0, fontSize: 14, maxWidth: 560 }}>
+          Envíos masivos con una plantilla aprobada por Meta. Las plantillas se crean en{" "}
+          <Link href="/plantillas" className="cp-link">Plantillas › WhatsApp</Link>.
+        </p>
+        {!wizard && (
           <button onClick={() => setWizard(true)} style={primaryBtn}>
             + Nueva difusión
           </button>
@@ -94,11 +82,7 @@ export function CampaignsManager() {
       </div>
 
       <div style={{ marginTop: 20 }}>
-        {tab === "emailTemplates" ? (
-          <EmailTemplatesPanel />
-        ) : tab === "templates" ? (
-          <TemplatesPanel />
-        ) : wizard ? (
+        {wizard ? (
           <>
             <h2 style={{ marginTop: 0 }}>Nueva difusión</h2>
             <CampaignWizard
@@ -267,34 +251,6 @@ function Metric({
         {sub && <span style={{ fontSize: 12, color: "var(--muted)", marginLeft: 6 }}>{sub}</span>}
       </div>
     </div>
-  );
-}
-
-function TabBtn({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        padding: "8px 16px",
-        borderRadius: "var(--r-sm)",
-        border: "none",
-        background: active ? "var(--accent-soft)" : "transparent",
-        color: active ? "var(--text)" : "var(--muted)",
-        cursor: "pointer",
-        fontSize: 14,
-        fontWeight: active ? 600 : 400,
-      }}
-    >
-      {children}
-    </button>
   );
 }
 

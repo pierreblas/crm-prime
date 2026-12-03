@@ -1,11 +1,13 @@
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import type {
   TemplateButton,
+  TemplateCard,
   TemplateCategory,
   TemplateHeader,
   TemplateStatusValue,
   TemplateVariable,
 } from "@crm/shared";
+import { FORM_SCREEN } from "./wa-form";
 import { IntegrationSettingsService } from "../integrations/integration-settings.service";
 import { WhatsappConnectionService } from "../whatsapp/whatsapp-connection.service";
 import { i18n } from "../../i18n/i18n";
@@ -22,6 +24,8 @@ export interface MetaTemplateComponent {
   text?: string;
   example?: Record<string, unknown> | string;
   buttons?: Record<string, unknown>[];
+  /** Solo en el componente CAROUSEL: cada tarjeta con sus componentes. */
+  cards?: { components?: MetaTemplateComponent[] }[];
 }
 
 export interface MetaTemplate {
@@ -42,7 +46,37 @@ export interface TemplateDefinition {
   body: string;
   footer: string | null;
   buttons: TemplateButton[];
+  /** Tarjetas del carrusel; null en una plantilla normal. */
+  cards?: TemplateCard[] | null;
   variables: TemplateVariable[];
+}
+
+/** Un botón tal como lo pide Meta al crear la plantilla. */
+export function metaButton(b: TemplateButton): Record<string, unknown> {
+  switch (b.type) {
+    case "QUICK_REPLY":
+      return { type: "QUICK_REPLY", text: b.text };
+    case "URL":
+      return {
+        type: "URL",
+        text: b.text,
+        url: b.url,
+        ...(countVariables(b.url) > 0 ? { example: [b.example ?? "ejemplo"] } : {}),
+      };
+    case "PHONE_NUMBER":
+      return { type: "PHONE_NUMBER", text: b.text, phone_number: b.phoneNumber };
+    case "COPY_CODE":
+      return { type: "COPY_CODE", example: b.example };
+    case "FLOW":
+      // El formulario de Driony abre su única pantalla; uno hecho en Meta, la primera.
+      return {
+        type: "FLOW",
+        text: b.text,
+        flow_id: b.flowId,
+        flow_action: "navigate",
+        ...(b.form ? { navigate_screen: FORM_SCREEN } : {}),
+      };
+  }
 }
 
 @Injectable()
@@ -60,7 +94,11 @@ export class MetaTemplateClient {
   }
 
   // ── Componentes que entiende Meta ──────────────────────────
-  buildComponents(def: TemplateDefinition, headerHandle?: string): MetaTemplateComponent[] {
+  /**
+   * `headerHandle` es el archivo de ejemplo del encabezado y `cardHandles` el de
+   * cada tarjeta del carrusel, ya subidos a Meta (Resumable Upload API).
+   */
+  buildComponents(def: TemplateDefinition, headerHandle?: string, cardHandles: string[] = []): MetaTemplateComponent[] {
     const components: MetaTemplateComponent[] = [];
 
     if (def.header) {
@@ -105,35 +143,26 @@ export class MetaTemplateClient {
         : {}),
     });
 
+    // Carrusel: solo el texto de arriba y las tarjetas (ni encabezado, ni pie,
+    // ni botones fuera de ellas).
+    if (def.cards?.length) {
+      components.push({
+        type: "CAROUSEL",
+        cards: def.cards.map((card, i) => ({
+          components: [
+            { type: "HEADER", format: card.header.format, example: { header_handle: [cardHandles[i] ?? ""] } },
+            ...(card.body?.trim() ? [{ type: "BODY", text: card.body.trim() }] : []),
+            ...(card.buttons.length ? [{ type: "BUTTONS", buttons: card.buttons.map(metaButton) }] : []),
+          ],
+        })),
+      });
+      return components;
+    }
+
     if (def.footer) components.push({ type: "FOOTER", text: def.footer });
 
     if (def.buttons.length) {
-      components.push({
-        type: "BUTTONS",
-        buttons: def.buttons.map((b) => {
-          switch (b.type) {
-            case "QUICK_REPLY":
-              return { type: "QUICK_REPLY", text: b.text };
-            case "URL":
-              return {
-                type: "URL",
-                text: b.text,
-                url: b.url,
-                ...(countVariables(b.url) > 0
-                  ? { example: [b.example ?? "ejemplo"] }
-                  : {}),
-              };
-            case "PHONE_NUMBER":
-              return {
-                type: "PHONE_NUMBER",
-                text: b.text,
-                phone_number: b.phoneNumber,
-              };
-            case "COPY_CODE":
-              return { type: "COPY_CODE", example: b.example };
-          }
-        }),
-      });
+      components.push({ type: "BUTTONS", buttons: def.buttons.map(metaButton) });
     }
 
     return components;
@@ -143,6 +172,7 @@ export class MetaTemplateClient {
   async create(
     def: TemplateDefinition,
     headerHandle?: string,
+    cardHandles: string[] = [],
   ): Promise<{ id: string; status: TemplateStatusValue }> {
     const creds = await this.requireWaba();
     const res = await fetch(
@@ -158,7 +188,7 @@ export class MetaTemplateClient {
           language: def.language,
           category: def.category,
           parameter_format: "POSITIONAL",
-          components: this.buildComponents(def, headerHandle),
+          components: this.buildComponents(def, headerHandle, cardHandles),
         }),
       },
     );

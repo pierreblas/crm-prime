@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import {
+  isSendableTemplate,
   FOLLOW_UP_BEFORE_CLOSE_MAX,
   FOLLOW_UP_BEFORE_CLOSE_MIN,
   FOLLOW_UP_MAX_STAGE_TEMPLATES,
@@ -130,7 +131,7 @@ function markPositions(moments: FollowUpMoment[]): number[] {
 /** La secuencia de seguimientos de un agente: hasta cuatro toques, cada uno con su momento y su contenido. */
 export function FollowUpsEditor({ value, onChange, vars = BUILTIN_VARS }: { value: FollowUps; onChange: (v: FollowUps) => void; vars?: PromptVar[] }) {
   const { data: templates = [] } = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates });
-  const approved = templates.filter((t) => t.status === "APPROVED");
+  const approved = templates.filter(isSendableTemplate);
   // Las etapas del embudo, para elegir otra plantilla según dónde está el cliente. En una ganada no hay seguimientos.
   const { data: allStages = [] } = useQuery({ queryKey: ["stages-ref"], queryFn: fetchStages });
   const stages = allStages.filter((st) => !st.isWon);
@@ -337,7 +338,7 @@ export function FollowUpsEditor({ value, onChange, vars = BUILTIN_VARS }: { valu
                     ))}
                   </select>
                   {!approved.length && (
-                    <span style={hint}>No tienes plantillas aprobadas. Se crean en Difusiones › Plantillas; Meta tarda unas horas en aprobarlas.</span>
+                    <span style={hint}>No tienes plantillas aprobadas. Se crean en Plantillas › WhatsApp; Meta tarda unas horas en aprobarlas.</span>
                   )}
                   <TemplateVars name={`Toque ${i + 1}`} template={template} vars={s.vars ?? []} onChange={(vars) => update(i, { vars })} />
                 </div>

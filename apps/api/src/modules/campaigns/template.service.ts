@@ -6,19 +6,22 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {
   type CreateTemplateInput,
   type SyncTemplatesResult,
   type TemplateButton,
+  type TemplateCard,
   type TemplateCategory,
   type TemplateDto,
   type TemplateHeader,
   type TemplateStatusValue,
   type TemplateVariable,
   type UpdateTemplateInput,
+  carouselButtonTypes,
   isMediaHeader,
-  validateButtons,
+  templateIdFromFlowToken,
+  templateProblem,
 } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
@@ -38,6 +41,15 @@ import {
   type TemplateDefinition,
 } from "./meta-template.client";
 import { i18n } from "../../i18n/i18n";
+import { MetaFlowClient } from "./meta-flow.client";
+import { buildFlowJson, formAnswersNote } from "./wa-form";
+
+type MediaFormat = "IMAGE" | "VIDEO" | "DOCUMENT";
+const MEDIA_WANTED: Record<MediaFormat, string> = {
+  IMAGE: "una imagen JPG o PNG",
+  VIDEO: "un video MP4",
+  DOCUMENT: "un documento (PDF, Word o Excel)",
+};
 
 @Injectable()
 export class TemplateService {
@@ -48,6 +60,8 @@ export class TemplateService {
     private readonly tenant: TenantService,
     private readonly meta: MetaTemplateClient,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
+    // Publica en Meta los formularios de los botones «Abrir formulario».
+    @Inject(MetaFlowClient) private readonly flows?: MetaFlowClient,
   ) {}
 
   async list(): Promise<TemplateDto[]> {
@@ -58,8 +72,8 @@ export class TemplateService {
   }
 
   async create(input: CreateTemplateInput): Promise<TemplateDto> {
-    const buttonsError = validateButtons(input.buttons);
-    if (buttonsError) throw new BadRequestException(buttonsError);
+    const problem = templateProblem(input);
+    if (problem) throw new BadRequestException(problem);
     this.assertVariablesMatch(input.body, input.variables);
 
     const duplicate = await this.prisma.template.findFirst({
@@ -71,22 +85,30 @@ export class TemplateService {
       );
     }
 
-    const definition: TemplateDefinition = {
-      name: input.name,
-      language: input.language,
-      category: input.category,
-      header: input.header,
-      body: input.body,
-      footer: input.footer,
-      buttons: input.buttons,
-      variables: input.variables,
-    };
-
+    const cards = input.cards ?? null;
+    let buttons = input.buttons;
     let waTemplateId: string | null = null;
     let status: TemplateStatusValue = "PENDING";
     if (input.submitToMeta) {
+      // Antes de subir nada: que no falte el archivo de ninguna tarjeta.
+      (cards ?? []).forEach((card, i) => this.assertCardFile(card, i));
       const handle = await this.headerExampleHandle(input.header);
-      const created = await this.meta.create(definition, handle);
+      const cardHandles: string[] = [];
+      for (const [i, card] of (cards ?? []).entries()) cardHandles.push(await this.cardExampleHandle(card, i));
+      // El formulario se publica antes: la plantilla lleva su id en el botón.
+      buttons = await this.publishForms(input.name, buttons);
+      const definition: TemplateDefinition = {
+        name: input.name,
+        language: input.language,
+        category: input.category,
+        header: input.header,
+        body: input.body,
+        footer: input.footer,
+        buttons,
+        cards,
+        variables: input.variables,
+      };
+      const created = await this.meta.create(definition, handle, cardHandles);
       waTemplateId = created.id;
       status = created.status;
     }
@@ -102,7 +124,8 @@ export class TemplateService {
         header: (input.header ?? undefined) as unknown as Prisma.InputJsonValue,
         body: input.body,
         footer: input.footer,
-        buttons: input.buttons as unknown as Prisma.InputJsonValue,
+        buttons: buttons as unknown as Prisma.InputJsonValue,
+        ...(cards ? { cards: cards as unknown as Prisma.InputJsonValue } : {}),
         variables: input.variables as unknown as Prisma.InputJsonValue,
         syncedAt: waTemplateId ? new Date() : null,
       },
@@ -124,10 +147,30 @@ export class TemplateService {
         input.variables ?? (existing.variables as TemplateVariable[] | null) ?? [],
       );
     }
-    if (input.buttons) {
-      const buttonsError = validateButtons(input.buttons);
-      if (buttonsError) throw new BadRequestException(buttonsError);
+    const before = (existing.buttons as TemplateButton[] | null) ?? [];
+    const merged = {
+      category: (input.category ?? existing.category) as TemplateCategory,
+      header: input.header !== undefined ? input.header : ((existing.header as TemplateHeader | null) ?? null),
+      footer: input.footer !== undefined ? input.footer : existing.footer,
+      buttons: input.buttons ?? before,
+      cards: input.cards !== undefined ? input.cards : ((existing.cards as TemplateCard[] | null) ?? null),
+    };
+    if (existing.waTemplateId) {
+      // Ya está en Meta: no se convierte en carrusel ni gana o pierde formulario.
+      const flowOf = (list: TemplateButton[]) => list.find((b) => b.type === "FLOW");
+      const oldFlow = flowOf(before);
+      if (!!existing.cards !== !!merged.cards || !!oldFlow !== !!flowOf(merged.buttons)) {
+        throw new BadRequestException(
+          "Meta no deja convertir una plantilla ya creada en carrusel, ni añadirle o quitarle el formulario: crea una plantilla nueva.",
+        );
+      }
+      // El formulario publicado no cambia: se conserva el que se aprobó.
+      if (oldFlow?.type === "FLOW") {
+        merged.buttons = merged.buttons.map((b) => (b.type === "FLOW" ? { ...b, flowId: oldFlow.flowId, form: oldFlow.form } : b));
+      }
     }
+    const problem = templateProblem(merged, { allowAuthentication: true });
+    if (problem) throw new BadRequestException(problem);
 
     const row = await this.prisma.template.update({
       where: { id },
@@ -139,7 +182,10 @@ export class TemplateService {
           ? { header: (input.header ?? undefined) as unknown as Prisma.InputJsonValue }
           : {}),
         ...(input.buttons !== undefined
-          ? { buttons: input.buttons as unknown as Prisma.InputJsonValue }
+          ? { buttons: merged.buttons as unknown as Prisma.InputJsonValue }
+          : {}),
+        ...(input.cards !== undefined
+          ? { cards: input.cards ? (input.cards as unknown as Prisma.InputJsonValue) : Prisma.DbNull }
           : {}),
         ...(input.variables !== undefined
           ? { variables: input.variables as unknown as Prisma.InputJsonValue }
@@ -182,8 +228,7 @@ export class TemplateService {
     const file = await this.storage.read(storageId);
     if (!file) throw new BadRequestException("El archivo ya no está: vuelve a subirlo.");
     if (fileKind(file.mimeType) !== header.format) {
-      const wanted = { IMAGE: "una imagen JPG o PNG", VIDEO: "un video MP4", DOCUMENT: "un documento (PDF, Word o Excel)" }[header.format];
-      throw new BadRequestException(`El encabezado de esta plantilla pide ${wanted}.`);
+      throw new BadRequestException(`El encabezado de esta plantilla pide ${MEDIA_WANTED[header.format]}.`);
     }
     const row = await this.prisma.template.update({
       where: { id },
@@ -219,9 +264,52 @@ export class TemplateService {
     }
   }
 
+  /**
+   * Las tarjetas de un carrusel, con su archivo: las que Driony no tiene
+   * guardadas se traen de Meta (las de muestra con las que se aprobó). Nunca lanza.
+   */
+  async recoverCards(id: string): Promise<TemplateCard[] | null> {
+    const t = await this.prisma.template.findUnique({ where: { id }, select: { id: true, name: true, waTemplateId: true, cards: true } });
+    const cards = (t?.cards as TemplateCard[] | null | undefined) ?? null;
+    if (!t || !cards || cards.every((c) => c.header.example) || !t.waTemplateId) return cards;
+    const key = `cards:${id}`;
+    if (Date.now() - (this.recoverTried.get(key) ?? 0) < 10 * 60_000) return cards;
+    this.recoverTried.set(key, Date.now());
+    try {
+      const parsed = parseMetaTemplate(await this.meta.get(t.waTemplateId));
+      if (!parsed.cards || parsed.cards.length !== cards.length) return cards;
+      const saved = await this.cardsToSave(parsed.cards, parsed.cardSamples, cards, t.name);
+      if (!saved || saved.every((c, i) => c.header.example === cards[i]?.header.example)) return cards;
+      await this.prisma.template.update({ where: { id }, data: { cards: saved as unknown as Prisma.InputJsonValue } });
+      return saved;
+    } catch (e) {
+      this.logger.warn(`Plantilla ${t.name}: no se pudieron traer de Meta los archivos de sus tarjetas (${(e as Error).message})`);
+      return cards;
+    }
+  }
+
+  /**
+   * La nota del chat de un formulario de Driony respondido: cada respuesta con
+   * su pregunta. null si el formulario no es de una plantilla de esta empresa.
+   */
+  async formAnswers(responseJson: string): Promise<string | null> {
+    let token: unknown;
+    try {
+      token = (JSON.parse(responseJson) as { flow_token?: unknown } | null)?.flow_token;
+    } catch {
+      return null;
+    }
+    const id = templateIdFromFlowToken(token);
+    if (!id) return null;
+    const t = await this.prisma.template.findUnique({ where: { id }, select: { buttons: true } }).catch(() => null);
+    const button = ((t?.buttons as TemplateButton[] | null | undefined) ?? []).find((b) => b.type === "FLOW");
+    return button?.type === "FLOW" && button.form ? formAnswersNote(responseJson, button.form) : null;
+  }
+
   /** Para la pantalla: la plantilla con su archivo, traído de Meta si hacía falta. */
   async withHeaderMedia(id: string): Promise<TemplateDto> {
     await this.recoverHeader(id);
+    await this.recoverCards(id);
     const t = await this.prisma.template.findUnique({ where: { id } });
     if (!t) throw new NotFoundException("Plantilla no encontrada");
     return this.toDto(t);
@@ -242,16 +330,39 @@ export class TemplateService {
     if (!isMediaHeader(header)) return header;
     const before = previous as TemplateHeader | null | undefined;
     if (isMediaHeader(before) && before.format === header.format && before.example) return { ...header, example: before.example };
-    if (!sample) return header;
+    const example = await this.sampleToStorage(header.format, sample, name, "su encabezado");
+    return example ? { ...header, example } : header;
+  }
+
+  /** Igual que el encabezado, para cada tarjeta de un carrusel. */
+  private async cardsToSave(cards: TemplateCard[] | null, samples: (string | null)[], previous: unknown, name: string): Promise<TemplateCard[] | null> {
+    if (!cards) return null;
+    const before = Array.isArray(previous) ? (previous as TemplateCard[]) : [];
+    const out: TemplateCard[] = [];
+    for (const [i, card] of cards.entries()) {
+      const old = before[i];
+      if (old?.header?.format === card.header.format && old.header.example) {
+        out.push({ ...card, header: { ...card.header, example: old.header.example } });
+        continue;
+      }
+      const example = await this.sampleToStorage(card.header.format, samples[i] ?? null, `${name}-tarjeta-${i + 1}`, `la tarjeta ${i + 1}`);
+      out.push(example ? { ...card, header: { ...card.header, example } } : card);
+    }
+    return out;
+  }
+
+  /** Baja el archivo de muestra con el que Meta aprobó la plantilla y lo guarda. Que falle no corta nada. */
+  private async sampleToStorage(format: MediaFormat, sample: string | null, name: string, what: string): Promise<string | undefined> {
+    if (!sample) return undefined;
     try {
       const file = await this.fetchSample(sample);
-      if (fileKind(file.mimeType) !== header.format) throw new Error(`es ${file.mimeType}`);
+      if (fileKind(file.mimeType) !== format) throw new Error(`es ${file.mimeType}`);
       const ext = { "image/jpeg": "jpg", "image/png": "png", "video/mp4": "mp4", "application/pdf": "pdf" }[file.mimeType] ?? "bin";
       const stored = await this.storage.save(file.buffer, file.mimeType, `${name}.${ext}`);
-      return { ...header, example: toStorageRef(stored.id) };
+      return toStorageRef(stored.id);
     } catch (e) {
-      this.logger.warn(`Plantilla ${name}: no se pudo guardar el archivo de su encabezado (${(e as Error).message})`);
-      return header;
+      this.logger.warn(`Plantilla ${name}: no se pudo guardar el archivo de ${what} (${(e as Error).message})`);
+      return undefined;
     }
   }
 
@@ -267,6 +378,7 @@ export class TemplateService {
         where: { OR: [{ waTemplateId: t.id }, { name: t.name, language: t.language }] },
       });
       const header = await this.headerToSave(parsed.header, parsed.headerSample, existing?.header, t.name);
+      const cards = await this.cardsToSave(parsed.cards, parsed.cardSamples, existing?.cards, t.name);
       const data = {
         waTemplateId: t.id,
         name: t.name,
@@ -276,7 +388,9 @@ export class TemplateService {
         header: (header ?? undefined) as unknown as Prisma.InputJsonValue,
         body: parsed.body,
         footer: parsed.footer,
-        buttons: parsed.buttons as unknown as Prisma.InputJsonValue,
+        // Meta devuelve el botón de formulario solo con su id: se conserva el formulario armado en Driony.
+        buttons: keepForms(parsed.buttons, existing?.buttons) as unknown as Prisma.InputJsonValue,
+        cards: cards ? (cards as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
         variables: parsed.variables as unknown as Prisma.InputJsonValue,
         rejectedReason: t.rejected_reason ?? null,
         readOnly: parsed.readOnly,
@@ -351,7 +465,25 @@ export class TemplateService {
         "Sube un archivo de ejemplo para el encabezado: Meta lo exige para aprobar la plantilla.",
       );
     }
-    const storageId = parseStorageRef(header.example);
+    return this.uploadExample(header.example);
+  }
+
+  /** El archivo de una tarjeta del carrusel, subido a Meta para que revise la plantilla. */
+  private async cardExampleHandle(card: TemplateCard, index: number): Promise<string> {
+    this.assertCardFile(card, index);
+    return this.uploadExample(card.header.example!, card.header.format, `La tarjeta ${index + 1}`);
+  }
+
+  private assertCardFile(card: TemplateCard, index: number): void {
+    if (!card.header.example) {
+      throw new BadRequestException(
+        `Sube ${card.header.format === "VIDEO" ? "el video" : "la imagen"} de la tarjeta ${index + 1}: Meta lo exige para aprobar el carrusel.`,
+      );
+    }
+  }
+
+  private async uploadExample(ref: string, format?: MediaFormat, who = "El encabezado"): Promise<string> {
+    const storageId = parseStorageRef(ref);
     if (!storageId) {
       throw new BadRequestException("El archivo de ejemplo no es válido.");
     }
@@ -359,11 +491,33 @@ export class TemplateService {
     if (!file) {
       throw new BadRequestException("El archivo de ejemplo ya no está disponible.");
     }
+    if (format && fileKind(file.mimeType) !== format) {
+      throw new BadRequestException(`${who} pide ${MEDIA_WANTED[format]}.`);
+    }
     return this.meta.uploadHeaderExample(
       file.buffer,
       file.mimeType,
       `ejemplo-${storageId}`,
     );
+  }
+
+  /**
+   * Publica en Meta el formulario de cada botón «Abrir formulario» que aún no
+   * lo tiene y devuelve los botones con el id del formulario puesto.
+   */
+  private async publishForms(templateName: string, buttons: TemplateButton[]): Promise<TemplateButton[]> {
+    const out: TemplateButton[] = [];
+    for (const b of buttons) {
+      if (b.type !== "FLOW" || b.flowId || !b.form) {
+        out.push(b);
+        continue;
+      }
+      if (!this.flows) throw new BadRequestException("Los formularios de WhatsApp no están disponibles en este servidor.");
+      // Meta pide nombres únicos por cuenta: el de la plantilla y un sello de tiempo.
+      const flowId = await this.flows.publish(`${templateName}_${Date.now().toString(36)}`.slice(0, 200), buildFlowJson(b.form));
+      out.push({ ...b, flowId });
+    }
+    return out;
   }
 
   /** El cuerpo no puede tener huecos sin definir ni al revés. */
@@ -395,6 +549,7 @@ export class TemplateService {
     body: string;
     footer: string | null;
     buttons: unknown;
+    cards: unknown;
     variables: unknown;
     rejectedReason: string | null;
     readOnly: boolean;
@@ -412,6 +567,7 @@ export class TemplateService {
       body: t.body,
       footer: t.footer,
       buttons: (t.buttons as TemplateButton[] | null) ?? [],
+      cards: (t.cards as TemplateCard[] | null) ?? null,
       variables: variablesOf(t.body, t.variables),
       rejectedReason: t.rejectedReason,
       readOnly: t.readOnly,
@@ -432,6 +588,23 @@ function variablesOf(body: string, stored: unknown): TemplateVariable[] {
   return namedTemplateVars(body).map((name, i) => ({ index: i + 1, label: name, name }));
 }
 
+/** Los botones que vienen de Meta, con el formulario de Driony que ya tenía cada uno. */
+export function keepForms(buttons: TemplateButton[], previous: unknown): TemplateButton[] {
+  const before = Array.isArray(previous) ? (previous as TemplateButton[]) : [];
+  return buttons.map((b) => {
+    if (b.type !== "FLOW" || b.form) return b;
+    const same = before.find((p) => p.type === "FLOW" && p.flowId === b.flowId && p.form);
+    return same?.type === "FLOW" ? { ...b, form: same.form } : b;
+  });
+}
+
+/** El enlace de muestra de un archivo de ejemplo, tal como lo devuelve Meta al leer la plantilla. */
+function sampleUrl(example: MetaTemplateComponent["example"]): string | null {
+  const handle = typeof example === "object" ? (example as { header_handle?: unknown }).header_handle : null;
+  const first = Array.isArray(handle) ? handle[0] : null;
+  return typeof first === "string" && /^https:\/\//.test(first) ? first : null;
+}
+
 /** Convierte los componentes de Meta al modelo del CRM. */
 export function parseMetaTemplate(t: MetaTemplate): {
   header: TemplateHeader | null;
@@ -440,6 +613,10 @@ export function parseMetaTemplate(t: MetaTemplate): {
   body: string;
   footer: string | null;
   buttons: TemplateButton[];
+  /** Tarjetas del carrusel; null si no lo es. */
+  cards: TemplateCard[] | null;
+  /** Enlace de la muestra de cada tarjeta, en el mismo orden. */
+  cardSamples: (string | null)[];
   variables: TemplateVariable[];
   readOnly: boolean;
 } {
@@ -448,7 +625,10 @@ export function parseMetaTemplate(t: MetaTemplate): {
   let body = "";
   let footer: string | null = null;
   const buttons: TemplateButton[] = [];
-  // Carruseles, catálogo, OTP…: el editor no los cubre, se marcan de solo lectura.
+  let cards: TemplateCard[] | null = null;
+  const cardSamples: (string | null)[] = [];
+  // Catálogo, OTP, variables en las tarjetas…: Driony no sabe editarlas ni
+  // enviarlas, se marcan de solo lectura.
   let readOnly = false;
 
   for (const c of t.components ?? []) {
@@ -460,9 +640,7 @@ export function parseMetaTemplate(t: MetaTemplate): {
       else if (format === "IMAGE" || format === "VIDEO" || format === "DOCUMENT") {
         header = { format };
         // Al leerla, Meta da un enlace; al crearla era un identificador («4::…»), que no sirve para bajarla.
-        const handle = typeof c.example === "object" ? (c.example as { header_handle?: unknown }).header_handle : null;
-        const first = Array.isArray(handle) ? handle[0] : null;
-        headerSample = typeof first === "string" && /^https:\/\//.test(first) ? first : null;
+        headerSample = sampleUrl(c.example);
       } else readOnly = true;
     } else if (type === "BODY") {
       body = c.text ?? "";
@@ -474,6 +652,11 @@ export function parseMetaTemplate(t: MetaTemplate): {
         if (parsed) buttons.push(parsed);
         else readOnly = true;
       }
+    } else if (type === "CAROUSEL") {
+      const parsed = parseCarousel(c);
+      cards = parsed.cards;
+      cardSamples.push(...parsed.samples);
+      if (parsed.readOnly) readOnly = true;
     } else if (type) {
       readOnly = true;
     }
@@ -489,7 +672,50 @@ export function parseMetaTemplate(t: MetaTemplate): {
         label: `Variable ${i + 1}`,
       }));
 
-  return { header, headerSample, body, footer, buttons, variables, readOnly };
+  return { header, headerSample, body, footer, buttons, cards, cardSamples, variables, readOnly };
+}
+
+/** Las tarjetas de un carrusel de Meta. Con variables en el texto o en el enlace, Driony no sabe enviarlas. */
+function parseCarousel(c: MetaTemplateComponent): { cards: TemplateCard[] | null; samples: (string | null)[]; readOnly: boolean } {
+  const cards: TemplateCard[] = [];
+  const samples: (string | null)[] = [];
+  let readOnly = false;
+  for (const card of c.cards ?? []) {
+    let format: "IMAGE" | "VIDEO" | null = null;
+    let sample: string | null = null;
+    let body: string | null = null;
+    const buttons: TemplateButton[] = [];
+    for (const part of card.components ?? []) {
+      const type = part.type?.toUpperCase();
+      if (type === "HEADER") {
+        const f = (part.format ?? "").toUpperCase();
+        if (f === "IMAGE" || f === "VIDEO") {
+          format = f;
+          sample = sampleUrl(part.example);
+        } else readOnly = true;
+      } else if (type === "BODY") {
+        body = part.text ?? null;
+        if (body?.includes("{{")) readOnly = true;
+      } else if (type === "BUTTONS") {
+        for (const b of part.buttons ?? []) {
+          const parsed = parseMetaButton(b);
+          const fits = parsed && (carouselButtonTypes as readonly string[]).includes(parsed.type) && !(parsed.type === "URL" && parsed.url.includes("{{"));
+          if (parsed && fits) buttons.push(parsed);
+          else readOnly = true;
+        }
+      } else if (type) {
+        readOnly = true;
+      }
+    }
+    if (!format) {
+      readOnly = true;
+      continue;
+    }
+    cards.push({ header: { format }, body, buttons });
+    samples.push(sample);
+  }
+  if (!cards.length) readOnly = true;
+  return { cards: cards.length ? cards : null, samples, readOnly };
 }
 
 function parseMetaButton(b: Record<string, unknown>): TemplateButton | null {
@@ -508,8 +734,13 @@ function parseMetaButton(b: Record<string, unknown>): TemplateButton | null {
         : null;
     case "COPY_CODE":
       return { type: "COPY_CODE", example: String(b.example ?? "") };
+    case "FLOW": {
+      // Un formulario hecho en Meta: se envía con su id, sin verlo en Driony.
+      const id = typeof b.flow_id === "string" || typeof b.flow_id === "number" ? String(b.flow_id) : "";
+      return id ? { type: "FLOW", text, flowId: id, form: null } : null;
+    }
     default:
-      return null; // OTP, FLOW, catálogo…
+      return null; // OTP, catálogo, productos…
   }
 }
 

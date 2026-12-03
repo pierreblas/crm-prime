@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  isSendableTemplate,
   EMPTY_AUDIENCE,
   variableSources,
   type CampaignAudience,
@@ -149,9 +150,9 @@ export function CampaignWizard({ onDone, preset }: { onDone: () => void; preset?
               <select style={input} value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
                 <option value="">Elige una plantilla…</option>
                 {(meta?.templates ?? []).map((t) => (
-                  <option key={t.id} value={t.id} disabled={t.status !== "APPROVED"}>
+                  <option key={t.id} value={t.id} disabled={!isSendableTemplate(t)}>
                     {t.name} ({t.language})
-                    {t.status !== "APPROVED" ? ` · ${t.status}` : ""}
+                    {t.status !== "APPROVED" ? ` · ${t.status}` : t.readOnly ? " · no se puede enviar desde Driony" : ""}
                   </option>
                 ))}
               </select>

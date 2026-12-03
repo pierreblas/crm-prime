@@ -37,7 +37,7 @@ export function FlowEmailFields({ data, patch }: { data: FlowNodeData; patch: (p
       </label>
       {templates && templates.length === 0 && (
         <p className="mail-flow__hint">
-          Todavía no hay plantillas de correo. Se crean en <Link href="/difusiones">Difusiones › Plantillas de correo</Link>.
+          Todavía no hay plantillas de correo. Se crean en <Link href="/plantillas/correo">Plantillas › Correo</Link>.
         </p>
       )}
       {lostTemplate && <p className="mail-warn">Esa plantilla se eliminó: elige otra o este bloque no enviará nada.</p>}

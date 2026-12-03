@@ -36,6 +36,8 @@ const TITLE_KEYS: Record<NavKey, string> = {
   bots: "agents",
   flows: "flows",
   campaigns: "broadcasts",
+  templates: "templates",
+  emailTemplates: "emailTemplates",
   sellers: "sellers",
   knowledge: "knowledge",
   whatsapp: "whatsapp",

@@ -36,7 +36,7 @@ Si el contacto no tenía correo, escribes la dirección y queda guardada en su f
 
 ## Plantillas de correo
 
-Se crean en **Difusiones › Plantillas de correo** (las crea quien administra; las usa todo el equipo). Llevan nombre, asunto, mensaje y adjuntos opcionales. No pasan por Meta ni esperan aprobación.
+Se crean en **Plantillas › Correo** (las crea quien administra; las usa todo el equipo). Llevan nombre, asunto, mensaje y adjuntos opcionales. No pasan por Meta ni esperan aprobación.
 
 En el asunto y el mensaje puedes usar **variables**:
 

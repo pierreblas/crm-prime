@@ -14,7 +14,7 @@ import type {
   TemplateDto,
   UpdateMetaPageInput,
 } from "@crm/shared";
-import { META_FORM_SOURCE_NAME, META_LEADS_SCOPES } from "@crm/shared";
+import { isSendableTemplate, META_FORM_SOURCE_NAME, META_LEADS_SCOPES } from "@crm/shared";
 import {
   connectMetaPages,
   convertMetaLead,
@@ -500,7 +500,7 @@ function PageRow({
     onError: (e) => toast.error((e as Error).message),
   });
 
-  const approved = templates.filter((t) => t.status === "APPROVED");
+  const approved = templates.filter(isSendableTemplate);
   // Sin fuente elegida, sus leads reciben la automática (la API la crea con el primero).
   const formSource = sources.find((s) => s.name === META_FORM_SOURCE_NAME);
   // «none» = sin oportunidad; «default» = primera etapa del embudo predeterminado.

@@ -39,7 +39,6 @@ import {
   type SendInteractiveInput,
   type SendMessageInput,
   type SendTemplateMessageInput,
-  type TemplateButton,
   type TemplateHeader,
   FILTER_NONE,
 } from "@crm/shared";
@@ -63,7 +62,7 @@ import {
   type StorageProvider,
 } from "../../infra/storage/storage.provider";
 import type { MetaReferral } from "../whatsapp/webhook.types";
-import { headerMediaFor, TemplateFillService } from "../campaigns/template-fill.service";
+import { fillableOf, headerMediaFor, TemplateFillService } from "../campaigns/template-fill.service";
 import { PipelineService } from "../pipeline/pipeline.service";
 import { PermissionsService } from "../permissions/permissions.service";
 import { fuenteAutomatica } from "../sources/fuente-automatica";
@@ -1268,14 +1267,7 @@ export class MessagingService {
         );
       }
       spec = await this.fills.build(
-        {
-          id: template.id,
-          name: template.name,
-          language: template.language,
-          header: (template.header as TemplateHeader | null) ?? null,
-          buttons: (template.buttons as TemplateButton[] | null) ?? [],
-          body: template.body,
-        },
+        fillableOf(template),
         input.fill,
         conversation.contact,
         from,

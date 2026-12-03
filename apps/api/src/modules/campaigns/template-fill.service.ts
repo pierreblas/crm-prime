@@ -4,8 +4,10 @@ import {
   fillTemplateText,
   isMediaHeader,
   namedTemplateVars,
+  templateFlowToken,
   templateVarCount,
   type TemplateButton,
+  type TemplateCard,
   type TemplateFill,
   type TemplateHeader,
   type VariableValue,
@@ -30,8 +32,39 @@ export interface FillableTemplate {
   language: string;
   header: TemplateHeader | null;
   buttons: TemplateButton[];
+  /** Tarjetas del carrusel (null o ausente si es normal). */
+  cards?: TemplateCard[] | null;
   body: string;
+  /** Importada con partes que Driony no sabe enviar: no sale. */
+  readOnly?: boolean;
 }
+
+/** Una plantilla guardada, tal como la necesita el envío. */
+export function fillableOf(t: {
+  id: string;
+  name: string;
+  language: string;
+  header: unknown;
+  buttons: unknown;
+  cards?: unknown;
+  body: string;
+  readOnly?: boolean;
+}): FillableTemplate {
+  return {
+    id: t.id,
+    name: t.name,
+    language: t.language,
+    header: (t.header as TemplateHeader | null) ?? null,
+    buttons: (t.buttons as TemplateButton[] | null) ?? [],
+    cards: (t.cards as TemplateCard[] | null | undefined) ?? null,
+    body: t.body,
+    readOnly: t.readOnly ?? false,
+  };
+}
+
+/** Cuánto se reutiliza un archivo ya subido a Meta (Meta lo guarda 30 días). */
+const MEDIA_CACHE_MS = 6 * 60 * 60_000;
+const MEDIA_CACHE_MAX = 500;
 
 export interface FillContact {
   name: string | null;
@@ -50,9 +83,16 @@ export function headerMediaFor(header: TemplateHeader | null, fill: Pick<Templat
 
 /** Los huecos obligatorios que este envío no rellena, dichos antes de que Meta los rechace con un código. */
 function missingParts(template: FillableTemplate, fill: TemplateFill): string | null {
+  if (template.readOnly) {
+    return `La plantilla «${template.name}» usa partes que Driony aún no sabe enviar (por ejemplo un catálogo, un código de verificación o variables en las tarjetas). Envíala desde el panel de Meta o crea una parecida en Plantillas › WhatsApp.`;
+  }
   const h = template.header;
   if (isMediaHeader(h) && !headerMediaFor(h, fill)) {
-    return `La plantilla «${template.name}» lleva ${MEDIA_WORD[h.format]} arriba y no tiene ningún archivo guardado. Elígelo en Difusiones › Plantillas de WhatsApp, o pulsa ahí «Importar de Meta» para traer el suyo.`;
+    return `La plantilla «${template.name}» lleva ${MEDIA_WORD[h.format]} arriba y no tiene ningún archivo guardado. Elígelo en Plantillas › WhatsApp, o pulsa ahí «Importar de Meta» para traer el suyo.`;
+  }
+  const bare = (template.cards ?? []).findIndex((c) => !c.header.example);
+  if (bare >= 0) {
+    return `La tarjeta ${bare + 1} del carrusel «${template.name}» no tiene su ${template.cards![bare]!.header.format === "VIDEO" ? "video" : "imagen"} guardada. Pulsa «Importar de Meta» en Plantillas › WhatsApp para traerla.`;
   }
   if (h?.format === "TEXT" && h.text.includes("{{") && !fill.headerText) {
     return `El encabezado de la plantilla «${template.name}» lleva una variable y este envío no trae su valor.`;
@@ -77,6 +117,9 @@ export class TemplateFillService {
     @Optional() private readonly templates?: TemplateService,
   ) {}
 
+  /** Archivos ya subidos a Meta por número: una difusión no sube el mismo archivo a cada destinatario. */
+  private readonly uploaded = new Map<string, { id: string; filename: string; at: number }>();
+
   async build(
     given: FillableTemplate,
     fill: TemplateFill,
@@ -86,7 +129,10 @@ export class TemplateFillService {
     // Una aprobada que aún no tiene su archivo guardado lo trae de Meta: quien
     // envía no tiene que volver a elegir una imagen que Meta ya aprobó.
     const recover = isMediaHeader(given.header) && !headerMediaFor(given.header, fill) && given.id && this.templates;
-    const template = recover ? { ...given, header: (await this.templates!.recoverHeader(given.id!)) ?? given.header } : given;
+    let template = recover ? { ...given, header: (await this.templates!.recoverHeader(given.id!)) ?? given.header } : given;
+    if (template.cards?.some((c) => !c.header.example) && template.id && this.templates) {
+      template = { ...template, cards: (await this.templates.recoverCards(template.id)) ?? template.cards };
+    }
     const values = [...fill.body].sort((a, b) => a.index - b.index);
     // Meta rechaza el envío si la plantilla tiene más variables de las que
     // llegan: mejor decirlo claro que dejar que falle con un código.
@@ -104,6 +150,11 @@ export class TemplateFillService {
     const bodyParams = values.map((v) => cleanTemplateParam(resolveValue(v, contact), fallbackFor(v)));
     const headerName =
       template.header?.format === "TEXT" ? namedTemplateVars(template.header.text)[0] : undefined;
+    const cards: NonNullable<TemplateSendSpec["cards"]> = [];
+    for (const card of template.cards ?? []) {
+      cards.push({ format: card.header.format, media: await this.resolveMedia(card.header.example!, fromPhoneNumberId), buttons: card.buttons });
+    }
+    const hasForm = template.buttons.some((b) => b.type === "FLOW");
 
     return {
       name: template.name,
@@ -121,12 +172,15 @@ export class TemplateFillService {
       ...(fill.headerLocation ? { headerLocation: fill.headerLocation } : {}),
       ...(media ? { headerMedia: await this.resolveMedia(media, fromPhoneNumberId) } : {}),
       urlButtonParams: fill.urlButtons,
+      ...(cards.length ? { cards } : {}),
+      ...(hasForm && template.id ? { flowToken: templateFlowToken(template.id) } : {}),
     };
   }
 
   /** Texto del cuerpo con los huecos ya sustituidos (para guardar y mostrar). */
   preview(body: string, spec: TemplateSendSpec): string {
-    return fillTemplateText(body, spec.bodyParams, spec.bodyParamNames);
+    const text = fillTemplateText(body, spec.bodyParams, spec.bodyParamNames);
+    return spec.cards?.length ? `${text}\n\n(Carrusel de ${spec.cards.length} tarjetas)` : text;
   }
 
   /**
@@ -140,6 +194,9 @@ export class TemplateFillService {
     const storageId = parseStorageRef(mediaUrl);
     if (!storageId) return { link: mediaUrl };
 
+    const key = `${fromPhoneNumberId ?? ""}:${storageId}`;
+    const cached = this.uploaded.get(key);
+    if (cached && Date.now() - cached.at < MEDIA_CACHE_MS) return { id: cached.id, filename: cached.filename };
     const file = await this.storage.read(storageId);
     if (!file) {
       throw new Error("El archivo del encabezado ya no está disponible");
@@ -150,6 +207,11 @@ export class TemplateFillService {
       storageId,
       fromPhoneNumberId,
     );
+    // Un id simulado (sin credenciales) no se guarda: no sirve para un envío real.
+    if (!id.startsWith("simulated-")) {
+      if (this.uploaded.size >= MEDIA_CACHE_MAX) this.uploaded.delete(this.uploaded.keys().next().value!);
+      this.uploaded.set(key, { id, filename: file.fileName ?? storageId, at: Date.now() });
+    }
     return { id, filename: file.fileName ?? storageId };
   }
 }

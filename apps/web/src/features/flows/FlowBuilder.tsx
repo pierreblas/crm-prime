@@ -22,6 +22,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
+  isSendableTemplate,
   type CreateFlowInput,
   type FlowAgentRef,
   type FlowBotRef,
@@ -113,7 +114,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
   const { data: templateList = [] } = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates });
   const { data: customFields = [] } = useQuery({ queryKey: ["custom-fields"], queryFn: fetchCustomFields, select: contactFieldsOnly });
   const { data: sourceList = [] } = useQuery({ queryKey: ["sources"], queryFn: fetchSources });
-  const approvedTemplates = templateList.filter((t) => t.status === "APPROVED");
+  const approvedTemplates = templateList.filter(isSendableTemplate);
   const setTriggers = (next: FlowTrigger[]) => {
     setTriggersState(next);
     markDirty();

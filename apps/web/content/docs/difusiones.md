@@ -4,7 +4,15 @@ Una difusión es un envío masivo de una **plantilla aprobada por Meta** a un se
 
 ## Plantillas
 
-En **Difusiones › Plantillas** ves las plantillas de tu cuenta de WhatsApp Business y su estado en Meta (aprobada, pendiente, rechazada). Puedes crear plantillas nuevas desde el CRM —texto con variables, encabezado con imagen o documento, botones— y enviarlas a revisión; Meta suele responder en minutos u horas.
+Las plantillas tienen su propia entrada en el menú: **Plantillas › WhatsApp** (y **Plantillas › Correo** para los correos). Ahí ves las plantillas de tu cuenta de WhatsApp Business y su estado en Meta (aprobada, pendiente, rechazada). Puedes crear plantillas nuevas desde el CRM y enviarlas a revisión; Meta suele responder en minutos u horas. Hay tres formas:
+
+- **Normal**: texto con variables, encabezado (texto, imagen, video, documento o ubicación), pie y botones.
+- **Carrusel**: un texto arriba y de **2 a 10 tarjetas** que el cliente desliza, cada una con su foto o video, un texto corto (hasta 160 caracteres) y hasta 2 botones (respuesta rápida, ir a una web o llamar). Todas las tarjetas llevan lo mismo (todas imagen o todas video, todas con texto o ninguna, los mismos botones); eso se elige una vez arriba. Meta solo admite carruseles de **Marketing**. Las tarjetas salen tal cual en cada envío: lo que cambia por contacto es el texto de arriba.
+- **Con formulario**: el botón **Abrir formulario** abre dentro de WhatsApp un formulario que armas en Driony (texto, correo, teléfono, número, fecha, una o varias opciones; hasta 20 preguntas). Las respuestas llegan al chat con cada pregunta tal cual la escribiste. Al crear la plantilla, Driony publica el formulario en Meta, y Meta pide tener la **empresa verificada** en el Business Manager y buena calidad en el número: si no lo publica, Driony te dice el motivo y no crea la plantilla. Solo en plantillas de Marketing, un formulario por plantilla; una vez creada no se puede cambiar (crea otra).
+
+Las plantillas de **autenticación** (códigos de verificación) se crean en el panel de Meta y se importan.
+
+Si importas de Meta una plantilla con partes que Driony aún no sabe enviar (un catálogo de productos, un código de verificación o variables dentro de las tarjetas), la ves en la lista con un aviso, pero no aparece para elegir en los envíos.
 
 Si la plantilla lleva una **imagen, un video o un documento arriba**, Driony guarda ese archivo con ella y lo manda siempre que el envío no elija otro: en los flujos, los seguimientos, las citas y la bienvenida de los formularios. Si la plantilla está en Meta y Driony todavía no tiene su archivo, **lo trae solo** (el de muestra con el que se aprobó) al enviarla, al abrir «Enviar plantilla» o al **Importar de Meta**; si ya tenía uno, lo conserva. En la lista ves si lo tiene; con **Subir** o **Cambiar** lo eliges tú, también en las aprobadas, porque no cambia nada en Meta. Si falta, Driony no la envía y dice por qué, en vez de que Meta la rechace.
 

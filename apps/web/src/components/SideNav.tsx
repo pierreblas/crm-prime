@@ -22,6 +22,8 @@ const SECTION_OF: Record<string, PermissionSection | undefined> = {
   bots: "automation",
   flows: "automation",
   campaigns: "automation",
+  templates: "automation",
+  emailTemplates: "automation",
   knowledge: "knowledge",
 };
 
@@ -37,6 +39,8 @@ export type NavKey =
   | "bots"
   | "flows"
   | "campaigns"
+  | "templates"
+  | "emailTemplates"
   | "sellers"
   | "knowledge"
   | "whatsapp"
@@ -52,6 +56,8 @@ type Item = {
   adminOnly?: boolean;
   /** Solo el operador del SaaS (no confundir con ADMIN de una empresa). */
   platformOnly?: boolean;
+  /** Entradas que cuelgan de esta, siempre a la vista con el menú desplegado. */
+  children?: Item[];
 };
 type Group = { labelKey: MessageKey; items: Item[] };
 
@@ -73,6 +79,16 @@ const NAV: Group[] = [
       { key: "bots", href: "/agentes", labelKey: "nav.agents", icon: "bot" },
       { key: "flows", href: "/flows", labelKey: "nav.flows", icon: "flow" },
       { key: "campaigns", href: "/difusiones", labelKey: "nav.broadcasts", icon: "megaphone" },
+      {
+        key: "templates",
+        href: "/plantillas",
+        labelKey: "nav.templates",
+        icon: "template",
+        children: [
+          { key: "templates", href: "/plantillas", labelKey: "nav.templatesWhatsapp", icon: "whatsapp" },
+          { key: "emailTemplates", href: "/plantillas/correo", labelKey: "nav.templatesEmail", icon: "mail" },
+        ],
+      },
     ],
   },
   {
@@ -189,12 +205,11 @@ export function SideNav({
           </>
         )}
         {NAV.map((group) => {
-          const items = group.items.filter(
-            (it) =>
-              (!it.adminOnly || role === "ADMIN") &&
-              (!it.platformOnly || platformAdmin) &&
-              (role === "ADMIN" || !sections || !SECTION_OF[it.key] || sections[SECTION_OF[it.key]!]),
-          );
+          const allowed = (it: Item) =>
+            (!it.adminOnly || role === "ADMIN") &&
+            (!it.platformOnly || platformAdmin) &&
+            (role === "ADMIN" || !sections || !SECTION_OF[it.key] || sections[SECTION_OF[it.key]!]);
+          const items = group.items.filter(allowed);
           if (items.length === 0) return null;
           return (
             <div key={group.labelKey}>
@@ -203,25 +218,48 @@ export function SideNav({
               ) : (
                 <div className="nav-group">{t(group.labelKey)}</div>
               )}
-              {items.map((it) => (
-                <Link
-                  key={it.key}
-                  href={it.platformOnly ? platformUrl : it.href}
-                  className={`nav-item${active === it.key ? " active" : ""}`}
-                  data-tour={`nav-${it.key}`}
-                  style={collapsed ? collapsedItem : undefined}
-                  title={collapsed ? t(it.labelKey) : undefined}
-                  onClick={() => document.body.classList.remove("nav-open")}
-                >
-                  <NavIcon name={it.icon} />
-                  {!collapsed && t(it.labelKey)}
-                  {it.key === "inbox" && unread > 0 && (
-                    <span className={`nav-badge${collapsed ? " nav-badge--dot" : ""}`} aria-label={`${unread}`}>
-                      {collapsed ? "" : unread > 99 ? "99+" : unread}
-                    </span>
-                  )}
-                </Link>
-              ))}
+              {items.map((it) => {
+                const children = (it.children ?? []).filter(allowed);
+                // Con hijos y el menú desplegado, se marca el hijo; plegado, el padre.
+                const own = children.length ? collapsed && children.some((c) => c.key === active) : active === it.key;
+                return (
+                  <div key={it.key}>
+                    <Link
+                      href={it.platformOnly ? platformUrl : it.href}
+                      className={`nav-item${own ? " active" : ""}${children.length && !collapsed ? " nav-item--parent" : ""}`}
+                      data-tour={`nav-${it.key}`}
+                      style={collapsed ? collapsedItem : undefined}
+                      title={collapsed ? t(it.labelKey) : undefined}
+                      onClick={() => document.body.classList.remove("nav-open")}
+                    >
+                      <NavIcon name={it.icon} />
+                      {!collapsed && t(it.labelKey)}
+                      {it.key === "inbox" && unread > 0 && (
+                        <span className={`nav-badge${collapsed ? " nav-badge--dot" : ""}`} aria-label={`${unread}`}>
+                          {collapsed ? "" : unread > 99 ? "99+" : unread}
+                        </span>
+                      )}
+                    </Link>
+                    {!collapsed && children.length > 0 && (
+                      <div className="nav-sub" role="group" aria-label={t(it.labelKey)}>
+                        {children.map((c) => (
+                          <Link
+                            key={c.href}
+                            href={c.href}
+                            className={`nav-item nav-item--sub${active === c.key ? " active" : ""}`}
+                            data-tour={`nav-${c.key}-sub`}
+                            aria-current={active === c.key ? "page" : undefined}
+                            onClick={() => document.body.classList.remove("nav-open")}
+                          >
+                            <NavIcon name={c.icon} />
+                            {t(c.labelKey)}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           );
         })}

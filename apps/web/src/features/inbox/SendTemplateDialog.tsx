@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { isMediaHeader, type TemplateFill, type VariableSource, type VariableValue } from "@crm/shared";
+import { isSendableTemplate, isMediaHeader, type TemplateFill, type VariableSource, type VariableValue } from "@crm/shared";
 import { fetchTemplates, sendTemplateMessage, uploadMedia } from "@/lib/bff";
 import { useHeaderMedia } from "../campaigns/useHeaderMedia";
 import { toast } from "@/lib/toast";
@@ -32,7 +32,7 @@ export function SendTemplateDialog({
     queryFn: fetchTemplates,
   });
 
-  const approved = templates.filter((t) => t.status === "APPROVED");
+  const approved = templates.filter(isSendableTemplate);
   const [templateId, setTemplateId] = useState("");
   const template = approved.find((t) => t.id === templateId) ?? null;
 
@@ -106,7 +106,7 @@ export function SendTemplateDialog({
           <p style={{ color: "var(--muted)" }}>Cargando plantillas…</p>
         ) : approved.length === 0 ? (
           <p style={{ color: "var(--muted)", fontSize: 13 }}>
-            No tienes plantillas aprobadas. Créalas en Difusiones › Plantillas y
+            No tienes plantillas aprobadas. Créalas en Plantillas › WhatsApp y
             espera la aprobación de Meta.
           </p>
         ) : (

@@ -990,6 +990,8 @@ model Template {
   body           String
   footer         String?
   buttons        Json?
+  // Carrusel: las tarjetas (archivo, texto y botones de cada una). null = normal.
+  cards          Json?
   variables      Json? // definición de variables/posiciones
   // Motivo del rechazo que informa Meta, para mostrarlo en el panel.
   rejectedReason String?

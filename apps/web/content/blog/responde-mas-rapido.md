@@ -24,5 +24,5 @@ Responder lo mismo cien veces no tiene sentido. Con las respuestas rápidas, los
 
 ## Ten en cuenta
 
-- Las plantillas se crean en **Difusiones › Plantillas** y Meta las revisa antes de que puedas usarlas; suele responder en minutos u horas.
+- Las plantillas se crean en **Plantillas › WhatsApp** y Meta las revisa antes de que puedas usarlas; suele responder en minutos u horas.
 - En cuanto el cliente contesta a la plantilla, se abren otras 24 horas para escribirle con normalidad.

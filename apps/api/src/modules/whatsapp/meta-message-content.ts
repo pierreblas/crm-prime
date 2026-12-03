@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { formAnswersNote } from "../campaigns/wa-form";
 
 /**
  * Lo que trae un mensaje de Meta, separado en dos:
@@ -64,7 +65,6 @@ const SEE_PHONE = "Míralo en la app de WhatsApp del celular.";
 /** Meta: «This message is currently unavailable». Suele ser el primer mensaje a un número con coexistencia. */
 const UNAVAILABLE_CODE = 131060;
 const MAX_NOTE = 1500;
-const MAX_FORM_FIELDS = 30;
 
 const UNSUPPORTED_KIND: Record<string, string> = {
   edit: "El cliente editó un mensaje",
@@ -83,7 +83,10 @@ const logger = new Logger("WhatsApp");
 
 const hasText = (s?: string | null): s is string => !!s?.trim();
 
-export function readMetaMessage(m: MetaContent, sender: MetaSender = "customer"): { text?: string; note?: string } {
+export function readMetaMessage(
+  m: MetaContent,
+  sender: MetaSender = "customer",
+): { text?: string; note?: string; formResponse?: string } {
   const i = m.interactive;
   const written = [
     m.text?.body,
@@ -96,7 +99,14 @@ export function readMetaMessage(m: MetaContent, sender: MetaSender = "customer")
     m.document?.caption,
   ].find(hasText);
   const note = noteFor(m, sender, !!written)?.slice(0, MAX_NOTE);
-  return { ...(written ? { text: written } : {}), ...(note ? { note } : {}) };
+  // Las respuestas tal cual: si el formulario es de Driony, la nota se vuelve a
+  // escribir con sus preguntas (lo hace quien procesa el mensaje, que sabe de qué empresa es).
+  const formResponse = sender === "customer" ? i?.nfm_reply?.response_json : undefined;
+  return {
+    ...(written ? { text: written } : {}),
+    ...(note ? { note } : {}),
+    ...(formResponse ? { formResponse: formResponse.slice(0, 20_000) } : {}),
+  };
 }
 
 function noteFor(m: MetaContent, sender: MetaSender, hasWritten: boolean): string | undefined {
@@ -114,7 +124,7 @@ function noteFor(m: MetaContent, sender: MetaSender, hasWritten: boolean): strin
     case "media_placeholder":
       return HISTORY_MEDIA_NOTE;
     case "interactive":
-      if (m.interactive?.nfm_reply) return formNote(m.interactive.nfm_reply.response_json);
+      if (m.interactive?.nfm_reply) return formAnswersNote(m.interactive.nfm_reply.response_json);
       if (m.interactive?.product) return productNote(m.interactive.product);
       break;
     default:
@@ -184,25 +194,3 @@ function productNote(p: NonNullable<NonNullable<MetaContent["interactive"]>["pro
   return [`Producto del catálogo: ${p.title ?? p.retailer_id ?? "sin nombre"}${price}`, p.url].filter(hasText).join("\n");
 }
 
-/** Respuestas de un formulario de WhatsApp: «screen_0_Nombre_0» → «Nombre». */
-function formNote(responseJson?: string): string {
-  const answers: string[] = [];
-  const walk = (value: unknown, key: string) => {
-    if (key === "flow_token" || answers.length >= MAX_FORM_FIELDS) return;
-    if (Array.isArray(value)) {
-      if (value.length) answers.push(`${label(key)}: ${value.map(String).join(", ")}`);
-    } else if (value && typeof value === "object") {
-      for (const [k, v] of Object.entries(value)) walk(v, k);
-    } else if (value !== null && value !== undefined && String(value).trim()) {
-      answers.push(`${label(key)}: ${String(value)}`);
-    }
-  };
-  const label = (key: string) =>
-    key.replace(/^screen_\d+_/, "").replace(/_\d+$/, "").replace(/_/g, " ").trim() || key;
-  try {
-    walk(JSON.parse(responseJson ?? "null"), "");
-  } catch {
-    // Un JSON roto no impide avisar de que llegó.
-  }
-  return answers.length ? `Formulario enviado:\n${answers.join("\n")}` : "Formulario enviado.";
-}

@@ -714,6 +714,25 @@ code {
   flex-shrink: 0;
 }
 
+/* Entradas que cuelgan de otra (Plantillas › WhatsApp, Correo). */
+.nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 6px 21px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+.nav-item--sub {
+  padding: 7px 10px;
+  gap: 9px;
+  font-size: 13.5px;
+}
+.nav-item--sub svg {
+  width: 16px;
+  height: 16px;
+}
+
 .nav-group {
   font-size: 12px;
   color: var(--muted);
@@ -4803,6 +4822,98 @@ code {
 .tpl-media { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 10px; background: var(--surface); font-size: 12.5px; line-height: 1.45; color: var(--muted); }
 .tpl-media > span { flex: 1 1 220px; min-width: 0; }
 .tpl-media.is-missing { background: var(--warning-soft); color: var(--text); }
+
+/* Tipo de plantilla: normal o carrusel. */
+.tpl-kind { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.tpl-kind__opt {
+  display: flex; flex-direction: column; gap: 3px; text-align: left;
+  padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--border);
+  background: transparent; color: var(--text); cursor: pointer; font: inherit;
+}
+.tpl-kind__opt strong { font-size: 14px; }
+.tpl-kind__opt span { font-size: 12.5px; color: var(--muted); }
+.tpl-kind__opt:hover { background: var(--sidebar-hover); }
+.tpl-kind__opt.is-on { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Vista previa del carrusel: tarjetas que se deslizan. */
+.tpl-carousel { display: flex; gap: 8px; overflow-x: auto; margin-top: 6px; padding-bottom: 4px; scroll-snap-type: x mandatory; }
+.tpl-carousel__card {
+  flex: 0 0 196px; scroll-snap-align: start; display: flex; flex-direction: column;
+  background: light-dark(#ffffff, #1f2c34); color: light-dark(#111b21, #e9f1ff);
+  border-radius: var(--r-sm); overflow: hidden;
+}
+.tpl-carousel__card img { display: block; width: 100%; height: 120px; object-fit: cover; }
+.tpl-carousel__media {
+  height: 120px; display: grid; place-items: center;
+  background: light-dark(rgba(0,0,0,0.08), rgba(255,255,255,0.12)); color: light-dark(#41525d, #cfe3ff);
+}
+.tpl-carousel__text { padding: 8px 10px 4px; font-size: 13px; white-space: pre-wrap; }
+.tpl-carousel__buttons { display: flex; flex-direction: column; margin-top: auto; }
+.tpl-carousel__button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 10px; font-size: 13px;
+  color: light-dark(#00699c, #53bdeb); border-top: 1px solid light-dark(rgba(0,0,0,0.08), rgba(255,255,255,0.1));
+}
+
+/* Editor de las tarjetas del carrusel. */
+.crs { display: flex; flex-direction: column; gap: 12px; }
+.crs__shape { display: grid; grid-template-columns: minmax(160px, 220px) 1fr; gap: 12px; }
+.crs__chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.crs__chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; border-radius: 999px;
+  background: var(--accent-soft); border: 1px solid var(--border); font-size: 13px;
+}
+.crs__chip button { display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px; }
+.crs__card { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.crs__card-head { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; }
+.crs__card-body { display: flex; gap: 10px; flex-wrap: wrap; }
+.crs__media {
+  flex: 0 0 120px; height: 104px; border-radius: var(--r-sm); overflow: hidden; cursor: pointer;
+  border: 1px dashed var(--border); display: grid; place-items: center; background: var(--surface);
+}
+.crs__media.has-file { border-style: solid; }
+.crs__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.crs__media-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); text-align: center; padding: 6px; overflow-wrap: anywhere; }
+.crs__media:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.crs__card-fields { flex: 1 1 260px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.crs__btn { display: flex; gap: 8px; flex-wrap: wrap; }
+.crs__count { font-size: 12px; color: var(--muted); text-align: right; }
+.crs__note { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+/* Constructor del formulario de WhatsApp. */
+.agenda-dialog.waf { width: 900px; }
+.agenda-dialog__body.waf__body { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+.waf__edit { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.waf__fields { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.waf__hint { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.waf__q { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.waf__q-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.waf__q-tools button { padding: 6px 10px; }
+.waf__options { display: flex; flex-direction: column; gap: 6px; padding-left: 4px; }
+.waf__check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+.waf__mark { width: 14px; height: 14px; flex: none; border: 2px solid var(--muted); border-radius: 50%; display: inline-block; }
+.waf__mark.is-box { border-radius: 3px; }
+.waf__problem { margin-right: auto; color: var(--danger); font-size: 13px; }
+.waf__preview { flex: 0 1 300px; position: sticky; top: 0; }
+.waf-phone {
+  border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden;
+  background: light-dark(#ffffff, #111b21); color: light-dark(#111b21, #e9edef); display: flex; flex-direction: column; max-height: 520px;
+}
+.waf-phone__bar { display: flex; align-items: center; gap: 10px; padding: 12px 14px; font-weight: 600; font-size: 14px; border-bottom: 1px solid light-dark(#e9edef, #222d34); }
+.waf-phone__body { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+.waf-phone__intro { margin: 0; font-size: 13px; color: light-dark(#54656f, #aebac1); }
+.waf-phone__label { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.waf-phone__label span { font-weight: 400; color: light-dark(#54656f, #aebac1); }
+.waf-phone__option { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 0; }
+.waf-phone__input {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px;
+  color: light-dark(#54656f, #aebac1); border: 1px solid light-dark(#d1d7db, #374248); border-radius: 8px; padding: 10px 12px;
+}
+.waf-phone__input.is-tall { min-height: 64px; align-items: flex-start; }
+.waf-phone__submit { margin: 10px 14px 14px; padding: 10px; border-radius: 999px; text-align: center; font-weight: 600; font-size: 14px; background: #1daa61; color: #fff; }
+@media (max-width: 720px) {
+  .crs__shape { grid-template-columns: 1fr; }
+  .waf__preview { position: static; flex-basis: 100%; }
+}
 /* Motivo de un envío fallido, bajo el mensaje. */
 .msg-failed { margin: 4px 0 0; padding: 6px 8px; background: var(--danger-soft); color: var(--text); font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
 .origin__label { font-size: 11px; color: var(--muted); }

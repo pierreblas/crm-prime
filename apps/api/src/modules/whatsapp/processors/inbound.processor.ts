@@ -155,6 +155,9 @@ export class InboundProcessor extends WorkerHost {
       mediaUrl = media.url;
     }
 
+    // Un formulario armado en Driony vuelve con sus preguntas tal como se escribieron.
+    const note = data.formResponse ? ((await this.templates.formAnswers(data.formResponse)) ?? data.note) : data.note;
+
     await this.messaging.handleInbound({
       from: data.from,
       name: data.name,
@@ -163,7 +166,7 @@ export class InboundProcessor extends WorkerHost {
       waMessageId: data.waMessageId,
       type: data.type,
       text: data.text,
-      note: data.note,
+      note,
       mediaUrl,
       channelPhoneNumberId: data.channelPhoneNumberId,
       // Anuncio Click-to-WhatsApp que originó la conversación.

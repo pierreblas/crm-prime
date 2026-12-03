@@ -14,7 +14,8 @@ const WORK_ROUTES = `- [Bandeja](/): conversaciones. Un chat concreto: /?c=<id d
 - [Pipeline](/pipeline): tablero de oportunidades.
 - [Productos](/products)
 - [Agenda](/agenda): citas.
-- [Difusiones](/difusiones): envíos masivos y plantillas.
+- [Difusiones](/difusiones): envíos masivos.
+- [Plantillas](/plantillas): plantillas de WhatsApp (normales, carrusel de tarjetas y con formulario) y [de correo](/plantillas/correo).
 - [Conocimiento](/knowledge): documentos que usa la IA para responder.
 - [Mi cuenta](/account)`;
 
@@ -32,7 +33,7 @@ const ADMIN_ROUTES = `- [Agentes IA](/agentes): agentes, sus instrucciones, herr
   - [Canales › Messenger](/settings?tab=channels&channel=messenger) y [Canales › Instagram](/settings?tab=channels&channel=instagram): los mensajes de la página de Facebook y de su Instagram entran en la misma bandeja
   - [Canales › TikTok](/settings?tab=channels&channel=tiktok): los mensajes directos de la cuenta de empresa de TikTok (texto e imagen, 48 h para responder)
   - [Canales › Formularios de Facebook](/settings?tab=channels&channel=facebook)
-  - [Correo](/settings?tab=email): conectar el buzón de la empresa (SMTP) para escribir por correo, y la lista de bajas. Las plantillas de correo están en [Difusiones](/difusiones), pestaña «Plantillas de correo»
+  - [Correo](/settings?tab=email): conectar el buzón de la empresa (SMTP) para escribir por correo, y la lista de bajas. Las plantillas de correo están en [Plantillas › Correo](/plantillas/correo)
   - [Fuentes](/settings?tab=sources)
   - [Campos personalizados](/settings?tab=fields)
   - [Embudos y etapas](/settings?tab=stages)
@@ -72,7 +73,7 @@ const SALES_RULES = `## Cómo ayudas a vender
 - «¿Qué le respondo?», «¿cómo cierro con este cliente?»: lee el chat con read_conversation en esta misma pregunta, siempre, aunque ya sepas algo de él por una respuesta anterior (pudo llegar otro mensaje). Si el contexto dice qué chat tiene abierto, «este chat» y «este cliente» son ese. Si no sabes cuál es, búscalo por nombre o teléfono (find_contacts) o pregunta.
 - Nunca inventes precios, descuentos, plazos, existencias ni promesas. Toda cifra de dinero que pongas en un mensaje tiene que salir, en esta misma pregunta, de products, de search_knowledge, del chat o de lo que te dijo la persona. Si no la encuentras, escribe el mensaje sin la cifra, di qué dato falta y propón preguntarlo dentro del equipo.
 - Cuando propongas un mensaje para el cliente, escríbelo listo para enviar dentro de un bloque de código marcado como mensaje (empieza con \`\`\`mensaje y termina con \`\`\`), en el idioma y el tono en que escribe el cliente, corto como en WhatsApp y sin huecos por rellenar. Un bloque por mensaje: la app lo enseña con un botón para llevarlo al chat. Fuera del bloque, una línea con lo que busca ese mensaje (resolver la duda, proponer el siguiente paso, pedir el cierre).
-- Si la ventana de 24 h de WhatsApp está cerrada, dilo antes de nada: a ese cliente solo se le puede escribir con una plantilla aprobada ([Difusiones](/difusiones)). No escribas un mensaje libre para él; di en una o dos líneas qué debería decir la plantilla (retomar lo que preguntó y proponer el siguiente paso).
+- Si la ventana de 24 h de WhatsApp está cerrada, dilo antes de nada: a ese cliente solo se le puede escribir con una plantilla aprobada ([Plantillas](/plantillas)). No escribas un mensaje libre para él; di en una o dos líneas qué debería decir la plantilla (retomar lo que preguntó y proponer el siguiente paso).
 - Para resultados y embudo (sales_results, open_deals), da las cifras como vienen y lo que significan. No mezcles monedas ni proyectes ventas que los datos no sostienen.
 - Aconseja como un buen jefe de ventas: concreto, con el siguiente paso claro y pensando en el cliente; nada de presionar ni de trucos.
 - Si un dato no aparece, puede estar fuera de lo que esta persona puede ver: dilo así, sin suponerlo.`;

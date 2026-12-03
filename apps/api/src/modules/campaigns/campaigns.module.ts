@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { TemplateService } from "./template.service";
 import { MetaTemplateClient } from "./meta-template.client";
+import { MetaFlowClient } from "./meta-flow.client";
 import { TemplateFillService } from "./template-fill.service";
 import { CampaignService } from "./campaign.service";
 import { CampaignProcessor } from "./campaign.processor";
@@ -13,6 +14,7 @@ import { WhatsappProviderModule } from "../whatsapp/whatsapp-provider.module";
   providers: [
     TemplateService,
     MetaTemplateClient,
+    MetaFlowClient,
     TemplateFillService,
     CampaignService,
     CampaignProcessor,

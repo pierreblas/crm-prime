@@ -23,14 +23,12 @@ import {
   type CampaignTestInput,
   type CreateCampaignInput,
   type RecipientStatus,
-  type TemplateButton,
-  type TemplateHeader,
   type UpdateCampaignInput,
 } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { currentOrgId } from "../../infra/tenant/tenant.context";
 import { QUEUE_CAMPAIGN } from "../../infra/queue/queue.constants";
-import { TemplateFillService, normalizeFill } from "./template-fill.service";
+import { fillableOf, TemplateFillService, normalizeFill } from "./template-fill.service";
 import { TemplateService } from "./template.service";
 import { PlansService } from "../plans/plans.service";
 import { WHATSAPP_PROVIDER, type WhatsAppProvider } from "../whatsapp/whatsapp-provider.interface";
@@ -248,14 +246,7 @@ export class CampaignService {
     const phone = `+${digits}`;
     // Las variables que vienen del contacto se rellenan como si fuera uno llamado «Prueba».
     const spec = await this.fills.build(
-      {
-        id: template.id,
-        name: template.name,
-        language: template.language,
-        header: (template.header as TemplateHeader | null) ?? null,
-        buttons: (template.buttons as TemplateButton[] | null) ?? [],
-        body: template.body,
-      },
+      fillableOf(template),
       normalizeFill(input.fill),
       { name: "Prueba", phone },
       channel?.phoneNumberId,
