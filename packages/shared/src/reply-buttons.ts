@@ -77,9 +77,11 @@ export function optionsNote(options: string[]): string {
   return options.length ? `[Botones: ${options.join(" · ")}]` : "";
 }
 
-const OPTIONS_NOTE_LINE = /^[ \t]*\[Botones:[^\]\n]*\][ \t]*$/gimu;
+// Sola en su línea o pegada al final de una («¿Te agendo una cita? [botones: Sí / No]»):
+// el modelo la copia de los ejemplos de sus instrucciones de las dos formas.
+const OPTIONS_NOTE_LINE = /[ \t]*\[Botones:[^\]\n]*\][ \t]*$/gimu;
 
-/** El texto sin líneas «[Botones: …]»: nunca deben llegar al cliente ni volver al agente. */
+/** El texto sin la nota «[Botones: …]»: nunca debe llegar al cliente ni volver al agente. */
 export function stripOptionsNote(text: string): string {
   return text.replace(OPTIONS_NOTE_LINE, "").replace(/\n{3,}/g, "\n\n").trim();
 }

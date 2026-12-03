@@ -1,4 +1,4 @@
-import { PAYMENT_METHODS_TOOL } from "@crm/shared";
+import { PAYMENT_METHODS_TOOL, stripOptionsNote } from "@crm/shared";
 
 /**
  * Lo que escribe el agente, revisado antes de que salga. Un modelo tiene que
@@ -84,7 +84,11 @@ function withoutCaptions(text: string, captions: string[]): string {
  */
 export function checkReply(raw: string, sent: string[] | null): CheckedReply {
   const marked = NO_REPLY_MARK.test(raw);
-  const clean = raw.replace(new RegExp(NO_REPLY_MARK.source, "gi"), "").trim();
+  // «[Botones: Sí · No]» es cómo el modelo anota los botones que ofrecería; no es
+  // texto para el cliente. Se quita aquí, por donde pasa todo lo que escribe el
+  // agente: la respuesta lo hacía por su cuenta y el seguimiento redactado por la
+  // IA no, y a un cliente le llegó la línea tal cual, dos veces.
+  const clean = stripOptionsNote(raw.replace(new RegExp(NO_REPLY_MARK.source, "gi"), ""));
   if (!clean) return sent ? { kind: "silent" } : { kind: "note" };
   if (wrapped(clean)) return sent && marked ? { kind: "silent" } : { kind: "note" };
 

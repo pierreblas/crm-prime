@@ -363,3 +363,33 @@ test("el agente recibe lo que el cliente respondió en el formulario de su lead 
   await b.service.suggest("cv1");
   assert.ok(!String(b.calls[0]!.systemDynamic).includes("Datos de este lead"));
 });
+
+// ── «[Botones: …]» escrito como texto ─────────────────────────
+// A un cliente real le llegaron dos seguimientos con esta línea al final:
+// «[Botones: «Sí, sepárame» / «Tengo dudas»]». La respuesta normal ya la quitaba;
+// el seguimiento que redacta la IA, no. Ahora se quita en el último control por
+// el que pasa todo lo que escribe el agente.
+const BUTTONS_AS_TEXT = "¿Quieres que revise algún punto del temario o prefieres separar tu cupo?\n\n[Botones: «Sí, sepárame» / «Tengo dudas»]";
+
+test("la línea «[Botones: …]» no es parte del mensaje, la escriba donde la escriba", () => {
+  const question = "¿Quieres que revise algún punto del temario o prefieres separar tu cupo?";
+  assert.deepEqual(checkReply(BUTTONS_AS_TEXT, null), { kind: "text", text: question });
+  // Pegada al final de la pregunta, como en los ejemplos de las instrucciones.
+  assert.deepEqual(checkReply("¿Te agendo una cita? [botones: Sí, agéndame / Tengo dudas]", null), { kind: "text", text: "¿Te agendo una cita?" });
+  // Sola no es un mensaje.
+  assert.deepEqual(checkReply("[Botones: Sí · No]", null), { kind: "note" });
+  assert.deepEqual(checkReply("[Botones: Sí · No]", [CAPTION]), { kind: "silent" });
+  // Lo que solo se le parece se queda.
+  const kept = "Pulsa el botón de abajo [Botones son opcionales] y seguimos.";
+  assert.deepEqual(checkReply(kept, null), { kind: "text", text: kept });
+});
+
+test("un seguimiento redactado por la IA sale sin la línea de botones; si era solo eso, no sale", async () => {
+  const draft = async (t: string) => {
+    const a = agent({ tools: [], replies: [text(t)] });
+    a.service.followUpFacts = async () => "";
+    return a.service.draftFollowUp("cv1", "Pregúntale si pudo ver el temario");
+  };
+  assert.equal(await draft(BUTTONS_AS_TEXT), "¿Quieres que revise algún punto del temario o prefieres separar tu cupo?");
+  assert.equal(await draft("[Botones: «Sí, sepárame» / «Tengo dudas»]"), null);
+});
