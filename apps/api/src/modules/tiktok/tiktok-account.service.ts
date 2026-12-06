@@ -7,7 +7,7 @@ import { runInOrg, runUnscoped } from "../../infra/tenant/tenant.context";
 import { OneTimeTicketService } from "../../infra/tickets/one-time-ticket.service";
 import { env } from "../../common/utils/env";
 import { publicApiBase } from "../../common/utils/public-api-base";
-import { TikTokClient } from "../messaging/tiktok.client";
+import { sealTikTokToken, TikTokClient } from "../messaging/tiktok.client";
 import { fuenteAutomatica } from "../sources/fuente-automatica";
 
 const PROPOSITO = "tiktok-connect";
@@ -103,8 +103,8 @@ export class TikTokAccountService {
               username: details.username,
               displayName: details.displayName,
               avatarUrl: details.avatarUrl,
-              accessToken: tokens.accessToken,
-              refreshToken: tokens.refreshToken,
+              accessToken: sealTikTokToken(tokens.accessToken),
+              refreshToken: sealTikTokToken(tokens.refreshToken),
               tokenExpiresAt: tokens.tokenExpiresAt,
               refreshExpiresAt: tokens.refreshExpiresAt,
               status: "connected",
@@ -114,8 +114,8 @@ export class TikTokAccountService {
               username: details.username ?? undefined,
               displayName: details.displayName ?? undefined,
               avatarUrl: details.avatarUrl ?? undefined,
-              accessToken: tokens.accessToken,
-              refreshToken: tokens.refreshToken,
+              accessToken: sealTikTokToken(tokens.accessToken),
+              refreshToken: sealTikTokToken(tokens.refreshToken),
               tokenExpiresAt: tokens.tokenExpiresAt,
               refreshExpiresAt: tokens.refreshExpiresAt,
               status: "connected",

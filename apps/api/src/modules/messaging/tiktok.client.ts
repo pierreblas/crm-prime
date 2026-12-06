@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { TIKTOK_SCOPES } from "@crm/shared";
 import { env } from "../../common/utils/env";
+import { decryptSecret, encryptSecret } from "../../common/utils/secret-box";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 
 /**
@@ -40,6 +41,21 @@ export class TikTokApiError extends Error {
 type TikTokEnvelope<T> = { code?: number; message?: string; request_id?: string; data?: T };
 
 const TOKEN_MARGIN_MS = 5 * 60_000;
+
+/**
+ * Los tokens de cada cuenta se guardan cifrados (AES-GCM, como las claves de
+ * IA). Uno guardado sin cifrar, de antes del cifrado, se lee tal cual y queda
+ * cifrado en la siguiente renovación (los de TikTok empiezan por «act.» o
+ * «rft.», nunca por «v1:»). null = cifrado con otro secreto (cambió
+ * APP_ENCRYPTION_KEY): hay que volver a conectar la cuenta.
+ */
+export function sealTikTokToken(token: string): string {
+  return encryptSecret(token);
+}
+
+export function openTikTokToken(stored: string): string | null {
+  return stored.startsWith("v1:") ? decryptSecret(stored) : stored;
+}
 const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 
 @Injectable()
@@ -128,19 +144,28 @@ export class TikTokClient {
    * «volver a autorizar» y el envío falla con un mensaje que lo dice.
    */
   async validToken(acc: { id: string; accessToken: string; refreshToken: string; tokenExpiresAt: Date; refreshExpiresAt: Date }): Promise<string> {
-    if (acc.tokenExpiresAt.getTime() - TOKEN_MARGIN_MS > Date.now()) return acc.accessToken;
+    if (acc.tokenExpiresAt.getTime() - TOKEN_MARGIN_MS > Date.now()) {
+      const access = openTikTokToken(acc.accessToken);
+      if (access) return access;
+    }
     const expiredMsg = "La autorización de TikTok caducó: vuelve a conectar la cuenta en Ajustes › Canales › TikTok.";
     if (acc.refreshExpiresAt.getTime() <= Date.now()) {
       await this.markReauth(acc.id, expiredMsg);
       throw new TikTokApiError(expiredMsg, null);
     }
+    const refreshToken = openTikTokToken(acc.refreshToken);
+    if (!refreshToken) {
+      const unreadableMsg = "No se pudo leer la autorización guardada de TikTok: vuelve a conectar la cuenta en Ajustes › Canales › TikTok.";
+      await this.markReauth(acc.id, unreadableMsg);
+      throw new TikTokApiError(unreadableMsg, null);
+    }
     try {
-      const t = await this.refresh(acc.refreshToken);
+      const t = await this.refresh(refreshToken);
       await this.prisma.tikTokAccount.update({
         where: { id: acc.id },
         data: {
-          accessToken: t.accessToken,
-          refreshToken: t.refreshToken,
+          accessToken: sealTikTokToken(t.accessToken),
+          refreshToken: sealTikTokToken(t.refreshToken),
           tokenExpiresAt: t.tokenExpiresAt,
           refreshExpiresAt: t.refreshExpiresAt,
           status: "connected",

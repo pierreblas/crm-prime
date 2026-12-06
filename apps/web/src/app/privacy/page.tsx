@@ -110,7 +110,8 @@ export default function PrivacyPage() {
           <strong>Cuentas de TikTok.</strong> Al conectar una cuenta de empresa
           de TikTok guardamos su identificador, nombre de usuario, nombre
           visible y foto de perfil, y los tokens de acceso que TikTok emite
-          para leer y responder sus mensajes directos.
+          para leer y responder sus mensajes directos. Los tokens se guardan
+          cifrados.
         </p>
         <p>
           <strong>Inteligencia artificial.</strong> Cuando la empresa activa un
@@ -161,7 +162,7 @@ export default function PrivacyPage() {
         </p>
         <ul>
           <li>Solo pedimos los permisos del perfil básico de la cuenta y de sus mensajes directos (leerlos, responderlos y gestionarlos).</li>
-          <li>Los tokens de acceso se eliminan al desconectar la cuenta desde el panel.</li>
+          <li>Los tokens de acceso se guardan cifrados y se eliminan al desconectar la cuenta desde el panel.</li>
           <li>La empresa puede retirar el acceso en cualquier momento desde Driony (desconectar).</li>
         </ul>
       </Section>
@@ -227,7 +228,7 @@ export default function PrivacyPage() {
       <Section id="seguridad" title="10. Seguridad">
         <ul>
           <li>Cifrado en tránsito (HTTPS/TLS) en todas las conexiones.</li>
-          <li>Tokens de Meta y claves de IA cifrados en la base de datos.</li>
+          <li>Tokens de Meta y de TikTok y claves de IA cifrados en la base de datos.</li>
           <li>Contraseñas con hash bcrypt; sesiones con tokens de corta vida y rotación.</li>
           <li>Aislamiento entre empresas también en la base de datos: cada consulta queda limitada a la empresa que la hace.</li>
           <li>Acceso al panel por roles, y registro de las acciones de la IA.</li>
