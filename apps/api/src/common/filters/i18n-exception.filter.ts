@@ -7,7 +7,8 @@ import {
   type ExceptionFilter,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { resolveLocale, translateMessage } from "../../i18n/i18n";
+import { STATUS_CODES } from "node:http";
+import { isI18nMessage, resolveLocale, translateMessage } from "../../i18n/i18n";
 
 /**
  * Traduce el mensaje de cada error al idioma que pide el cliente
@@ -44,6 +45,19 @@ export class I18nExceptionFilter implements ExceptionFilter {
       res.status(status).json({
         statusCode: status,
         message: translateMessage(body, locale),
+      });
+      return;
+    }
+
+    // Lanzado como `new XException(i18n(...))`: el cuerpo ES el mensaje marcado,
+    // sin `message` dentro. Se responde con la forma que da Nest a un texto
+    // (message, error, statusCode); si no, saldría la clave interna tal cual.
+    if (isI18nMessage(body)) {
+      const error = STATUS_CODES[status];
+      res.status(status).json({
+        message: translateMessage(body, locale),
+        ...(error ? { error } : {}),
+        statusCode: status,
       });
       return;
     }

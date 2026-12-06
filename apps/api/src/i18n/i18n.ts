@@ -36,7 +36,7 @@ export function i18n(
   return { i18n: key, params };
 }
 
-function isI18nMessage(value: unknown): value is I18nMessage {
+export function isI18nMessage(value: unknown): value is I18nMessage {
   return (
     typeof value === "object" &&
     value !== null &&
