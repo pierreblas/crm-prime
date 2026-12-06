@@ -221,3 +221,27 @@ test("un lead que entra queda guardado con la empresa de su página", async () =
   // Y desde la otra empresa no existe.
   await ctx.runInOrg(acme.id, async () => assert.equal(await prisma.metaLead.findUnique({ where: { leadgenId: "lg_nuevo" } }), null));
 });
+
+// ── Lo que cuelga de un chat ────────────────────────────────────
+// Las notas (y las acciones de la IA) no llevan empresa: se alcanzan por el id
+// del chat. Hasta el 2026-12-06 el guardia dejaba pasar al administrador sin
+// mirar de quién era ese chat.
+
+test("con el id de un chat de otra empresa, ni el administrador llega a sus notas", async () => {
+  const { PermissionsService } = await import("../src/modules/permissions/permissions.service");
+  const { ConversationAccessGuard } = await import("../src/modules/permissions/conversation-access.guard");
+
+  const admin = await plain.user.create({ data: { orgId: acme.id, email: "admin@acme.test", passwordHash: "x", name: "Admin de Acme", role: "ADMIN" } });
+  const autora = await plain.user.create({ data: { orgId: globex.id, email: "ana@globex.test", passwordHash: "x", name: "Ana de Globex", role: "ADMIN" } });
+  const propio = await plain.conversation.create({ data: { orgId: acme.id, contactId: (await plain.contact.findFirst({ where: { orgId: acme.id } })).id } });
+  const ajeno = await plain.conversation.create({ data: { orgId: globex.id, contactId: contactoGlobex.id } });
+  await plain.note.create({ data: { conversationId: ajeno.id, authorId: autora.id, body: "El cliente debe 3 cuotas" } });
+
+  const guard = new ConversationAccessGuard(new PermissionsService(prisma));
+  const request = (id: string) =>
+    ({ switchToHttp: () => ({ getRequest: () => ({ user: { sub: admin.id, org: acme.id, role: "ADMIN" }, params: { id }, route: { path: "/api/v1/conversations/:id/notes" }, body: {} }) }) }) as never;
+
+  // Su chat pasa; el de la otra empresa, para él, no existe.
+  assert.equal(await guard.canActivate(request(propio.id)), true);
+  await assert.rejects(() => guard.canActivate(request(ajeno.id)), /Conversación no encontrada/);
+});

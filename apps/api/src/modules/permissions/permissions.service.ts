@@ -87,23 +87,27 @@ export class PermissionsService {
     throw new ForbiddenException(`No tienes acceso a ${SECTION_LABELS[section].toLowerCase()}. Pídeselo a un administrador.`);
   }
 
-  /** La conversación existe y entra en el alcance del usuario; si no, 403 (no 404: existe, pero no es suya). */
-  async assertConversation(userId: string, conversationId: string): Promise<void> {
-    const scope = await this.conversationWhere(userId);
-    if (!scope) return;
-    const found = await this.prisma.conversation.findFirst({ where: { id: conversationId, ...scope }, select: { id: true } });
-    if (!found) {
+  /**
+   * La conversación existe EN SU EMPRESA y entra en el alcance del usuario.
+   * Fuera de su alcance, 403 (existe, pero no es suya); si no es de su empresa
+   * o no existe, 404. `admin` ahorra leer los permisos: no tiene alcance, pero
+   * la comprobación de empresa se hace igual (la pone el filtro por empresa de
+   * la consulta).
+   */
+  async assertConversation(userId: string, conversationId: string, admin = false): Promise<void> {
+    const scope = admin ? null : await this.conversationWhere(userId);
+    const found = await this.prisma.conversation.findFirst({ where: { id: conversationId, ...(scope ?? {}) }, select: { id: true } });
+    if (found) return;
+    if (scope) {
       const exists = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { id: true } });
-      if (!exists) throw new NotFoundException("Conversación no encontrada");
-      throw new ForbiddenException("Esta conversación no está en tu alcance");
+      if (exists) throw new ForbiddenException("Esta conversación no está en tu alcance");
     }
+    throw new NotFoundException("Conversación no encontrada");
   }
 
-  async assertMessageConversation(userId: string, messageId: string): Promise<void> {
-    const scope = await this.conversationWhere(userId);
-    if (!scope) return;
+  async assertMessageConversation(userId: string, messageId: string, admin = false): Promise<void> {
     const m = await this.prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true } });
     if (!m) throw new NotFoundException("Mensaje no encontrado");
-    await this.assertConversation(userId, m.conversationId);
+    await this.assertConversation(userId, m.conversationId, admin);
   }
 }

@@ -15,7 +15,11 @@ before(async () => {
   ({ PermissionsService } = await import("../src/modules/permissions/permissions.service"));
 });
 
-function service(user: { role: string; permissions?: unknown; sources?: string[] }, conversations: Array<{ id: string; assignedAgentId: string | null; sourceId: string | null }> = []) {
+function service(
+  user: { role: string; permissions?: unknown; sources?: string[] },
+  conversations: Array<{ id: string; assignedAgentId: string | null; sourceId: string | null }> = [],
+  opts: { noMessage?: boolean } = {},
+) {
   const prisma = {
     user: { findUnique: async () => ({ role: user.role, permissions: user.permissions ?? null, sources: (user.sources ?? []).map((sourceId) => ({ sourceId })) }) },
     conversation: {
@@ -28,7 +32,7 @@ function service(user: { role: string; permissions?: unknown; sources?: string[]
       },
       findUnique: async ({ where }: { where: { id: string } }) => (conversations.some((x) => x.id === where.id) ? { id: where.id } : null),
     },
-    message: { findUnique: async () => ({ conversationId: "c1" }) },
+    message: { findUnique: async () => (opts.noMessage ? null : { conversationId: "c1" }) },
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return new PermissionsService(prisma as any);
@@ -82,6 +86,70 @@ test("una conversación fuera del alcance es 403; una inexistente, 404", async (
   await assert.rejects(() => svc.assertConversation("u1", "c2"), /no está en tu alcance/);
   await assert.rejects(() => svc.assertConversation("u1", "nope"), /no encontrada/);
   await assert.doesNotReject(() => svc.assertMessageConversation("u1", "m1"), "el mensaje de c1 es suyo");
+});
+
+test("un chat que no es de la empresa es 404 también para el administrador y para quien ve todo", async () => {
+  // La base simulada solo conoce los chats de la empresa de quien llama, como el filtro por empresa de verdad:
+  // el id de un chat de otra empresa simplemente no aparece.
+  const convs = [{ id: "c1", assignedAgentId: "u2", sourceId: "s1" }];
+
+  const admin = service({ role: "ADMIN" }, convs);
+  await assert.doesNotReject(() => admin.assertConversation("u1", "c1", true));
+  await assert.rejects(() => admin.assertConversation("u1", "chat-de-otra-empresa", true), /no encontrada/);
+
+  const todo = service({ role: "AGENT", permissions: { scope: "all" } }, convs);
+  await assert.doesNotReject(() => todo.assertConversation("u1", "c1"));
+  await assert.rejects(() => todo.assertConversation("u1", "chat-de-otra-empresa"), /no encontrada/);
+
+  // Por mensaje: uno que no existe en su empresa tampoco abre nada.
+  const ajeno = service({ role: "ADMIN" }, convs, { noMessage: true });
+  await assert.rejects(() => ajeno.assertMessageConversation("u1", "mensaje-de-otra-empresa", true), /no encontrado/);
+  const ajenoTodo = service({ role: "AGENT", permissions: { scope: "all" } }, convs, { noMessage: true });
+  await assert.rejects(() => ajenoTodo.assertMessageConversation("u1", "mensaje-de-otra-empresa"), /no encontrado/);
+});
+
+test("el guardia de conversaciones comprueba el chat también cuando llama un administrador", async () => {
+  const { ConversationAccessGuard } = await import("../src/modules/permissions/conversation-access.guard");
+  const seen: unknown[][] = [];
+  const perms = {
+    assertConversation: async (...args: unknown[]) => void seen.push(["chat", ...args]),
+    assertMessageConversation: async (...args: unknown[]) => void seen.push(["mensaje", ...args]),
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const guard = new ConversationAccessGuard(perms as any);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const run = (req: Record<string, unknown>) => guard.canActivate({ switchToHttp: () => ({ getRequest: () => req }) } as any);
+  const admin = { sub: "u1", org: "o1", role: "ADMIN" };
+  const seller = { sub: "u2", org: "o1", role: "AGENT" };
+
+  // Las notas y las acciones de la IA de un chat cuelgan de su id: sin esta comprobación,
+  // un administrador llegaba a las de un chat de otra empresa.
+  assert.equal(await run({ user: admin, params: { id: "c9" }, route: { path: "/api/v1/conversations/:id/notes" }, body: {} }), true);
+  assert.equal(await run({ user: admin, params: { id: "c9", runId: "r1" }, route: { path: "/api/v1/conversations/:id/ai/runs/:runId/actions" }, body: { approve: false } }), true);
+  assert.equal(await run({ user: admin, params: {}, route: { path: "/api/v1/messages" }, body: { conversationId: "c8" } }), true);
+  assert.equal(await run({ user: admin, params: {}, route: { path: "/api/v1/messages/react" }, body: { messageId: "m7" } }), true);
+  assert.equal(await run({ user: seller, params: { id: "c9" }, route: { path: "/api/v1/conversations/:id/notes" }, body: {} }), true);
+  assert.deepEqual(seen, [
+    ["chat", "u1", "c9", true],
+    ["chat", "u1", "c9", true],
+    ["chat", "u1", "c8", true],
+    ["mensaje", "u1", "m7", true],
+    ["chat", "u2", "c9", false],
+  ]);
+
+  // El listado no apunta a ningún chat: no hay nada que comprobar.
+  seen.length = 0;
+  assert.equal(await run({ user: admin, params: {}, route: { path: "/api/v1/conversations" }, body: {} }), true);
+  assert.deepEqual(seen, []);
+
+  // Y si la comprobación falla, la petición no pasa.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const closed = new ConversationAccessGuard({ assertConversation: async () => Promise.reject(new Error("Conversación no encontrada")) } as any);
+  await assert.rejects(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    () => closed.canActivate({ switchToHttp: () => ({ getRequest: () => ({ user: admin, params: { id: "ajeno" }, route: { path: "/api/v1/conversations/:id/notes" } }) }) } as any),
+    /no encontrada/,
+  );
 });
 
 test("acciones y secciones: 403 con un mensaje que dice qué falta", async () => {
