@@ -24,9 +24,15 @@ import {
  *
  * Acepta la clave en `Authorization: Bearer crm_…` o en `x-api-key`. Por
  * compatibilidad sigue aceptando `x-webhook-token` con el LEAD_WEBHOOK_TOKEN
- * heredado del .env, para no romper las integraciones que ya estaban
- * funcionando; ese camino no tiene ámbitos ni deja rastro de quién llamó.
+ * heredado del .env, para no romper las landings y los n8n que ya mandaban
+ * leads. Ese token vale **solo para mandar leads**: no deja rastro de quién
+ * llamó ni tiene ámbitos propios, así que no puede abrir lo que una clave de
+ * verdad solo abre con su permiso (leer contactos o chats, enviar mensajes,
+ * tocar el catálogo). Hasta el 2026-12-06 pasaba para toda la API pública.
  */
+/** Lo único que abre el token heredado: lo que exige el webhook de leads. */
+const LEGACY_TOKEN_SCOPE: ApiScope = "leads:write";
+
 @Injectable()
 export class ApiKeyGuard implements CanActivate {
   private readonly logger = new Logger("ApiKeyGuard");
@@ -87,6 +93,11 @@ export class ApiKeyGuard implements CanActivate {
     // escribir nada. Cada cliente crea las suyas en Ajustes › Claves de API.
     const legacy = tenancyMode === "multi" ? undefined : env("LEAD_WEBHOOK_TOKEN");
     if (legacy && this.sameSecret(presented, legacy)) {
+      if (required.some((scope) => scope !== LEGACY_TOKEN_SCOPE)) {
+        throw new ForbiddenException(
+          "El token del webhook de leads solo sirve para enviar leads. Para el resto de la API crea una clave en Ajustes › Claves de API.",
+        );
+      }
       this.logger.warn(
         "Petición autenticada con LEAD_WEBHOOK_TOKEN (heredado). Crea una clave por integración en Ajustes › Claves de API.",
       );

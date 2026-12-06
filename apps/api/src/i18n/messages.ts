@@ -11,6 +11,8 @@ export const ES_TO_EN: Record<string, string> = {
   "Bot no encontrado": "Agent not found",
   "Campo no encontrado": "Field not found",
   "Clave de API inválida o revocada": "Invalid or revoked API key",
+  "El token del webhook de leads solo sirve para enviar leads. Para el resto de la API crea una clave en Ajustes › Claves de API.":
+    "The lead webhook token only works for sending leads. For the rest of the API, create a key in Settings › API keys.",
   "Clave no encontrada": "Key not found",
   "Contacto no encontrado": "Contact not found",
   "Conversación no encontrada": "Conversation not found",
