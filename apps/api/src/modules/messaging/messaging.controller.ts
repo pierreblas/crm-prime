@@ -95,6 +95,12 @@ export class MessagingController {
     return this.messaging.unreadCount();
   }
 
+  /** Cuántos chats esperan a una persona: el número junto al filtro de la bandeja. */
+  @Get("conversations/handoff-count")
+  async handoffCount(@CurrentUser() user: AccessTokenClaims): Promise<{ count: number }> {
+    return { count: await this.messaging.handoffCount(user.sub, user.role) };
+  }
+
   @Post("messages")
   send(@Body(new ZodValidationPipe(sendMessageSchema)) body: SendMessageInput) {
     return this.messaging.queueOutbound(body, MessageAuthor.HUMAN);

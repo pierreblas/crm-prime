@@ -351,6 +351,13 @@ export async function draftFollowUp(conversationId: string): Promise<{ text: str
   return res.json();
 }
 
+/** Activa el seguimiento en el chat, aunque lo lleve una persona, hasta que se cancele. */
+export async function activateFollowUp(conversationId: string): Promise<{ followUpDueAt: string | null }> {
+  const res = await bffFetch(`/api/bff/conversations/${conversationId}/follow-up`, { method: "POST" });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo activar el seguimiento"));
+  return res.json();
+}
+
 /** Cancela el seguimiento automático programado en el chat (hasta que el cliente vuelva a escribir). */
 export async function cancelFollowUp(conversationId: string): Promise<ConversationDto> {
   const res = await bffFetch(`/api/bff/conversations/${conversationId}/follow-up`, { method: "DELETE" });
@@ -457,6 +464,13 @@ export async function requestWhatsappConnectTicket(): Promise<ConnectTicketResul
     throw new Error(b?.message ?? "No se pudo iniciar la conexión");
   }
   return (await res.json()) as ConnectTicketResult;
+}
+
+/** Cuántos chats esperan a una persona: la IA los pasó y nadie del equipo respondió. */
+export async function fetchHandoffCount(): Promise<{ count: number }> {
+  const res = await bffFetch("/api/bff/conversations/handoff-count");
+  if (!res.ok) throw new Error("No se pudo contar los chats que esperan a una persona");
+  return res.json();
 }
 
 export async function fetchUnreadCount(): Promise<UnreadCount> {

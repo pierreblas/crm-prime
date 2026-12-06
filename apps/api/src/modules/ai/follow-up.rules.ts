@@ -139,10 +139,11 @@ export function planFollowUp(
 
 /**
  * ¿Toca hacer seguimiento en este chat? Por defecto solo en los que atiende
- * la IA (autopilot y sin pasar a una persona); con `includeHuman`, en todos.
+ * la IA (autopilot y sin pasar a una persona); con `includeHuman`, en todos;
+ * y en el que alguien del equipo lo activó a mano (`followUpManual`).
  */
-export function followUpAllowed(cfg: FollowUps, convo: { aiMode: string; handoffAt: Date | null }): boolean {
-  return cfg.includeHuman || (convo.aiMode === "AUTOPILOT" && !convo.handoffAt);
+export function followUpAllowed(cfg: FollowUps, convo: { aiMode: string; handoffAt: Date | null; followUpManual?: boolean }): boolean {
+  return cfg.includeHuman || !!convo.followUpManual || (convo.aiMode === "AUTOPILOT" && !convo.handoffAt);
 }
 
 /** Un listado de más productos no dice qué le interesa al cliente. */

@@ -34,6 +34,8 @@ import {
   setAiMode,
   setConversationStatus,
   cancelFollowUp,
+  activateFollowUp,
+  fetchBots,
   setContactSource,
   resolveAiActions,
   suggestReply,
@@ -395,9 +397,24 @@ export function ChatWindow({
   const cancelFollowUpMut = useMutation({
     mutationFn: () => cancelFollowUp(conversation.id),
     onSuccess: () => {
-      toast.success(t("inbox.followUpCancelled"));
+      // Activado a mano, cancelar lo apaga del todo; si no, vuelve cuando el cliente escriba.
+      toast.success(t(conversation.followUpManual ? "inbox.followUpOff" : "inbox.followUpCancelled"));
       invalidateConvs();
     },
+  });
+
+  // ¿Algún agente tiene seguimientos? Sin ninguno, el botón de activarlos no
+  // sirve de nada (el servidor comprueba el agente de este chat al activarlo).
+  const { data: botsData } = useQuery({ queryKey: ["bots"], queryFn: fetchBots, staleTime: 60_000 });
+  const followUpsReady = !!botsData?.bots.some((b) => b.isActive && b.followUps.enabled && b.followUps.steps.length > 0);
+  const activateFollowUpMut = useMutation({
+    mutationFn: () => activateFollowUp(conversation.id),
+    onSuccess: (r) => {
+      if (r.followUpDueAt) toast.success(t("inbox.followUpActivated", { time: followUpIn(r.followUpDueAt) }));
+      else toast.error(t("inbox.followUpActivatedNone"));
+      invalidateConvs();
+    },
+    onError: (e) => toast.error((e as Error).message),
   });
 
   // Al abrir un chat, el hilo aparece ya abajo del todo (antes de pintar, sin
@@ -529,6 +546,24 @@ export function ChatWindow({
               cancelling={cancelFollowUpMut.isPending}
             />
           )}
+          {/* Sin seguimiento programado y con el cliente callado: activarlo a mano,
+              aunque el chat lo lleve una persona. Si el cliente escribió último, espera
+              una respuesta, no un recordatorio. */}
+          {!conversation.followUpDueAt &&
+            followUpsReady &&
+            conversation.status !== ConversationStatus.CLOSED &&
+            !conversation.awaitingReply && (
+              <button
+                type="button"
+                onClick={() => activateFollowUpMut.mutate()}
+                disabled={activateFollowUpMut.isPending}
+                title={t("inbox.followUpActivateTitle")}
+                style={{ ...windowChip, background: "transparent", cursor: activateFollowUpMut.isPending ? "wait" : "pointer" }}
+              >
+                <NavIcon name="clock" size={12} />
+                {t("inbox.followUpActivate")}
+              </button>
+            )}
           {/* Cuánto queda de la ventana de 24 h: el dato que decide si puedes
               escribir libre o solo mandar una plantilla. */}
           {left && (

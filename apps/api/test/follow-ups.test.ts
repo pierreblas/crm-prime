@@ -307,6 +307,12 @@ test("followUpAllowed: por defecto solo en chats que atiende la IA", () => {
   assert.equal(followUpAllowed({ ...cfg, includeHuman: true }, { aiMode: "COPILOT", handoffAt: null }), true);
 });
 
+test("followUpAllowed: activado a mano en el chat, aunque lo lleve una persona", () => {
+  const cfg = seq([ai(60)]);
+  assert.equal(followUpAllowed(cfg, { aiMode: "COPILOT", handoffAt: new Date(), followUpManual: true }), true);
+  assert.equal(followUpAllowed(cfg, { aiMode: "COPILOT", handoffAt: null, followUpManual: false }), false);
+});
+
 test("secuencia: pasadas 24 h acumuladas solo se admite plantilla", () => {
   const bad = followUpsSchema.safeParse({ enabled: true, steps: [ai(120), text(1320)] });
   assert.equal(bad.success, false);
@@ -376,6 +382,8 @@ function setup(cfg: FollowUps, convoPatch: Record<string, unknown> = {}, botPatc
     windowExpiresAt: new Date(now + 20 * HOUR),
     followUpStep: 0,
     followUpDueAt: new Date(now - 1000),
+    followUpManual: false,
+    awaitingReply: false,
     ...convoPatch,
   };
   const sent: string[] = [];
@@ -390,7 +398,9 @@ function setup(cfg: FollowUps, convoPatch: Record<string, unknown> = {}, botPatc
   const patch = convoPatch as { stageId?: string; consulted?: string[]; discontinued?: string[] };
   const prisma = {
     conversation: {
-      findUnique: async () => ({ ...convo }),
+      // Como Prisma: con `select`, solo llega lo pedido (un campo olvidado en el select se nota aquí).
+      findUnique: async (args?: { select?: Record<string, unknown> }) =>
+        args?.select ? Object.fromEntries(Object.keys(args.select).filter((k) => k in convo).map((k) => [k, convo[k]])) : { ...convo },
       update: async ({ data }: { data: Record<string, unknown> }) => Object.assign(convo, data),
       updateMany: async ({ where, data }: { where: { followUpStep?: number }; data: Record<string, unknown> }) => {
         if (where.followUpStep !== undefined && where.followUpStep !== convo.followUpStep) return { count: 0 };
@@ -742,4 +752,45 @@ test("vista previa: sin seguimiento programado no hay nada que enseñar", async 
   // El agente ya no tiene ese toque (lo quitaron después de programarlo).
   const removed = setup(seq([text(120)]), { followUpStep: 3 });
   assert.equal(await removed.service.preview("cv1"), null);
+});
+
+test("activar a mano: un chat que lleva una persona arranca la secuencia del agente desde ahora", async () => {
+  // La secuencia ya había terminado (toque 2 de 2): activar la empieza de nuevo.
+  const s = setup(seq([text(120), template(1440)]), { aiMode: "COPILOT", handoffAt: new Date(), followUpDueAt: null, followUpStep: 2 });
+  const r = await s.service.activate("cv1");
+  assert.equal(s.convo.followUpManual, true);
+  assert.equal(s.convo.followUpStep, 0);
+  assert.equal(minutesFrom(s.convo.followUpDueAt, s.now), 120);
+  assert.equal(r.followUpDueAt, (s.convo.followUpDueAt as Date).toISOString());
+});
+
+test("activar a mano: el toque sale aunque el chat lo lleve una persona, y queda el siguiente", async () => {
+  const s = setup(seq([text(120), template(1440)]), { aiMode: "COPILOT", followUpManual: true });
+  await s.service.fire("cv1");
+  assert.deepEqual(s.sent, ["texto: ¿Pudiste verlo?"]);
+  assert.equal(s.convo.followUpStep, 1);
+  // Sin activarlo, un chat que lleva una persona no recibe el toque.
+  const off = setup(seq([text(120)]), { aiMode: "COPILOT" });
+  await off.service.fire("cv1");
+  assert.deepEqual(off.sent, []);
+});
+
+test("activar a mano: un seguimiento cancelado antes vuelve a arrancar", async () => {
+  const s = setup(seq([text(120)]), { aiMode: "COPILOT", followUpStep: FOLLOW_UP_CANCELLED, followUpDueAt: null });
+  await s.service.activate("cv1");
+  assert.equal(s.convo.followUpStep, 0);
+  assert.equal(minutesFrom(s.convo.followUpDueAt, s.now), 120);
+});
+
+test("activar a mano: no, si el agente no tiene seguimientos, si el cliente espera respuesta o si el chat está cerrado", async () => {
+  const off = setup({ ...seq([text(120)]), enabled: false }, { followUpDueAt: null });
+  await assert.rejects(off.service.activate("cv1"), /Seguimientos/);
+  assert.equal(off.convo.followUpManual, false);
+  const noBot = setup(seq([text(120)]), { followUpDueAt: null }, { isActive: false });
+  await assert.rejects(noBot.service.activate("cv1"), /agente activo/);
+  const waiting = setup(seq([text(120)]), { awaitingReply: true, followUpDueAt: null });
+  await assert.rejects(waiting.service.activate("cv1"), /respóndele/);
+  assert.equal(waiting.convo.followUpManual, false);
+  const closed = setup(seq([text(120)]), { status: "CLOSED", followUpDueAt: null });
+  await assert.rejects(closed.service.activate("cv1"), /cerrado/);
 });

@@ -268,6 +268,9 @@ export const conversationDtoSchema = z.object({
   // cancelado hasta que el cliente escriba) y cuándo se envía (null = ninguno).
   followUpStep: z.number().default(0),
   followUpDueAt: z.string().nullable().default(null),
+  // Alguien del equipo activó el seguimiento en este chat: corre aunque lo
+  // lleve una persona, hasta que se cancele.
+  followUpManual: z.boolean().default(false),
   // El último anuncio por el que llegó a esta conversación (null = no vino de uno).
   ad: adSummarySchema.nullable().default(null),
   // La IA pasó el chat a una persona (null = nadie lo pasó o ya se atendió).
@@ -300,7 +303,8 @@ export const setAiModeSchema = z.object({
 export type SetAiModeInput = z.infer<typeof setAiModeSchema>;
 
 // ── Filtros de la bandeja ───────────────────────────────────
-export const conversationFilter = ["all", "unassigned", "mine"] as const;
+// «handoff» = la IA lo pasó a una persona y nadie lo atendió todavía.
+export const conversationFilter = ["all", "unassigned", "mine", "handoff"] as const;
 export type ConversationFilter = (typeof conversationFilter)[number];
 
 // Filtro por estado de respuesta: pendientes vs ya respondidas.

@@ -11,7 +11,7 @@ import {
   type ReplyFilter,
   lastInboundMs,
 } from "@crm/shared";
-import { fetchAgents, fetchConversations, fetchSources, fetchTags, setConversationStatus } from "@/lib/bff";
+import { fetchAgents, fetchConversations, fetchHandoffCount, fetchSources, fetchTags, setConversationStatus } from "@/lib/bff";
 import {
   DateFilter,
   EMPTY_DATE,
@@ -143,6 +143,13 @@ export function Inbox() {
           (c.lastMessage?.text ?? "").toLowerCase().includes(query),
       );
     }
+    if (filter === "handoff") {
+      // Primero el que lleva más tiempo esperando a una persona. Se filtra
+      // también aquí: mientras llega la lista nueva se ve la anterior, y sin
+      // esto aparecería entera.
+      const at = (c: ConversationDto) => (c.handoffAt ? new Date(c.handoffAt).getTime() : 0);
+      return list.filter((c) => c.handoffAt).sort((a, b) => at(a) - at(b));
+    }
     if (sort === "waiting") {
       // Primero quien más tiempo lleva esperando; después el resto, recientes.
       const ts = (c: ConversationDto) => (c.lastMessageAt ? new Date(c.lastMessageAt).getTime() : 0);
@@ -152,7 +159,12 @@ export function Inbox() {
       });
     }
     return list;
-  }, [conversations, channelId, query, sort]);
+  }, [conversations, channelId, query, sort, filter]);
+
+  // Chats que la IA pasó a una persona y nadie atendió (cuenta en el servidor:
+  // la lista trae solo las 100 más recientes). Se refresca con la bandeja.
+  const { data: handoff } = useQuery({ queryKey: ["conversations", "handoff-count"], queryFn: fetchHandoffCount });
+  const handoffCount = handoff?.count ?? 0;
 
   const awaitingCount = useMemo(
     () => conversations.filter((c) => c.awaitingReply).length,
@@ -310,6 +322,31 @@ export function Inbox() {
                 {sort === "waiting" ? t("inbox.sortWaitingShort") : t("inbox.sortRecentShort")}
               </button>
             </div>
+
+            {/* La IA pasó estos chats a una persona y nadie respondió. No salen en
+                «Sin responder»: el aviso de traspaso que recibe el cliente cuenta
+                como respuesta. Solo se ve si hay alguno (o si se está filtrando). */}
+            {(handoffCount > 0 || filter === "handoff") && (
+              <button
+                type="button"
+                aria-pressed={filter === "handoff"}
+                title={t("inbox.handoffStripTitle")}
+                onClick={() => {
+                  setFilter(filter === "handoff" ? "all" : "handoff");
+                  setAgentId("");
+                }}
+                style={handoffStrip(filter === "handoff")}
+              >
+                <span style={{ color: "var(--warning)", display: "inline-flex" }}>
+                  <NavIcon name="user" size={14} />
+                </span>
+                <span style={{ flex: 1, textAlign: "left" }}>{t("inbox.handoffStrip")}</span>
+                <span style={handoffPill}>{handoffCount}</span>
+                <span style={{ color: "var(--warning)", textDecoration: "underline", textUnderlineOffset: 2 }}>
+                  {filter === "handoff" ? t("inbox.handoffStripAll") : t("inbox.handoffStripSee")}
+                </span>
+              </button>
+            )}
 
             <ReplySwitch value={reply} onChange={setReply} />
 
@@ -555,6 +592,35 @@ function liveDot(connected: boolean): React.CSSProperties {
     flexShrink: 0,
   };
 }
+
+/** El aviso de los chats que esperan a una persona; filtrando, con borde lleno. */
+function handoffStrip(active: boolean): React.CSSProperties {
+  return {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    width: "100%",
+    padding: "7px 10px",
+    borderRadius: 10,
+    border: `1px solid ${active ? "var(--warning)" : "var(--warning-border)"}`,
+    background: "var(--warning-soft)",
+    color: "var(--text)",
+    fontSize: 12.5,
+    fontWeight: 600,
+    cursor: "pointer",
+  };
+}
+
+const handoffPill: React.CSSProperties = {
+  minWidth: 20,
+  padding: "1px 7px",
+  borderRadius: 999,
+  border: "1px solid var(--warning-border)",
+  color: "var(--warning)",
+  fontSize: 11.5,
+  fontVariantNumeric: "tabular-nums",
+  textAlign: "center",
+};
 
 const filterBar: React.CSSProperties = {
   display: "flex",

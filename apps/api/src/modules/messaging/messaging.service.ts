@@ -1718,6 +1718,39 @@ export class MessagingService {
     opts: ConversationsQuery,
     role?: string,
   ): Promise<ConversationDto[]> {
+    const where = await this.conversationWhere(userId, opts, role);
+    const rows = await this.prisma.conversation.findMany({
+      where,
+      // Lo último que se envió, sea de quien sea (la fecha la mantiene la base).
+      orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+      include: {
+        contact: { include: { tags: { include: { tag: true } }, source: true } },
+        assignedAgent: true,
+        channel: true,
+        metaPage: true,
+        tiktokAccount: true,
+        // El último mensaje, para la vista previa de la fila.
+        messages: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { direction: true, type: true, content: true, note: true, author: true, createdAt: true },
+        },
+      },
+      take: 100,
+    });
+    return rows.map((c) => this.toConversationDto(c));
+  }
+
+  /**
+   * Cuántos chats esperan a una persona (la IA los pasó y nadie respondió),
+   * con el mismo alcance que la lista: un vendedor cuenta solo lo que ve.
+   */
+  async handoffCount(userId: string, role?: string): Promise<number> {
+    return this.prisma.conversation.count({ where: await this.conversationWhere(userId, { filter: "handoff", reply: "all" }, role) });
+  }
+
+  /** Las condiciones de la bandeja: filtros elegidos y alcance de quien mira. */
+  private async conversationWhere(userId: string, opts: ConversationsQuery, role?: string): Promise<Prisma.ConversationWhereInput> {
     const where: Prisma.ConversationWhereInput = {};
 
     // Estado: si se indica, filtra; si no, oculta las cerradas.
@@ -1727,6 +1760,10 @@ export class MessagingService {
     // Asignación.
     if (opts.filter === "unassigned") where.assignedAgentId = null;
     else if (opts.filter === "mine") where.assignedAgentId = userId;
+    // Esperan persona: la IA pasó el chat y nadie del equipo respondió todavía
+    // (responder o cambiar el estado lo limpia). No basta «Sin responder»: el
+    // aviso de traspaso que la IA le manda al cliente cuenta como respuesta.
+    else if (opts.filter === "handoff") where.handoffAt = { not: null };
 
     // Estado de respuesta: pendientes (el contacto espera) vs respondidas.
     if (opts.reply === "pending") where.awaitingReply = true;
@@ -1768,27 +1805,7 @@ export class MessagingService {
       if (opts.sourceId) contact.sourceId = opts.sourceId === FILTER_NONE ? null : opts.sourceId;
     }
     if (Object.keys(contact).length) where.contact = contact;
-
-    const rows = await this.prisma.conversation.findMany({
-      where,
-      // Lo último que se envió, sea de quien sea (la fecha la mantiene la base).
-      orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
-      include: {
-        contact: { include: { tags: { include: { tag: true } }, source: true } },
-        assignedAgent: true,
-        channel: true,
-        metaPage: true,
-        tiktokAccount: true,
-        // El último mensaje, para la vista previa de la fila.
-        messages: {
-          orderBy: { createdAt: "desc" },
-          take: 1,
-          select: { direction: true, type: true, content: true, note: true, author: true, createdAt: true },
-        },
-      },
-      take: 100,
-    });
-    return rows.map((c) => this.toConversationDto(c));
+    return where;
   }
 
   /** Alguien abrió el chat: los mensajes del contacto ya no cuentan como nuevos. */
@@ -1859,7 +1876,8 @@ export class MessagingService {
     const c = await this.prisma.conversation
       .update({
         where: { id },
-        data: { followUpStep: FOLLOW_UP_CANCELLED, followUpDueAt: null },
+        // También apaga el seguimiento activado a mano en este chat.
+        data: { followUpStep: FOLLOW_UP_CANCELLED, followUpDueAt: null, followUpManual: false },
         include: { contact: { include: { tags: { include: { tag: true } }, source: true } }, assignedAgent: true, channel: true, metaPage: true, tiktokAccount: true },
       })
       .catch(() => {
@@ -1909,6 +1927,7 @@ export class MessagingService {
     awaitingReply: boolean;
     followUpStep?: number;
     followUpDueAt?: Date | null;
+    followUpManual?: boolean;
     handoffAt?: Date | null;
     handoffReason?: string | null;
     windowExpiresAt: Date | null;
@@ -1956,6 +1975,7 @@ export class MessagingService {
       ad: adSummaryOf(c.referral),
       followUpStep: c.followUpStep ?? 0,
       followUpDueAt: c.followUpDueAt?.toISOString() ?? null,
+      followUpManual: c.followUpManual ?? false,
       lastMessage: last
         ? {
             direction: last.direction as MessageDirection,

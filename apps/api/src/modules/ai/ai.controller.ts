@@ -34,6 +34,12 @@ export class AiController {
     return this.followUps.preview(id);
   }
 
+  // Activar a mano el seguimiento del chat (aunque lo lleve una persona), hasta cancelarlo.
+  @Post(":id/follow-up")
+  followUpActivate(@Param("id") id: string): Promise<{ followUpDueAt: string | null }> {
+    return this.followUps.activate(id);
+  }
+
   // Un borrador de lo que redactaría la IA ahora para ese toque. No se envía.
   @Post(":id/follow-up/draft")
   followUpDraft(@Param("id") id: string): Promise<{ text: string }> {

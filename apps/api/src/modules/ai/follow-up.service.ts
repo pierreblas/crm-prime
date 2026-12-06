@@ -128,6 +128,7 @@ export class FollowUpService implements OnModuleInit, OnModuleDestroy {
         status: true,
         aiMode: true,
         handoffAt: true,
+        followUpManual: true,
         windowExpiresAt: true,
         followUpStep: true,
         followUpDueAt: true,
@@ -163,6 +164,33 @@ export class FollowUpService implements OnModuleInit, OnModuleDestroy {
       );
     }
     this.events.emit("inbox.changed", { conversationId: convo.id, orgId: convo.orgId });
+  }
+
+  // ── Activar a mano ──────────────────────────────────────────
+  /**
+   * Alguien del equipo activa el seguimiento en un chat: corre la secuencia del
+   * agente de ese chat aunque lo lleve una persona, y queda activado hasta que
+   * se cancele. Como si acabáramos de escribir: el primer toque sale tras su
+   * espera, contada desde ahora. Si el cliente escribió último no tiene
+   * sentido (espera una respuesta, no un recordatorio).
+   */
+  async activate(conversationId: string): Promise<{ followUpDueAt: string | null }> {
+    const convo = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { id: true, contactId: true, channelId: true, channelKind: true, metaPageId: true, tiktokAccountId: true, status: true, awaitingReply: true },
+    });
+    if (!convo) throw new NotFoundException("Conversación no encontrada");
+    if (convo.status === "CLOSED") throw new BadRequestException("El chat está cerrado: vuelve a abrirlo para hacerle seguimiento.");
+    if (convo.awaitingReply) throw new BadRequestException("El cliente escribió último: respóndele primero. El seguimiento es para cuando deja de contestar.");
+    const bot = await this.bots.resolveForConversation(convo);
+    if (!bot?.isActive) throw new BadRequestException("Este chat no tiene un agente activo que haga los seguimientos.");
+    if (!parseFollowUps(bot.followUps)) {
+      throw new BadRequestException(`El agente «${bot.name}» no tiene seguimientos: actívalos en Agentes › ${bot.name} › Cuándo responde › Seguimientos.`);
+    }
+    await this.prisma.conversation.update({ where: { id: convo.id }, data: { followUpManual: true, followUpStep: 0, followUpDueAt: null } });
+    await this.schedule(convo.id, MessageAuthor.HUMAN);
+    const after = await this.prisma.conversation.findUnique({ where: { id: convo.id }, select: { followUpDueAt: true } });
+    return { followUpDueAt: after?.followUpDueAt?.toISOString() ?? null };
   }
 
   // ── Lo que va a salir, antes de que salga ───────────────────
@@ -238,6 +266,7 @@ export class FollowUpService implements OnModuleInit, OnModuleDestroy {
         status: true,
         aiMode: true,
         handoffAt: true,
+        followUpManual: true,
         windowExpiresAt: true,
         followUpStep: true,
         followUpDueAt: true,
@@ -306,6 +335,7 @@ export class FollowUpService implements OnModuleInit, OnModuleDestroy {
         status: true,
         aiMode: true,
         handoffAt: true,
+        followUpManual: true,
         windowExpiresAt: true,
         followUpStep: true,
         followUpDueAt: true,
