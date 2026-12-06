@@ -33,8 +33,7 @@ const CHANNELS: { key: Channel; label: string; soon?: boolean }[] = [
   { key: "whatsapp", label: "WhatsApp" },
   { key: "instagram", label: "Instagram" },
   { key: "messenger", label: "Messenger" },
-  // En revisión con TikTok: quitar `soon` cuando la app esté aprobada y las llaves en producción.
-  { key: "tiktok", label: "TikTok", soon: true },
+  { key: "tiktok", label: "TikTok" },
 ];
 const CHANNEL_LABEL = Object.fromEntries(CHANNELS.map((c) => [c.key, c.label])) as Record<Channel, string>;
 

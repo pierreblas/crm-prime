@@ -9,14 +9,16 @@ import { z } from "zod";
  * ni «agente humano»).
  */
 
-/** Permisos que se piden al conectar: perfil de la cuenta y sus mensajes directos. */
+/**
+ * Permisos que se piden al conectar: perfil de la cuenta y sus mensajes
+ * directos. Tienen que ser los mismos que la app tiene aprobados en TikTok:
+ * si se pide uno de más, TikTok rechaza la autorización.
+ */
 export const TIKTOK_SCOPES = [
   "user.info.basic",
   "user.info.username",
-  "user.info.stats",
   "user.info.profile",
   "user.account.type",
-  "user.insights",
   "message.list.read",
   "message.list.send",
   "message.list.manage",

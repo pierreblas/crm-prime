@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
       <h1 style={h1}>Política de privacidad</h1>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
-        Última actualización: 25 de septiembre de 2026
+        Última actualización: 6 de diciembre de 2026
       </p>
 
       <p style={lede}>
@@ -73,7 +73,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Encargado</strong> de los datos de los contactos de esas
-            empresas —las personas que les escriben por WhatsApp—. De esos datos
+            empresas —las personas que les escriben por WhatsApp o TikTok—. De esos datos
             el responsable es la empresa que te atiende; nosotros los tratamos
             por su cuenta y siguiendo sus instrucciones.
           </li>
@@ -94,8 +94,9 @@ export default function PrivacyPage() {
         </p>
         <p>
           <strong>Contactos y conversaciones.</strong> Nombre de perfil y número
-          de teléfono de los contactos, el contenido de los mensajes
-          intercambiados por WhatsApp (texto, archivos, ubicaciones), etiquetas,
+          de teléfono de los contactos (en TikTok, su nombre de usuario), el
+          contenido de los mensajes intercambiados por WhatsApp o por mensaje
+          directo de TikTok (texto, archivos, ubicaciones), etiquetas,
           notas y etapa en el embudo de ventas que la empresa les asigne.
         </p>
         <p>
@@ -104,6 +105,12 @@ export default function PrivacyPage() {
           Business, del número y de la página, y los tokens de acceso que Meta
           emite para operar en nombre de la empresa. Los tokens se guardan
           cifrados.
+        </p>
+        <p>
+          <strong>Cuentas de TikTok.</strong> Al conectar una cuenta de empresa
+          de TikTok guardamos su identificador, nombre de usuario, nombre
+          visible y foto de perfil, y los tokens de acceso que TikTok emite
+          para leer y responder sus mensajes directos.
         </p>
         <p>
           <strong>Inteligencia artificial.</strong> Cuando la empresa activa un
@@ -132,7 +139,7 @@ export default function PrivacyPage() {
         </p>
       </Section>
 
-      <Section id="meta" title="5. Datos obtenidos de Meta (WhatsApp, Facebook)">
+      <Section id="meta" title="5. Datos obtenidos de Meta y de TikTok">
         <p>
           Driony se conecta a la WhatsApp Business Platform y, si la empresa lo
           decide, a Facebook Lead Ads, mediante las APIs de Meta. Los datos que
@@ -144,6 +151,18 @@ export default function PrivacyPage() {
           <li>Solo pedimos los permisos necesarios para gestionar la cuenta de WhatsApp Business y enviar y recibir mensajes en nombre de la empresa.</li>
           <li>Los tokens de acceso se guardan cifrados y se eliminan al desconectar el número o la página desde el panel.</li>
           <li>La empresa puede revocar el acceso en cualquier momento desde Driony (desconectar) o desde su configuración de Meta Business.</li>
+        </ul>
+        <p>
+          Si la empresa conecta una cuenta de empresa de TikTok, Driony usa la
+          API de TikTok for Business únicamente para recibir y responder los
+          mensajes directos de esa cuenta, conforme a las condiciones para
+          desarrolladores de TikTok. No publicamos contenido en la cuenta, no
+          leemos sus estadísticas y no usamos esos datos para publicidad.
+        </p>
+        <ul>
+          <li>Solo pedimos los permisos del perfil básico de la cuenta y de sus mensajes directos (leerlos, responderlos y gestionarlos).</li>
+          <li>Los tokens de acceso se eliminan al desconectar la cuenta desde el panel.</li>
+          <li>La empresa puede retirar el acceso en cualquier momento desde Driony (desconectar).</li>
         </ul>
       </Section>
 
@@ -174,6 +193,7 @@ export default function PrivacyPage() {
         <p>Solo con los proveedores necesarios para que el servicio funcione:</p>
         <ul>
           <li><strong>Meta Platforms</strong> — WhatsApp Business Platform y Facebook.</li>
+          <li><strong>TikTok</strong> — mensajes directos de las cuentas de empresa que la empresa conecte.</li>
           <li><strong>OpenAI</strong> y <strong>Anthropic</strong> — generación de respuestas de IA (cuando la empresa los elige, y OpenAI para la IA incluida en el plan).</li>
           <li><strong>Voyage AI</strong> — vectores de búsqueda para la base de conocimiento.</li>
           <li><strong>Cloudflare</strong> — DNS y protección del tráfico web.</li>
@@ -199,7 +219,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Los datos de la cuenta y las conversaciones, mientras la empresa mantenga su cuenta activa.</li>
           <li>Al cerrar la cuenta, o cuando la empresa lo pida, se eliminan en un plazo máximo de 30 días. Las copias de seguridad se sobrescriben en su ciclo de rotación, también dentro de 30 días.</li>
-          <li>Los tokens de Meta, en cuanto se desconecta el número o la página.</li>
+          <li>Los tokens de Meta y de TikTok, en cuanto se desconecta el número, la página o la cuenta.</li>
           <li>Los registros técnicos, el tiempo necesario para la seguridad y el diagnóstico, y nunca más de 12 meses.</li>
         </ul>
       </Section>
@@ -241,7 +261,7 @@ export default function PrivacyPage() {
       <Section id="eliminacion" title="13. Cómo eliminar tus datos">
         <p>
           Estas son las instrucciones de eliminación de datos, también para los
-          datos obtenidos a través de Meta:
+          datos obtenidos a través de Meta y de TikTok:
         </p>
         <ol>
           <li>
@@ -256,13 +276,19 @@ export default function PrivacyPage() {
             acceso de Driony; el resultado es el mismo.
           </li>
           <li>
+            <strong>Desconectar TikTok.</strong> En el panel de tu empresa, en
+            Ajustes → Canales → TikTok → Desconectar. Los tokens de acceso se
+            eliminan en el acto y Driony deja de recibir los mensajes de esa
+            cuenta.
+          </li>
+          <li>
             <strong>Eliminar la cuenta y todos sus datos.</strong> Escribe a{" "}
             <a href={`mailto:${email}`} style={link}>
               {email}
             </a>{" "}
             con el asunto «Eliminar cuenta» desde el correo de un administrador
             de la empresa. Eliminamos la empresa, sus usuarios, contactos,
-            conversaciones y activos de Meta en un plazo máximo de 30 días y te
+            conversaciones y activos de Meta y de TikTok en un plazo máximo de 30 días y te
             lo confirmamos por correo.
           </li>
         </ol>
@@ -312,7 +338,7 @@ const SECCIONES: [string, string][] = [
   ["papeles", "Dos papeles"],
   ["datos", "Qué datos"],
   ["fines", "Para qué"],
-  ["meta", "Datos de Meta"],
+  ["meta", "Datos de Meta y TikTok"],
   ["ia", "Inteligencia artificial"],
   ["terceros", "Con quién"],
   ["transferencias", "Transferencias"],

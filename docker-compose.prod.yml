@@ -111,6 +111,10 @@ services:
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET}
       WHATSAPP_GRAPH_VERSION: ${WHATSAPP_GRAPH_VERSION:-v24.0}
+      # TikTok (mensajes directos): la app de Driony en TikTok API for Business.
+      # Vacías = el canal sale como «Pronto» y no se puede conectar.
+      TIKTOK_APP_ID: ${TIKTOK_APP_ID:-}
+      TIKTOK_APP_SECRET: ${TIKTOK_APP_SECRET:-}
       # Credenciales del admin inicial (las usa el seed).
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@crm.local}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-admin1234}
