@@ -162,6 +162,10 @@ export const ES_TO_EN: Record<string, string> = {
   "Falta el subdominio": "The subdomain is missing",
   "No hay organización en el contexto de esta operación":
     "There is no organization in the context of this operation",
+  "No se pudo comprobar con Meta que ese número de WhatsApp es tuyo, así que no se conectó. Vuelve a conectarlo.":
+    "Could not verify with Meta that this WhatsApp number is yours, so it was not connected. Connect it again.",
+  "No se pudo comprobar con Meta que esa cuenta de WhatsApp es tuya, así que no se conectó. Vuelve a conectarla.":
+    "Could not verify with Meta that this WhatsApp account is yours, so it was not connected. Connect it again.",
   "Ese número de WhatsApp ya está conectado en otra empresa":
     "That WhatsApp number is already connected to another company",
   "Indica la dirección de tu empresa (subdominio)":

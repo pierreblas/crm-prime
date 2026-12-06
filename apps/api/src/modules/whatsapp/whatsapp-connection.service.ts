@@ -337,6 +337,11 @@ export class WhatsappConnectionService {
       const found = await this.findPhoneNumber(input.wabaId, token, input.mode);
       phoneNumberId = found.id;
       displayPhoneNumber ??= found.display_phone_number;
+    } else {
+      // El número (y la cuenta) vienen de quien conecta: antes de guardarlos,
+      // que Meta diga que su token los alcanza. Cuando el número sale de
+      // listar la cuenta con ese token (arriba), eso ya es la prueba.
+      displayPhoneNumber ??= await this.assertOwned(phoneNumberId, input.wabaId, token);
     }
 
     // Plan: reconectar un número que ya está no cuenta; uno nuevo sí. La
@@ -474,6 +479,32 @@ export class WhatsappConnectionService {
     } catch (e) {
       return { ok: false, error: (e as Error).message.slice(0, 200) };
     }
+  }
+
+  /**
+   * Comprueba ante Meta que ese token alcanza el número y, si se indica, la
+   * cuenta (WABA). Devuelve el número con formato, si Meta lo da.
+   *
+   * `phone_number_id` y `waba_id` deciden a qué empresa van los webhooks de la
+   * plataforma, así que no pueden ser lo que diga quien conecta: hasta el
+   * 2026-12-06 se guardaban sin preguntar, y con el id de un número ajeno aún
+   * sin conectar una empresa recibía los mensajes de los clientes de otra.
+   * Si Meta no responde tampoco se conecta: no se guarda a ciegas.
+   */
+  private async assertOwned(phoneNumberId: string, wabaId: string | undefined, token: string): Promise<string | undefined> {
+    const number = await this.graphGet<{ id?: string; display_phone_number?: string }>(`${phoneNumberId}?fields=id,display_phone_number`, token);
+    if (!number.ok || number.data.id !== phoneNumberId) {
+      this.logger.warn(`Conexión rechazada: el token no alcanza el número ${phoneNumberId} (${number.ok ? "Meta devolvió otro id" : number.error})`);
+      throw new BadRequestException("No se pudo comprobar con Meta que ese número de WhatsApp es tuyo, así que no se conectó. Vuelve a conectarlo.");
+    }
+    if (wabaId) {
+      const account = await this.graphGet<{ id?: string }>(`${wabaId}?fields=id`, token);
+      if (!account.ok || account.data.id !== wabaId) {
+        this.logger.warn(`Conexión rechazada: el token no alcanza la cuenta ${wabaId} (${account.ok ? "Meta devolvió otro id" : account.error})`);
+        throw new BadRequestException("No se pudo comprobar con Meta que esa cuenta de WhatsApp es tuya, así que no se conectó. Vuelve a conectarla.");
+      }
+    }
+    return number.data.display_phone_number;
   }
 
   /**
