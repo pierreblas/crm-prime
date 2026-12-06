@@ -16,8 +16,8 @@ export interface ObjectStore {
   put(key: string, body: Buffer, contentType: string, metadata: Record<string, string>): Promise<void>;
   /** null = ese objeto no existe. Cualquier otro fallo (red, permisos) se lanza. */
   get(key: string): Promise<StoredObject | null>;
-  /** El tamaño del objeto, o null si no existe. (Una petición HEAD no distingue «no existe el bucket».) */
-  head(key: string): Promise<{ size: number } | null>;
+  /** El tamaño del objeto y lo que se anotó al guardarlo, o null si no existe. (Una petición HEAD no distingue «no existe el bucket».) */
+  head(key: string): Promise<{ size: number; metadata: Record<string, string> } | null>;
   /** Si no existe, no pasa nada. */
   delete(key: string): Promise<void>;
 }
@@ -78,10 +78,10 @@ export class S3ObjectStore implements ObjectStore {
     }
   }
 
-  async head(key: string): Promise<{ size: number } | null> {
+  async head(key: string): Promise<{ size: number; metadata: Record<string, string> } | null> {
     try {
       const res = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
-      return { size: res.ContentLength ?? 0 };
+      return { size: res.ContentLength ?? 0, metadata: res.Metadata ?? {} };
     } catch (e) {
       if (isMissing(e)) return null;
       throw e;

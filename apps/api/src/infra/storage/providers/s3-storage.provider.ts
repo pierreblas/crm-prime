@@ -102,11 +102,16 @@ export class S3StorageProvider implements StorageProvider {
     return text;
   }
 
-  async save(buffer: Buffer, mimeType: string, originalName: string): Promise<StoredFile> {
+  /** Lo que se anota junto al objeto: su nombre y, si la tiene, su empresa dueña. */
+  private metadata(fileName: string, orgId: string | null | undefined): Record<string, string> {
+    return { name: encodeName(fileName), ...(orgId ? { org: orgId } : {}) };
+  }
+
+  async save(buffer: Buffer, mimeType: string, originalName: string, orgId?: string | null): Promise<StoredFile> {
     if (!this.paused) {
       const id = randomUUID();
       try {
-        await this.store.put(this.key(id), buffer, mimeType, { name: encodeName(originalName) });
+        await this.store.put(this.key(id), buffer, mimeType, this.metadata(originalName, orgId));
         this.worked();
         return { id, mimeType, size: buffer.length };
       } catch (e) {
@@ -114,7 +119,7 @@ export class S3StorageProvider implements StorageProvider {
       }
     }
     // No se pierde: queda en el disco, se sigue leyendo y «storage migrate» lo sube cuando el almacén vuelva.
-    return this.local.save(buffer, mimeType, originalName);
+    return this.local.save(buffer, mimeType, originalName, orgId);
   }
 
   async read(id: string): Promise<ReadFile | null> {
@@ -124,13 +129,30 @@ export class S3StorageProvider implements StorageProvider {
         const obj = await this.store.get(this.key(id));
         this.worked();
         if (obj) {
-          return { buffer: obj.body, mimeType: obj.contentType ?? "application/octet-stream", size: obj.body.length, fileName: decodeName(obj.metadata.name) ?? id };
+          return {
+            buffer: obj.body,
+            mimeType: obj.contentType ?? "application/octet-stream",
+            size: obj.body.length,
+            fileName: decodeName(obj.metadata.name) ?? id,
+            orgId: obj.metadata.org || null,
+          };
         }
       } catch (e) {
         this.failed("leer un archivo", e);
       }
     }
     return this.local.read(id);
+  }
+
+  /**
+   * La dueña, sin descargar el archivo. Si el almacén falla se lanza: sin saber
+   * de quién es un archivo no se decide nada sobre él.
+   */
+  async ownerOf(id: string): Promise<string | null> {
+    if (!UUID_RE.test(id)) return null;
+    const head = await this.store.head(this.key(id));
+    if (head) return head.metadata.org || null;
+    return this.local.ownerOf(id);
   }
 
   async remove(id: string): Promise<void> {
@@ -149,7 +171,7 @@ export class S3StorageProvider implements StorageProvider {
   /** Sube un fichero que ya tiene id (el traslado desde el disco). Lanza si el almacén falla. */
   async put(id: string, file: ReadFile): Promise<void> {
     if (!UUID_RE.test(id)) throw new Error(`«${id}» no es un id de archivo`);
-    await this.store.put(this.key(id), file.buffer, file.mimeType, { name: encodeName(file.fileName) });
+    await this.store.put(this.key(id), file.buffer, file.mimeType, this.metadata(file.fileName, file.orgId));
   }
 
   /**

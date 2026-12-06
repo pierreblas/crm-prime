@@ -10,6 +10,8 @@ interface Metadata {
   mimeType: string;
   size: number;
   originalName: string;
+  /** La empresa dueña. Los archivos anteriores al 2026-12-06 no lo llevan. */
+  orgId?: string | null;
 }
 
 /**
@@ -47,10 +49,10 @@ export class LocalStorageProvider implements StorageProvider {
     return join(this.dir, `${id}.json`);
   }
 
-  async save(buffer: Buffer, mimeType: string, originalName: string): Promise<StoredFile> {
+  async save(buffer: Buffer, mimeType: string, originalName: string, orgId?: string | null): Promise<StoredFile> {
     await this.ensureDir();
     const id = randomUUID();
-    const meta: Metadata = { mimeType, size: buffer.length, originalName };
+    const meta: Metadata = { mimeType, size: buffer.length, originalName, ...(orgId ? { orgId } : {}) };
     await writeFile(this.binPath(id), buffer);
     await writeFile(this.metaPath(id), JSON.stringify(meta));
     return { id, mimeType, size: buffer.length };
@@ -70,7 +72,18 @@ export class LocalStorageProvider implements StorageProvider {
         mimeType: meta.mimeType,
         size: meta.size,
         fileName: meta.originalName,
+        orgId: meta.orgId ?? null,
       };
+    } catch {
+      return null;
+    }
+  }
+
+  /** La dueña, leyendo solo los metadatos. */
+  async ownerOf(id: string): Promise<string | null> {
+    if (!UUID_RE.test(id)) return null;
+    try {
+      return (JSON.parse(await readFile(this.metaPath(id), "utf8")) as Metadata).orgId ?? null;
     } catch {
       return null;
     }

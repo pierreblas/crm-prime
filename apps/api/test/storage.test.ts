@@ -23,6 +23,8 @@ import { createStorage, s3Storage } from "../src/infra/storage/storage.module";
 import { LocalStorageProvider } from "../src/infra/storage/providers/local-storage.provider";
 import { explainStoreError, S3ObjectStore, type ObjectStore, type StoredObject } from "../src/infra/storage/providers/s3-object-store";
 import { decodeName, encodeName, S3StorageProvider } from "../src/infra/storage/providers/s3-storage.provider";
+import { OwnedStorage } from "../src/infra/storage/owned-storage";
+import { runInOrg, runUnscoped } from "../src/infra/tenant/tenant.context";
 
 // Los fallos que aquí se provocan a propósito no tienen que llenar la salida.
 Logger.overrideLogger(false);
@@ -58,10 +60,10 @@ class MemoryStore implements ObjectStore {
     this.guard("get", key);
     return this.objects.get(key) ?? null;
   }
-  async head(key: string): Promise<{ size: number } | null> {
+  async head(key: string): Promise<{ size: number; metadata: Record<string, string> } | null> {
     this.guard("head", key);
     const obj = this.objects.get(key);
-    return obj ? { size: this.wrongSize.has(key) ? obj.body.length + 1 : obj.body.length } : null;
+    return obj ? { size: this.wrongSize.has(key) ? obj.body.length + 1 : obj.body.length, metadata: obj.metadata } : null;
   }
   async delete(key: string): Promise<void> {
     this.guard("delete", key);
@@ -492,7 +494,9 @@ test("la librería de S3: lo que manda, lo que entiende y cómo dice los fallos"
     assert.ok(got?.body.equals(bytes));
     assert.equal(got?.contentType, "audio/ogg");
     assert.equal(decodeName(got?.metadata.name), name);
-    assert.deepEqual(await store.head("media/abc"), { size: bytes.length });
+    const head = await store.head("media/abc");
+    assert.equal(head?.size, bytes.length);
+    assert.equal(decodeName(head?.metadata.name), name, "lo anotado también llega al preguntar");
     assert.equal(await store.get("media/no-existe"), null);
     assert.equal(await store.head("media/no-existe"), null);
     await store.delete("media/abc");
@@ -524,5 +528,113 @@ test("la librería de S3: lo que manda, lo que entiende y cómo dice los fallos"
   } finally {
     await fake.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ── De quién es cada archivo ───────────────────────────────────
+// Hasta el 2026-12-06 un archivo no tenía dueña: con su id, cualquier empresa
+// lo descargaba, lo reenviaba o lo borraba.
+
+test("cada archivo es de la empresa que lo guardó: otra ni lo lee ni lo borra (disco y almacén)", async () => {
+  const t = setup("media/");
+  try {
+    for (const inner of [t.local, t.s3]) {
+      const storage = new OwnedStorage(inner, "multi");
+      const saved = await runInOrg("org_a", () => storage.save(PNG, "image/png", "factura.png"));
+      assert.equal(await inner.ownerOf(saved.id), "org_a", `${inner.name}: la dueña queda anotada`);
+
+      // Su dueña lo lee.
+      assert.ok((await runInOrg("org_a", () => storage.read(saved.id)))?.buffer.equals(PNG));
+      // Otra empresa, con el id exacto: como si no existiera.
+      assert.equal(await runInOrg("org_b", () => storage.read(saved.id)), null, `${inner.name}: otra empresa lo leyó`);
+      await runInOrg("org_b", () => storage.remove(saved.id));
+      assert.ok(await runInOrg("org_a", () => storage.read(saved.id)), `${inner.name}: otra empresa lo borró`);
+      // En la nube, sin empresa en contexto tampoco se sirve.
+      assert.equal(await storage.read(saved.id), null);
+      // Las tareas de la plataforma (la escapatoria explícita) sí lo ven.
+      assert.ok(await runUnscoped("prueba", () => storage.read(saved.id)));
+
+      // Y su dueña lo borra.
+      await runInOrg("org_a", () => storage.remove(saved.id));
+      assert.equal(await runInOrg("org_a", () => storage.read(saved.id)), null);
+    }
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("los archivos de antes, sin dueña anotada, se siguen leyendo; y en una sola empresa no hay nada que aislar", async () => {
+  const t = setup();
+  try {
+    // Guardado sin pasar por la capa: como todo lo anterior al cambio.
+    const viejo = await t.local.save(PNG, "image/png", "de-antes.png");
+    const nube = new OwnedStorage(t.local, "multi");
+    assert.equal(await t.local.ownerOf(viejo.id), null);
+    assert.ok(await runInOrg("org_a", () => nube.read(viejo.id)));
+    assert.ok(await runInOrg("org_b", () => nube.read(viejo.id)));
+
+    // Una instalación de una sola empresa: lo que guarda con su empresa lo lee también un proceso sin contexto.
+    const propia = new OwnedStorage(t.local, "single");
+    const saved = await runInOrg("la-unica", () => propia.save(PNG, "image/png", "logo.png"));
+    assert.ok(await propia.read(saved.id));
+    assert.ok(await runInOrg("la-unica", () => propia.read(saved.id)));
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("la dueña viaja con el archivo: cuando el almacén falla y cae al disco, y al trasladarlo del disco al almacén", async () => {
+  const t = setup("media/");
+  try {
+    const storage = new OwnedStorage(t.s3, "multi");
+
+    // El almacén falla: el archivo cae al disco, con su dueña.
+    t.store.down = true;
+    const caido = await runInOrg("org_a", () => storage.save(PNG, "image/png", "caido.png"));
+    assert.equal(await t.local.ownerOf(caido.id), "org_a");
+    t.store.down = false;
+    assert.equal(await runInOrg("org_b", () => storage.read(caido.id)), null);
+    assert.ok(await runInOrg("org_a", () => storage.read(caido.id)));
+
+    // El traslado lo sube sin perderla.
+    const moved = await migrateToBucket(t.local, t.s3, { deleteLocal: true });
+    assert.deepEqual({ copied: moved.copied, deleted: moved.deleted, failed: moved.failed }, { copied: 1, deleted: 1, failed: [] });
+    assert.equal(t.store.objects.get(`media/${caido.id}`)!.metadata.org, "org_a");
+    assert.equal(await runInOrg("org_b", () => storage.read(caido.id)), null);
+    assert.ok(await runInOrg("org_a", () => storage.read(caido.id)));
+
+    // Con el almacén caído no se sabe de quién es un archivo: no se borra a ciegas.
+    t.store.down = true;
+    await assert.rejects(() => runInOrg("org_b", () => storage.remove(caido.id)));
+    t.store.down = false;
+    assert.ok(await runInOrg("org_a", () => storage.read(caido.id)));
+  } finally {
+    t.cleanup();
+  }
+});
+
+test("la retención de adjuntos borra como la empresa: un mensaje que apunta al archivo de otra no se lo quita", async () => {
+  const t = setup();
+  try {
+    const storage = new OwnedStorage(t.local, "multi");
+    const deA = await runInOrg("org_a", () => storage.save(PNG, "image/png", "de-a.png"));
+    const deB = await runInOrg("org_b", () => storage.save(PNG, "image/png", "de-b.png"));
+    const { MediaRetentionService } = await import("../src/modules/plans/media-retention.service");
+    // La empresa B tiene dos mensajes viejos: uno con su archivo y otro que apunta al de A.
+    let batch = [
+      { id: "m1", mediaUrl: `storage://${deB.id}` },
+      { id: "m2", mediaUrl: `storage://${deA.id}` },
+    ];
+    const none = { findMany: async () => [] };
+    const prisma = {
+      message: { findMany: async () => batch.splice(0), updateMany: async () => ({ count: 2 }) },
+      product: none, quickReply: none, paymentMethod: none, flow: none, template: none, campaign: none,
+    };
+    const svc = Object.assign(Object.create(MediaRetentionService.prototype), { prisma, storage }) as InstanceType<typeof MediaRetentionService>;
+    assert.equal(await runUnscoped("prueba: retención", () => svc.purgeOrg("org_b", 30)), 2);
+    assert.equal(await t.local.read(deB.id), null, "el suyo se borra");
+    assert.ok(await t.local.read(deA.id), "el de la otra empresa sigue ahí");
+  } finally {
+    t.cleanup();
   }
 });

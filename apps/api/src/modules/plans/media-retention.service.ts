@@ -3,7 +3,7 @@ import { effectivePlan } from "@crm/shared";
 import { env } from "../../common/utils/env";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { STORAGE_PROVIDER, parseStorageRef, type StorageProvider } from "../../infra/storage/storage.provider";
-import { runUnscoped, tenancyMode } from "../../infra/tenant/tenant.context";
+import { runInOrg, runUnscoped, tenancyMode } from "../../infra/tenant/tenant.context";
 
 const SWEEP_EVERY_MS = 6 * 60 * 60 * 1000;
 const SWEEP_FIRST_MS = 5 * 60 * 1000;
@@ -108,7 +108,8 @@ export class MediaRetentionService implements OnModuleInit, OnModuleDestroy {
       inUse ??= await this.filesInUse(orgId);
       for (const m of batch) {
         const id = parseStorageRef(m.mediaUrl);
-        if (id && !inUse.has(id)) await this.storage.remove(id).catch(() => undefined);
+        // Como la empresa, no como la plataforma: un mensaje que apunte al archivo de otra no se lo borra.
+        if (id && !inUse.has(id)) await runInOrg(orgId, () => this.storage.remove(id)).catch(() => undefined);
       }
       await this.prisma.message.updateMany({
         where: { id: { in: batch.map((m) => m.id) } },

@@ -4,6 +4,7 @@ import { storageConfig, type StorageConfig } from "./storage.config";
 import { LocalStorageProvider } from "./providers/local-storage.provider";
 import { S3ObjectStore } from "./providers/s3-object-store";
 import { S3StorageProvider } from "./providers/s3-storage.provider";
+import { OwnedStorage } from "./owned-storage";
 
 /** El almacén externo de una configuración ya comprobada, con el disco de respaldo. */
 export function s3Storage(config: Extract<StorageConfig, { driver: "s3" }>, local: LocalStorageProvider): S3StorageProvider {
@@ -39,12 +40,16 @@ export function createStorage(local: LocalStorageProvider, env: Record<string, s
   return provider;
 }
 
-/** Expone STORAGE_PROVIDER: lo que usa todo el CRM para guardar, leer y borrar archivos. */
+/**
+ * Expone STORAGE_PROVIDER: lo que usa todo el CRM para guardar, leer y borrar
+ * archivos. Va envuelto en `OwnedStorage`: cada archivo es de la empresa que
+ * lo guardó y otra no lo alcanza.
+ */
 @Global()
 @Module({
   providers: [
     LocalStorageProvider,
-    { provide: STORAGE_PROVIDER, inject: [LocalStorageProvider], useFactory: (local: LocalStorageProvider) => createStorage(local) },
+    { provide: STORAGE_PROVIDER, inject: [LocalStorageProvider], useFactory: (local: LocalStorageProvider) => new OwnedStorage(createStorage(local)) },
   ],
   exports: [STORAGE_PROVIDER],
 })
