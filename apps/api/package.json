@@ -92,6 +92,7 @@
     "test:mcp": "tsx --test test/mcp.test.ts",
     "test:errors": "tsx --test test/error-messages.test.ts",
     "test:apikeyguard": "tsx --test test/api-key-guard.test.ts",
+    "test:devshortcuts": "tsx --test test/dev-shortcuts.test.ts",
     "pretest:impldb": "node ../../scripts/setup-rls-test-db.mjs"
   },
   "prisma": {

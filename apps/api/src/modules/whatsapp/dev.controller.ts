@@ -5,20 +5,31 @@ import { randomUUID } from "node:crypto";
 import {
   simulateInboundSchema,
   MessageType,
+  Role,
   type SimulateInboundInput,
 } from "@crm/shared";
 import { ZodValidationPipe } from "../../common/pipes/zod-validation.pipe";
+import { DevOnlyGuard } from "../../common/guards/dev-only.guard";
 import { JwtAuthGuard } from "../../common/guards/jwt-auth.guard";
+import { RolesGuard } from "../../common/guards/roles.guard";
+import { Roles } from "../../common/decorators/roles.decorator";
 import { QUEUE_INBOUND } from "../../infra/queue/queue.constants";
 import { STORAGE_PROVIDER, type StorageProvider } from "../../infra/storage/storage.provider";
 import type { InboundMessageJob } from "./webhook.types";
 
 /**
  * Inyecta un mensaje entrante sintético en el mismo pipeline que el webhook.
- * Permite probar la Fase 1 sin credenciales de Meta.
+ * Permite probar sin credenciales de Meta.
+ *
+ * Solo existe en desarrollo local (`DevOnlyGuard`) y solo para un administrador.
+ * Hasta el 2026-12-06 estaba registrado siempre y bastaba tener sesión: en
+ * producción, cualquier vendedor podía meter mensajes entrantes falsos de
+ * cualquier «cliente» y hacer que el servidor descargara la dirección que
+ * quisiera (también una interna) y se la guardara.
  */
 @Controller("whatsapp/dev")
-@UseGuards(JwtAuthGuard)
+@UseGuards(DevOnlyGuard, JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
 export class DevController {
   constructor(
     @InjectQueue(QUEUE_INBOUND) private readonly inbound: Queue,

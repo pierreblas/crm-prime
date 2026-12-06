@@ -268,8 +268,9 @@ export function IntegrationsSettings() {
 
             {!data.webhookSignatureVerified && (
               <div style={testBox(false)}>
-                Sin app secret, cualquiera que conozca tu URL puede enviarte
-                webhooks falsos. Configúralo antes de salir a producción.
+                Sin app secret no se puede comprobar que un webhook viene de
+                Meta. En producción Driony los rechaza: configúralo para
+                recibir mensajes.
               </div>
             )}
           </>

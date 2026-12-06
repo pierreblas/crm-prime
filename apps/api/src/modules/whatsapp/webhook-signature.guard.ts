@@ -8,12 +8,18 @@ import {
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
+import { isLocalDev } from "../../common/utils/dev-mode";
 import { IntegrationSettingsService } from "../integrations/integration-settings.service";
 
 /**
  * Valida la firma X-Hub-Signature-256 de los webhooks de Meta.
  * El app secret sale de Ajustes › Integraciones (con respaldo en
- * WHATSAPP_APP_SECRET); si no hay ninguno, se omite con un aviso.
+ * WHATSAPP_APP_SECRET).
+ *
+ * Sin app secret no hay forma de saber quién envía: el webhook se RECHAZA.
+ * La única excepción es el desarrollo local, donde se prueba sin cuenta de
+ * Meta. Hasta el 2026-12-06 pasaba con un aviso en cualquier entorno, y
+ * quien conociera la dirección podía inyectar mensajes de cualquier cliente.
  */
 @Injectable()
 export class WebhookSignatureGuard implements CanActivate {
@@ -24,10 +30,17 @@ export class WebhookSignatureGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const secret = (await this.settings.whatsappAppSecret()) ?? "";
     if (!secret) {
-      this.logger.warn(
-        "Sin app secret de WhatsApp: firma del webhook NO verificada (modo dev). Configúralo en Ajustes › Integraciones.",
+      if (isLocalDev()) {
+        this.logger.warn(
+          "Sin app secret de WhatsApp: firma del webhook NO verificada (desarrollo local). Configúralo en Ajustes › Integraciones.",
+        );
+        return true;
+      }
+      this.logger.error(
+        "Webhook de Meta RECHAZADO: no hay app secret con el que comprobar la firma. " +
+          "Ponlo en Ajustes › Integraciones (o en WHATSAPP_APP_SECRET) para volver a recibir mensajes.",
       );
-      return true;
+      throw new UnauthorizedException("Firma inválida");
     }
 
     const req = context
