@@ -139,7 +139,7 @@ export class MetaLeadService {
       detail = await this.graph.getLead(note.leadgenId, page.accessToken);
     } catch (e) {
       // Se deja constancia: el lead existe en Meta aunque no podamos leerlo.
-      await this.record(note, page.pageId, [], {
+      await this.record(note, page, [], {
         status: "ERROR",
         error: (e as Error).message.slice(0, 300),
       });
@@ -168,7 +168,7 @@ export class MetaLeadService {
     if (!phone) {
       await this.record(
         { ...note, formId: detail.formId ?? undefined },
-        page.pageId,
+        page,
         detail.fields,
         { status: "NO_PHONE", formName, ...ad, ...mapped, phone: null },
       );
@@ -183,7 +183,7 @@ export class MetaLeadService {
 
     await this.record(
       { ...note, formId: detail.formId ?? undefined },
-      page.pageId,
+      page,
       detail.fields,
       { status: "PROCESSED", formName, ...ad, ...mapped, phone, contactId, dealId },
     );
@@ -459,7 +459,7 @@ export class MetaLeadService {
 
   private async record(
     note: LeadgenNotification,
-    pageId: string,
+    page: { pageId: string; orgId: string },
     fields: MetaLeadField[],
     extra: {
       status: MetaLeadStatusValue;
@@ -476,7 +476,7 @@ export class MetaLeadService {
     },
   ): Promise<void> {
     const data = {
-      pageId,
+      pageId: page.pageId,
       formId: note.formId ?? null,
       formName: extra.formName ?? null,
       adId: note.adId ?? null,
@@ -496,6 +496,8 @@ export class MetaLeadService {
     await this.prisma.metaLead.upsert({
       where: { leadgenId: note.leadgenId },
       create: {
+        // El lead es de la empresa de la página que lo recibió.
+        orgId: page.orgId,
         leadgenId: note.leadgenId,
         ...data,
         // Un lead importado conserva la fecha en que se envió (Meta la manda con «+0000», sin los dos puntos).

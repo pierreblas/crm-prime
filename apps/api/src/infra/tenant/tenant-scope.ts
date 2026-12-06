@@ -2,8 +2,13 @@ import { Prisma } from "@prisma/client";
 import { currentOrgId, isUnscoped, tenancyMode } from "./tenant.context";
 
 /**
- * Las 27 tablas que llevan `orgId`. El resto lo hereda por su padre y queda
+ * Las tablas que llevan `orgId`. El resto lo hereda por su padre y queda
  * cubierto por la clave foránea (y, en la capa 2, por RLS).
+ *
+ * «Lo hereda por su padre» solo vale si TODA consulta llega a la hija a
+ * través del padre. Una tabla que se lista o se busca por su propio id tiene
+ * que llevar la columna y estar aquí: `meta_leads` no la llevaba y su bandeja
+ * enseñaba los leads de todas las empresas (2026-12-06).
  */
 const TENANT_MODELS = new Set<string>([
   "BillingCustomer",
@@ -35,6 +40,7 @@ const TENANT_MODELS = new Set<string>([
   "StageAutomation",
   "StageAutomationRun",
   "MetaPage",
+  "MetaLead",
   "QuickReply",
   "ProductPrice",
   "OnboardingState",

@@ -32,6 +32,8 @@ let ctx: Ctx;
 let acme: Org;
 let globex: Org;
 let contactoGlobex: { id: string };
+let leadAcme: { id: string };
+let leadGlobex: { id: string };
 
 before(async () => {
   execSync(`npx prisma migrate deploy --schema prisma/schema.prisma`, {
@@ -64,6 +66,17 @@ before(async () => {
   contactoGlobex = await plain.contact.create({
     data: { orgId: globex.id, phone: "+51999999999", name: "Compartido/Globex" },
   });
+
+  // Cada empresa con su página de Facebook y un lead de formulario pendiente (llegó sin teléfono).
+  for (const [org, slug] of [[acme, "acme"], [globex, "globex"]] as const) {
+    await plain.metaPage.create({ data: { orgId: org.id, pageId: `pg_${slug}`, name: `Página de ${slug}`, accessToken: `token-de-${slug}` } });
+  }
+  const lead = (org: Org, slug: string) =>
+    plain.metaLead.create({
+      data: { orgId: org.id, leadgenId: `lg_${slug}`, pageId: `pg_${slug}`, formId: "f1", fieldData: [], name: `Lead de ${slug}`, email: `lead@${slug}.test`, status: "NO_PHONE" },
+    });
+  leadAcme = await lead(acme, "acme");
+  leadGlobex = await lead(globex, "globex");
 });
 
 after(async () => {
@@ -143,4 +156,68 @@ test("runUnscoped sigue viendo todo (es la escapatoria, y es explícita)", async
     const filas = await prisma.contact.findMany();
     assert.equal(filas.length, 3);
   });
+});
+
+// ── Leads de formularios de Meta ────────────────────────────────
+// Hasta el 2026-12-06 la tabla no llevaba empresa: el administrador de una
+// veía los leads de todas (nombre, teléfono, correo, respuestas) y podía
+// reprocesar, convertir o borrar los de otra con solo su id.
+
+/** El servicio de leads sobre la base de verdad; Meta, simulado y contando las llamadas. */
+async function leadService(orgId: string) {
+  const { MetaLeadService } = await import("../src/modules/meta-leads/meta-lead.service");
+  const meta = { calls: [] as string[] };
+  const graph = {
+    getLead: async (id: string, token: string) => {
+      meta.calls.push(`${id} con ${token}`);
+      return { formId: "f1", fields: [{ name: "full_name", value: "Recién llegado" }] };
+    },
+    getFormName: async () => "Formulario",
+    getLeadAdInfo: async () => null,
+  };
+  const svc = new MetaLeadService(prisma, { orgId: () => orgId } as never, graph as never, {} as never, {} as never, { emit: () => true } as never);
+  return { svc, meta };
+}
+
+test("la bandeja de leads de Meta solo trae los de la empresa", async () => {
+  const { svc } = await leadService(acme.id);
+  await ctx.runInOrg(acme.id, async () => {
+    assert.deepEqual((await svc.listLeads()).map((l) => l.name), ["Lead de acme"]);
+    // Ni pidiendo por la página de la otra.
+    assert.deepEqual(await svc.listLeads({ pageId: "pg_globex" }), []);
+    assert.equal(await prisma.metaLead.count(), 1);
+    assert.deepEqual(
+      (await prisma.metaLead.groupBy({ by: ["pageId"], _count: { _all: true } })).map((g: { pageId: string }) => g.pageId),
+      ["pg_acme"],
+    );
+  });
+});
+
+test("con el id de un lead de otra empresa no se puede reprocesar, convertir ni borrar", async () => {
+  const { svc, meta } = await leadService(acme.id);
+  await ctx.runInOrg(acme.id, async () => {
+    await assert.rejects(() => svc.reprocessLead(leadGlobex.id), /Lead no encontrado/);
+    await assert.rejects(() => svc.convertLead(leadGlobex.id, "+51911111111"), /Lead no encontrado/);
+    await assert.rejects(() => svc.discardLead(leadGlobex.id), /Lead no encontrado/);
+  });
+  assert.deepEqual(meta.calls, [], "no se llama a Meta con el token de la página de otra empresa");
+
+  const sigue = await plain.metaLead.findUnique({ where: { id: leadGlobex.id } });
+  assert.ok(sigue, "Globex perdió su lead");
+  assert.equal(sigue.status, "NO_PHONE");
+  assert.equal(sigue.contactId, null);
+  assert.equal(await plain.contact.count({ where: { phone: "+51911111111" } }), 0, "no se creó ningún contacto");
+
+  // El suyo sí lo puede descartar.
+  await ctx.runInOrg(acme.id, async () => assert.deepEqual(await svc.discardLead(leadAcme.id), { ok: true }));
+});
+
+test("un lead que entra queda guardado con la empresa de su página", async () => {
+  const { svc } = await leadService(globex.id);
+  await ctx.runInOrg(globex.id, () => svc.processNotification({ leadgenId: "lg_nuevo", pageId: "pg_globex", formId: "f1" }));
+  const row = await plain.metaLead.findUnique({ where: { leadgenId: "lg_nuevo" } });
+  assert.equal(row.orgId, globex.id);
+  assert.equal(row.status, "NO_PHONE");
+  // Y desde la otra empresa no existe.
+  await ctx.runInOrg(acme.id, async () => assert.equal(await prisma.metaLead.findUnique({ where: { leadgenId: "lg_nuevo" } }), null));
 });

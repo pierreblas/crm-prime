@@ -188,6 +188,7 @@ model Organization {
   stageAutomations     StageAutomation[]
   stageAutomationRuns  StageAutomationRun[]
   metaPages            MetaPage[]
+  metaLeads            MetaLead[]
   tiktokAccounts       TikTokAccount[]
   quickReplies         QuickReply[]
   emailAccounts        EmailAccount[]
@@ -1107,6 +1108,10 @@ enum MetaLeadStatus {
 // evita duplicados: Meta reintenta el webhook si no responde a la primera.
 model MetaLead {
   id        String         @id @default(cuid())
+  // La empresa de la página que lo recibió. Va en la propia fila (y no solo
+  // por su página) para que el filtro por empresa y RLS la cubran como al
+  // resto: la bandeja de leads se consulta sin pasar por la página.
+  orgId     String
   leadgenId String         @unique
   pageId    String
   formId    String?
@@ -1128,10 +1133,12 @@ model MetaLead {
   dealId    String?
   createdAt DateTime       @default(now())
 
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   page    MetaPage @relation(fields: [pageId], references: [pageId], onDelete: Cascade)
   contact Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
   deal    Deal?    @relation(fields: [dealId], references: [id], onDelete: SetNull)
 
+  @@index([orgId])
   @@index([status])
   @@index([pageId])
   @@index([dealId])

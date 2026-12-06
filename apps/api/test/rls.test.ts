@@ -3548,3 +3548,35 @@ test("cobros: un pago se aplica una sola vez y un importe distinto no activa nad
     );
   }
 });
+
+test("los leads de formularios de Meta: SQL crudo solo ve, borra y escribe los de su empresa", async () => {
+  // Hasta el 2026-12-06 `meta_leads` no llevaba empresa ni política: la base no ponía ningún límite.
+  const suf = String(Date.now()).slice(-7);
+  const lead = { a: `ml_a_${suf}`, b: `ml_b_${suf}` };
+  await ctx.runUnscoped("prueba: páginas y leads de dos empresas", async () => {
+    for (const [org, k] of [["o_a", "a"], ["o_b", "b"]] as const) {
+      await prisma.metaPage.create({ data: { orgId: org, pageId: `pg_${k}_${suf}`, name: `Página ${k}`, accessToken: "tok" } });
+      await prisma.metaLead.create({ data: { id: lead[k], orgId: org, leadgenId: `lg_${k}_${suf}`, pageId: `pg_${k}_${suf}`, fieldData: [], name: `Lead ${k}`, status: "NO_PHONE" } });
+    }
+  });
+  try {
+    await ctx.runInOrg("o_a", async () => {
+      // Deliberadamente sin WHERE de empresa.
+      const filas: any[] = await prisma.$queryRawUnsafe(`SELECT id, "orgId" FROM meta_leads WHERE id IN ('${lead.a}','${lead.b}')`);
+      assert.deepEqual(filas.map((f) => [f.id, f.orgId]), [[lead.a, "o_a"]]);
+      // Borrar o cambiar el de la otra no toca nada.
+      assert.equal(await prisma.$executeRawUnsafe(`DELETE FROM meta_leads WHERE id = '${lead.b}'`), 0);
+      assert.equal(await prisma.$executeRawUnsafe(`UPDATE meta_leads SET name = 'secuestrado' WHERE id = '${lead.b}'`), 0);
+      // Ni se puede escribir uno a nombre de la otra.
+      await assert.rejects(() =>
+        prisma.$executeRawUnsafe(
+          `INSERT INTO meta_leads (id,"orgId","leadgenId","pageId","fieldData",status) VALUES ('ml_x_${suf}','o_b','lg_x_${suf}','pg_b_${suf}','[]','NO_PHONE')`,
+        ),
+      );
+    });
+    const sigue = await ctx.runUnscoped("prueba: el lead de la otra sigue igual", () => prisma.metaLead.findUnique({ where: { id: lead.b } }));
+    assert.equal(sigue?.name, "Lead b");
+  } finally {
+    await ctx.runUnscoped("prueba: limpiar páginas y leads", () => prisma.metaPage.deleteMany({ where: { pageId: { in: [`pg_a_${suf}`, `pg_b_${suf}`] } } }));
+  }
+});
