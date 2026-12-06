@@ -10,12 +10,18 @@ import {
   MessageType,
   allUtmKeys,
   utmKeys,
+  type ConversationMessagesQuery,
   type CreatePublicContactInput,
   type CreatePublicDealInput,
   type FunnelStage,
   type ListContactsQuery,
+  type ListConversationsQuery,
+  type ListDealsQuery,
   type PublicContact,
+  type PublicConversation,
+  type PublicConversationMessages,
   type PublicDeal,
+  type PublicMessage,
   type SellerStats,
   type SendPublicMessageInput,
   type SendPublicMessageResult,
@@ -190,6 +196,51 @@ export class PublicApiService {
   }
 
   // ── Oportunidades ───────────────────────────────────────────
+  async listDeals(q: ListDealsQuery): Promise<Page<PublicDeal>> {
+    const stage: Prisma.PipelineStageWhereInput = {};
+    const where: Prisma.DealWhereInput = {};
+    if (q.state === "open") {
+      where.discardedAt = null;
+      stage.isWon = false;
+      stage.isLost = false;
+    } else if (q.state === "won") stage.isWon = true;
+    else if (q.state === "lost") stage.isLost = true;
+    if (q.stage) stage.name = { equals: q.stage.trim(), mode: "insensitive" };
+    if (Object.keys(stage).length) where.stage = stage;
+    if (q.search) {
+      where.OR = [
+        { title: { contains: q.search, mode: "insensitive" } },
+        { contact: this.contactMatching(q.search) },
+      ];
+    }
+
+    const rows = await this.prisma.deal.findMany({
+      where,
+      orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+      take: q.limit + 1,
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      include: { stage: true, contact: true, owner: true },
+    });
+    const hasMore = rows.length > q.limit;
+    const page = hasMore ? rows.slice(0, q.limit) : rows;
+    return {
+      data: page.map((d) => this.toPublicDeal(d)),
+      nextCursor: hasMore ? (page[page.length - 1]?.id ?? null) : null,
+      hasMore,
+    };
+  }
+
+  /** Nombre o teléfono que contiene el texto: como busca la bandeja. */
+  private contactMatching(search: string): Prisma.ContactWhereInput {
+    const digits = search.replace(/[^\d+]/g, "");
+    return {
+      OR: [
+        { name: { contains: search, mode: "insensitive" } },
+        ...(digits ? [{ phone: { contains: digits } }] : []),
+      ],
+    };
+  }
+
   async createDeal(input: CreatePublicDealInput): Promise<PublicDeal> {
     const orgId = this.tenant.orgId();
     await this.plans.assertCanAdd("deals");
@@ -261,6 +312,72 @@ export class PublicApiService {
       );
     }
     return stage;
+  }
+
+  // ── Conversaciones (solo lectura) ───────────────────────────
+  private readonly conversationInclude = {
+    contact: { select: { name: true, phone: true } },
+    assignedAgent: { select: { name: true, email: true } },
+    // El último mensaje, para saber de qué va el chat sin abrirlo.
+    messages: {
+      orderBy: { createdAt: "desc" },
+      take: 1,
+      select: { author: true, type: true, content: true, transcript: true, note: true, createdAt: true },
+    },
+  } satisfies Prisma.ConversationInclude;
+
+  async listConversations(q: ListConversationsQuery): Promise<Page<PublicConversation>> {
+    const where: Prisma.ConversationWhereInput = {};
+    if (q.state === "active") where.status = { not: "CLOSED" };
+    else if (q.state === "closed") where.status = "CLOSED";
+    if (q.awaitingReply !== undefined) where.awaitingReply = q.awaitingReply;
+    if (q.search) where.contact = this.contactMatching(q.search);
+
+    const rows = await this.prisma.conversation.findMany({
+      where,
+      // Como la bandeja: lo último que se movió, arriba.
+      orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+      take: q.limit + 1,
+      ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      include: this.conversationInclude,
+    });
+    const hasMore = rows.length > q.limit;
+    const page = hasMore ? rows.slice(0, q.limit) : rows;
+    return {
+      data: page.map((c) => this.toPublicConversation(c)),
+      nextCursor: hasMore ? (page[page.length - 1]?.id ?? null) : null,
+      hasMore,
+    };
+  }
+
+  /** Los últimos mensajes de un chat, en orden cronológico. */
+  async conversationMessages(id: string, q: ConversationMessagesQuery): Promise<PublicConversationMessages> {
+    const conversation = await this.prisma.conversation.findUnique({ where: { id }, include: this.conversationInclude });
+    if (!conversation) throw new NotFoundException("Conversación no encontrada");
+    const rows = await this.prisma.message.findMany({
+      where: { conversationId: id },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: q.limit + 1,
+      ...(q.before ? { cursor: { id: q.before }, skip: 1 } : {}),
+      select: { id: true, direction: true, author: true, type: true, content: true, transcript: true, note: true, status: true, createdAt: true },
+    });
+    const hasMore = rows.length > q.limit;
+    const page = hasMore ? rows.slice(0, q.limit) : rows;
+    return {
+      conversation: this.toPublicConversation(conversation),
+      messages: page.reverse().map((m) => this.toPublicMessage(m)),
+      hasMore,
+    };
+  }
+
+  /** El chat más reciente de un teléfono; null si ese contacto no tiene ninguno. */
+  async conversationIdByPhone(phone: string): Promise<string | null> {
+    const row = await this.prisma.conversation.findFirst({
+      where: { contact: { phone } },
+      orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+      select: { id: true },
+    });
+    return row?.id ?? null;
   }
 
   // ── Mensajes ────────────────────────────────────────────────
@@ -444,7 +561,7 @@ export class PublicApiService {
     createdAt: Date;
     updatedAt: Date;
     stage: { name: string };
-    contact: { phone: string };
+    contact: { phone: string; name: string | null };
     owner: { name: string | null; email: string } | null;
   }): PublicDeal {
     return {
@@ -454,10 +571,79 @@ export class PublicApiService {
       value: d.value === null ? null : Number(d.value),
       currency: d.currency,
       contactId: d.contactId,
+      contactName: d.contact.name,
       contactPhone: d.contact.phone,
       owner: d.owner?.name ?? d.owner?.email ?? null,
       createdAt: d.createdAt.toISOString(),
       updatedAt: d.updatedAt.toISOString(),
     };
   }
+
+  private toPublicConversation(c: {
+    id: string;
+    contactId: string;
+    channelKind: string;
+    status: string;
+    awaitingReply: boolean;
+    unreadCount: number;
+    aiMode: string;
+    handoffAt: Date | null;
+    handoffReason: string | null;
+    lastMessageAt: Date | null;
+    lastInboundAt: Date | null;
+    contact: { name: string | null; phone: string };
+    assignedAgent: { name: string | null; email: string } | null;
+    messages: { author: string; type: string; content: string | null; transcript: string | null; note: string | null; createdAt: Date }[];
+  }): PublicConversation {
+    const last = c.messages[0];
+    return {
+      id: c.id,
+      contactId: c.contactId,
+      contactName: c.contact.name,
+      contactPhone: c.contact.phone,
+      channel: c.channelKind,
+      status: c.status,
+      awaitingReply: c.awaitingReply,
+      unreadCount: c.unreadCount,
+      aiMode: c.aiMode,
+      handoffReason: c.handoffAt ? (c.handoffReason ?? "") : null,
+      assignedTo: c.assignedAgent?.name ?? c.assignedAgent?.email ?? null,
+      lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+      lastInboundAt: c.lastInboundAt?.toISOString() ?? null,
+      lastMessage: last
+        ? { author: last.author, type: last.type, text: messageText(last), createdAt: last.createdAt.toISOString() }
+        : null,
+    };
+  }
+
+  private toPublicMessage(m: {
+    id: string;
+    direction: string;
+    author: string;
+    type: string;
+    content: string | null;
+    transcript: string | null;
+    note: string | null;
+    status: string;
+    createdAt: Date;
+  }): PublicMessage {
+    return {
+      id: m.id,
+      direction: m.direction,
+      author: m.author,
+      type: m.type,
+      text: messageText(m),
+      status: m.status,
+      createdAt: m.createdAt.toISOString(),
+    };
+  }
+}
+
+/**
+ * Lo que se puede leer de un mensaje: lo escrito; si no, lo que la IA entendió
+ * del audio o la imagen; si no, la nota de Driony (contacto compartido,
+ * ubicación…). null si no hay nada.
+ */
+export function messageText(m: { content: string | null; transcript: string | null; note: string | null }): string | null {
+  return [m.content, m.transcript, m.note].map((s) => s?.trim()).find((s) => !!s) ?? null;
 }

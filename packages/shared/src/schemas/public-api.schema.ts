@@ -78,6 +78,7 @@ export const publicDealSchema = z.object({
   value: z.number().nullable(),
   currency: z.string(),
   contactId: z.string(),
+  contactName: z.string().nullable(),
   contactPhone: z.string(),
   owner: z.string().nullable(),
   createdAt: z.string(),
@@ -102,6 +103,93 @@ export const movePublicDealSchema = z.object({
   stage: z.string().min(1).max(80),
 });
 export type MovePublicDealInput = z.infer<typeof movePublicDealSchema>;
+
+/** Abiertas (ni ganadas, ni perdidas, ni descartadas), ganadas, perdidas o todas. */
+export const publicDealStates = ["open", "won", "lost", "all"] as const;
+export type PublicDealState = (typeof publicDealStates)[number];
+
+export const listDealsQuerySchema = pageQuerySchema.extend({
+  /** Nombre de la etapa, sin distinguir mayúsculas. */
+  stage: z.string().max(80).optional(),
+  /** Texto en el título, o en el nombre o el teléfono del contacto. */
+  search: z.string().max(120).optional(),
+  /** Por defecto, solo las abiertas. */
+  state: z.enum(publicDealStates).default("open"),
+});
+export type ListDealsQuery = z.infer<typeof listDealsQuerySchema>;
+
+// ── Conversaciones ───────────────────────────────────────────
+// Solo lectura: lo que un asistente de IA o un panel externo necesita para
+// saber quién espera respuesta y qué se dijo. Los adjuntos no salen (son
+// privados); de un audio o una imagen va lo que la IA entendió.
+export const publicMessageSchema = z.object({
+  id: z.string(),
+  /** INBOUND = lo escribió el cliente; OUTBOUND = salió del negocio. */
+  direction: z.string(),
+  /** CONTACT, HUMAN (una persona del equipo) o AI (el agente). */
+  author: z.string(),
+  /** TEXT, IMAGE, AUDIO, DOCUMENT, VIDEO, STICKER, LOCATION o TEMPLATE. */
+  type: z.string(),
+  /** El texto; en un audio o una imagen, lo que se entendió; null si no hay nada que leer. */
+  text: z.string().nullable(),
+  status: z.string(),
+  createdAt: z.string(),
+});
+export type PublicMessage = z.infer<typeof publicMessageSchema>;
+
+export const publicConversationSchema = z.object({
+  id: z.string(),
+  contactId: z.string(),
+  contactName: z.string().nullable(),
+  contactPhone: z.string(),
+  /** whatsapp, instagram, messenger o tiktok. */
+  channel: z.string(),
+  /** OPEN, PENDING o CLOSED. */
+  status: z.string(),
+  /** El cliente escribió y todavía nadie le respondió. */
+  awaitingReply: z.boolean(),
+  unreadCount: z.number(),
+  /** AUTOPILOT (responde la IA), COPILOT (la IA sugiere) u OFF. */
+  aiMode: z.string(),
+  /** La IA pasó el chat a una persona: por qué. Null si no. */
+  handoffReason: z.string().nullable(),
+  assignedTo: z.string().nullable(),
+  lastMessageAt: z.string().nullable(),
+  /** Cuándo escribió el cliente por última vez. */
+  lastInboundAt: z.string().nullable(),
+  lastMessage: publicMessageSchema.pick({ author: true, type: true, text: true, createdAt: true }).nullable(),
+});
+export type PublicConversation = z.infer<typeof publicConversationSchema>;
+
+export const publicConversationStates = ["active", "closed", "all"] as const;
+
+export const listConversationsQuerySchema = pageQuerySchema.extend({
+  /** Solo los chats donde el cliente espera respuesta. */
+  awaitingReply: z
+    .union([z.boolean(), z.enum(["true", "false"]).transform((v) => v === "true")])
+    .optional(),
+  /** active = abiertos y pendientes (por defecto); closed; all. */
+  state: z.enum(publicConversationStates).default("active"),
+  /** Texto en el nombre o el teléfono del contacto. */
+  search: z.string().max(120).optional(),
+});
+export type ListConversationsQuery = z.infer<typeof listConversationsQuerySchema>;
+
+export const conversationMessagesQuerySchema = z.object({
+  /** Cuántos mensajes, contando desde el más reciente. */
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  /** Id de un mensaje: trae los anteriores a ese (para seguir hacia atrás). */
+  before: z.string().optional(),
+});
+export type ConversationMessagesQuery = z.infer<typeof conversationMessagesQuerySchema>;
+
+export const publicConversationMessagesSchema = z.object({
+  conversation: publicConversationSchema,
+  /** En orden cronológico: el último es el más reciente. */
+  messages: z.array(publicMessageSchema),
+  hasMore: z.boolean(),
+});
+export type PublicConversationMessages = z.infer<typeof publicConversationMessagesSchema>;
 
 // ── Mensajes ─────────────────────────────────────────────────
 export const sendPublicMessageSchema = z.object({

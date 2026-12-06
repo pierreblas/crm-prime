@@ -34,6 +34,7 @@ export const DOCS: DocEntry[] = [
   { group: "Automatización", slug: "meta-ads", file: "meta-ads.md", title: "Anuncios y leads de Meta", summary: "Lead Ads, click-to-WhatsApp y atribución." },
   { group: "Integrar", slug: "api", file: "api.md", title: "API pública", summary: "Claves, endpoints, errores y la dirección de tu empresa." },
   { group: "Integrar", slug: "webhooks", file: "webhooks.md", title: "Webhooks salientes", summary: "Avisos a tu sistema, firma, reintentos y n8n." },
+  { group: "Integrar", slug: "mcp", file: "mcp.md", title: "Claude y otros asistentes (MCP)", summary: "Que tu asistente de IA lea tus chats, tu embudo y tus contactos, con los permisos que tú le des." },
   { group: "Integrar", slug: "autoalojado", file: "autoalojado.md", title: "Versión open source", summary: "Instalar Driony en tu propio servidor." },
 ];
 

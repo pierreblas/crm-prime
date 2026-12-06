@@ -10,7 +10,13 @@ export const GLOBAL_PREFIX = "api/v1";
  * Ojo: Nest antepone el prefijo también a los middlewares de `forRoutes("*")`,
  * así que a estas rutas no les llega `TenantMiddleware`. El contexto de empresa
  * lo abre entonces `TenantInterceptor` (probado en rls.test.ts por HTTP).
+ *
+ * El servidor MCP (/mcp) tampoco lleva prefijo: es la dirección que la gente
+ * pega en Claude o ChatGPT, y el protocolo negocia su propia versión.
  */
 export const GLOBAL_PREFIX_OPTIONS = {
-  exclude: [{ path: "api/public/v1/(.*)", method: RequestMethod.ALL }],
+  exclude: [
+    { path: "api/public/v1/(.*)", method: RequestMethod.ALL },
+    { path: "mcp", method: RequestMethod.ALL },
+  ],
 };

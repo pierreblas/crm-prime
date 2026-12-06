@@ -13,6 +13,8 @@ export const ES_TO_EN: Record<string, string> = {
   "Clave de API inválida o revocada": "Invalid or revoked API key",
   "El token del webhook de leads solo sirve para enviar leads. Para el resto de la API crea una clave en Ajustes › Claves de API.":
     "The lead webhook token only works for sending leads. For the rest of the API, create a key in Settings › API keys.",
+  "Falta la clave de API de Driony. Créala en Ajustes › Claves de API y envíala en la cabecera Authorization: Bearer crm_…":
+    "Missing Driony API key. Create one in Settings › API keys and send it in the Authorization: Bearer crm_… header",
   "Clave no encontrada": "Key not found",
   "Contacto no encontrado": "Contact not found",
   "Conversación no encontrada": "Conversation not found",

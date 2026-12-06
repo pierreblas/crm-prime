@@ -28,6 +28,7 @@ import { ProductsModule } from "./modules/products/products.module";
 import { LeadsModule } from "./modules/leads/leads.module";
 import { ApiKeysModule } from "./modules/api-keys/api-keys.module";
 import { PublicApiModule } from "./modules/public-api/public-api.module";
+import { McpModule } from "./modules/mcp/mcp.module";
 import { WebhooksOutModule } from "./modules/webhooks-out/webhooks-out.module";
 import { IntegrationsModule } from "./modules/integrations/integrations.module";
 import { CallsModule } from "./modules/calls/calls.module";
@@ -85,6 +86,7 @@ import { HealthController } from "./health.controller";
     LeadsModule,
     ApiKeysModule,
     PublicApiModule,
+    McpModule,
     WebhooksOutModule,
     IntegrationsModule,
     CallsModule,

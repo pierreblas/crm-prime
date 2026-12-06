@@ -8,6 +8,7 @@ import {
   apiScopeHints,
   apiScopeLabels,
   apiScopes,
+  assistantReadScopes,
   type ApiKeyDto,
   type ApiScope,
   type CreatedApiKey,
@@ -22,9 +23,18 @@ import { confirmDialog } from "@/lib/confirm";
 import { PlanGate } from "@/features/plans/usePlan";
 import { toast } from "@/lib/toast";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+/** La dirección del servidor MCP: la misma para todas las empresas (la clave dice de cuál son los datos). */
+const MCP_URL = API_URL ? `${API_URL.replace(/\/+$/, "")}/mcp` : "";
+
+/** Con qué viene relleno el formulario de clave nueva. */
+type KeyPreset = { name: string; scopes: ApiScope[]; placeholder: string };
+const BLANK_PRESET: KeyPreset = { name: "", scopes: ["leads:write"], placeholder: "n8n-formulario-web" };
+const ASSISTANT_PRESET: KeyPreset = { name: "", scopes: assistantReadScopes, placeholder: "claude-de-ana" };
+
 /**
  * Ajustes › Claves de API. Una clave por integración entrante (n8n, Zapier,
- * una landing…). El secreto completo solo se ve al crearla.
+ * una landing…) o por asistente de IA. El secreto completo solo se ve al crearla.
  */
 export function ApiKeysSettings() {
   const queryClient = useQueryClient();
@@ -35,7 +45,8 @@ export function ApiKeysSettings() {
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["api-keys"] });
 
-  const [creating, setCreating] = useState(false);
+  // null = formulario cerrado; si no, con qué viene relleno.
+  const [creating, setCreating] = useState<KeyPreset | null>(null);
   // Secreto recién creado: se enseña hasta que el usuario lo descarta.
   const [justCreated, setJustCreated] = useState<CreatedApiKey | null>(null);
 
@@ -52,6 +63,7 @@ export function ApiKeysSettings() {
       </header>
 
       <ApiAddress />
+      <AssistantCard onCreate={() => setCreating(ASSISTANT_PRESET)} />
 
       {justCreated && (
         <NewKeyBanner
@@ -62,16 +74,19 @@ export function ApiKeysSettings() {
 
       {creating ? (
         <NewKeyForm
-          onCancel={() => setCreating(false)}
+          // Cambiar de «clave en blanco» a «clave para mi asistente» rehace el formulario.
+          key={creating === ASSISTANT_PRESET ? "assistant" : "blank"}
+          preset={creating}
+          onCancel={() => setCreating(null)}
           onCreated={(c) => {
             setJustCreated(c);
-            setCreating(false);
+            setCreating(null);
             refresh();
           }}
         />
       ) : (
         <div>
-          <button onClick={() => setCreating(true)} style={primaryBtn}>
+          <button onClick={() => setCreating(BLANK_PRESET)} style={primaryBtn}>
             + Nueva clave
           </button>
         </div>
@@ -135,6 +150,47 @@ function ApiAddress() {
   );
 }
 
+/**
+ * Conectar un asistente de IA (Claude, Cursor…) por MCP: la dirección para
+ * pegar y una clave que ya viene con los permisos de lectura.
+ */
+function AssistantCard({ onCreate }: { onCreate: () => void }) {
+  const [copied, setCopied] = useState(false);
+  if (!MCP_URL) return null;
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(MCP_URL);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("No se pudo copiar; selecciónala a mano");
+    }
+  }
+  return (
+    <div style={{ ...card, display: "flex", flexDirection: "column", gap: 8 }} data-mcp-card>
+      <strong style={{ fontSize: 13 }}>Conecta tu asistente de IA (Claude, Cursor…)</strong>
+      <span style={{ ...muted, fontSize: 12.5 }}>
+        Para preguntarle «¿qué chats están sin responder?» o «¿cómo va el embudo?» y que lo mire en tu Driony. Pega esta
+        dirección en tu asistente como conector MCP y entra con una clave de aquí.
+      </span>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <code style={{ ...secretBox, flex: "1 1 260px" }}>{MCP_URL}</code>
+        <button onClick={() => void copy()} style={ghostBtn}>
+          {copied ? "Copiada" : "Copiar"}
+        </button>
+      </div>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        <button onClick={onCreate} style={ghostBtn}>
+          Crear clave para mi asistente
+        </button>
+        <a href="/docs/mcp" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-text)", fontSize: 12.5 }}>
+          Cómo conectarlo, paso a paso
+        </a>
+      </div>
+    </div>
+  );
+}
+
 // El secreto no se puede recuperar: hay que dejarlo muy claro.
 function NewKeyBanner({
   created,
@@ -187,6 +243,15 @@ function NewKeyBanner({
   -H "Content-Type: application/json" \\
   -d '{"phone":"+51999888777","name":"Ana","source":"Facebook Ads"}'`}
         </pre>
+        {MCP_URL && (
+          <p style={{ ...muted, fontSize: 12 }}>
+            Para un asistente de IA: añade <code>{MCP_URL}</code> como conector MCP y pega esta clave donde pida la «API key».{" "}
+            <a href="/docs/mcp" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-text)" }}>
+              Paso a paso
+            </a>
+            .
+          </p>
+        )}
         <p style={{ ...muted, fontSize: 12 }}>
           También se acepta la cabecera <code>x-api-key</code>. Todos los endpoints, en la{" "}
           <a href="/docs/api" target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent-text)" }}>
@@ -200,14 +265,17 @@ function NewKeyBanner({
 }
 
 function NewKeyForm({
+  preset,
   onCancel,
   onCreated,
 }: {
+  preset: KeyPreset;
   onCancel: () => void;
   onCreated: (c: CreatedApiKey) => void;
 }) {
-  const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<ApiScope[]>(["leads:write"]);
+  const [name, setName] = useState(preset.name);
+  const [scopes, setScopes] = useState<ApiScope[]>(preset.scopes);
+  const forAssistant = preset === ASSISTANT_PRESET;
 
   const create = useMutation({
     mutationFn: () => createApiKey({ name: name.trim(), scopes }),
@@ -223,16 +291,18 @@ function NewKeyForm({
 
   return (
     <div style={card}>
-      <label style={label}>Nombre de la integración</label>
+      <label style={label}>{forAssistant ? "Nombre (para reconocerla después)" : "Nombre de la integración"}</label>
       <input
         autoFocus
         style={input}
         value={name}
-        placeholder="n8n-formulario-web"
+        placeholder={preset.placeholder}
         onChange={(e) => setName(e.target.value)}
       />
       <p style={hint}>
-        Este nombre queda como procedencia de los contactos que cree esta clave.
+        {forAssistant
+          ? "Viene con los permisos de leer. Con eso tu asistente resume chats y revisa el embudo, pero no cambia ni envía nada; marca los demás solo si quieres que también actúe."
+          : "Este nombre queda como procedencia de los contactos que cree esta clave."}
       </p>
 
       <label style={{ ...label, marginTop: 14 }}>Permisos</label>

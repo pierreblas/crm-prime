@@ -20,17 +20,23 @@ import {
   type CreatePublicProductInput,
   type ListProductsQuery,
   type UpdatePublicProductInput,
+  conversationMessagesQuerySchema,
   createPublicContactSchema,
   createPublicDealSchema,
   listContactsQuerySchema,
+  listConversationsQuerySchema,
+  listDealsQuerySchema,
   movePublicDealSchema,
   pageQuerySchema,
   sendPublicMessageSchema,
   statsQuerySchema,
   updatePublicContactSchema,
+  type ConversationMessagesQuery,
   type CreatePublicContactInput,
   type CreatePublicDealInput,
   type ListContactsQuery,
+  type ListConversationsQuery,
+  type ListDealsQuery,
   type MovePublicDealInput,
   type SendPublicMessageInput,
   type StatsQuery,
@@ -106,6 +112,13 @@ export class PublicApiController {
   }
 
   // ── Oportunidades ───────────────────────────────────────────
+  @Get("deals")
+  @ApiOperation({ summary: "Lista oportunidades, paginadas por cursor" })
+  @Scopes("deals:read")
+  listDeals(@Query(new ZodValidationPipe(listDealsQuerySchema)) query: ListDealsQuery) {
+    return this.api.listDeals(query);
+  }
+
   @Post("deals")
   @ApiOperation({ summary: "Crea una oportunidad (crea el contacto si no existe)" })
   @Scopes("deals:write")
@@ -125,6 +138,24 @@ export class PublicApiController {
     body: MovePublicDealInput,
   ) {
     return this.api.moveDeal(id, body.stage);
+  }
+
+  // ── Conversaciones ──────────────────────────────────────────
+  @Get("conversations")
+  @ApiOperation({ summary: "Lista los chats, el más reciente primero" })
+  @Scopes("conversations:read")
+  listConversations(@Query(new ZodValidationPipe(listConversationsQuerySchema)) query: ListConversationsQuery) {
+    return this.api.listConversations(query);
+  }
+
+  @Get("conversations/:id/messages")
+  @ApiOperation({ summary: "Los últimos mensajes de un chat" })
+  @Scopes("conversations:read")
+  conversationMessages(
+    @Param("id") id: string,
+    @Query(new ZodValidationPipe(conversationMessagesQuerySchema)) query: ConversationMessagesQuery,
+  ) {
+    return this.api.conversationMessages(id, query);
   }
 
   // ── Mensajes ────────────────────────────────────────────────

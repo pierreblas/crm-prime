@@ -15,7 +15,9 @@ export const apiScopes = [
   "leads:write",
   "contacts:read",
   "contacts:write",
+  "deals:read",
   "deals:write",
+  "conversations:read",
   "messages:send",
   "analytics:read",
   "products:read",
@@ -27,7 +29,9 @@ export const apiScopeLabels: Record<ApiScope, string> = {
   "leads:write": "Crear leads y contactos",
   "contacts:read": "Leer contactos",
   "contacts:write": "Editar contactos",
+  "deals:read": "Leer oportunidades",
   "deals:write": "Crear y mover oportunidades",
+  "conversations:read": "Leer chats",
   "messages:send": "Enviar mensajes",
   "analytics:read": "Leer métricas",
   "products:read": "Leer el catálogo",
@@ -38,12 +42,26 @@ export const apiScopeHints: Record<ApiScope, string> = {
   "leads:write": "POST /webhooks/lead — es el que necesita una landing o un n8n.",
   "contacts:read": "Consultar el directorio de contactos.",
   "contacts:write": "Modificar nombre, etiquetas y campos de un contacto.",
+  "deals:read": "Consultar las oportunidades del embudo: etapa, valor y vendedor.",
   "deals:write": "Crear oportunidades y cambiarlas de etapa.",
-  "messages:send": "Enviar mensajes de WhatsApp en nombre del negocio.",
+  "conversations:read": "Leer los chats con tus clientes y sus mensajes. Es el que usa un asistente de IA para resumirlos.",
+  "messages:send": "Enviar mensajes de WhatsApp en nombre del negocio desde tu sistema. A un asistente de IA no le sirve: por ahí solo redacta, no envía.",
   "analytics:read": "Consultar métricas agregadas para un dashboard externo.",
   "products:read": "Listar los productos del catálogo con sus precios y campos.",
   "products:write": "Crear, actualizar o cargar en bloque el catálogo desde un ERP o un n8n.",
 };
+
+/**
+ * Lo que se marca de entrada en la clave de un asistente de IA (servidor MCP):
+ * todo lo que es leer. Escribir y enviar mensajes los añade la persona si quiere.
+ */
+export const assistantReadScopes: ApiScope[] = [
+  "conversations:read",
+  "deals:read",
+  "contacts:read",
+  "analytics:read",
+  "products:read",
+];
 
 // La clave NUNCA se devuelve entera salvo al crearla: solo su prefijo.
 export const apiKeySchema = z.object({

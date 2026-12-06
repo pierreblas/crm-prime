@@ -2,6 +2,8 @@
 
 Con la API tu sistema **llama** al CRM para leer o escribir. Para que el CRM **te avise** de lo que pasa, usa los [webhooks salientes](/docs/webhooks). Normalmente se usan los dos.
 
+Si lo que quieres conectar es un asistente de IA (Claude, Cursor…), no hace falta programar nada: usa el [servidor MCP](/docs/mcp), que sirve estas mismas operaciones.
+
 La documentación interactiva de todos los endpoints, con «probar» desde el navegador, está en `https://api.driony.com/api/docs`.
 
 ## Conseguir una clave
@@ -13,7 +15,9 @@ La documentación interactiva de todos los endpoints, con «probar» desde el na
 | `leads:write` | Crear leads por el webhook de entrada |
 | `contacts:read` | Listar y leer contactos |
 | `contacts:write` | Crear y editar contactos |
+| `deals:read` | Listar oportunidades |
 | `deals:write` | Crear oportunidades y moverlas de etapa |
+| `conversations:read` | Listar los chats y leer sus mensajes |
 | `messages:send` | Enviar mensajes de WhatsApp |
 | `analytics:read` | Consultar métricas agregadas |
 | `products:read` | Listar y leer el catálogo |
@@ -94,6 +98,10 @@ En **Contactos › Importar**: el teléfono es obligatorio; nombre, etiquetas y 
 ## Oportunidades
 
 ```bash
+# Listar: por defecto las abiertas (state=open|won|lost|all); también stage=Nombre y search=texto
+curl "https://tu-empresa.driony.com/api/public/v1/deals?state=all&limit=50" \
+  -H "Authorization: Bearer $CRM_KEY"
+
 # Crear (si el contacto no existe, se crea)
 curl -X POST https://tu-empresa.driony.com/api/public/v1/deals \
   -H "Authorization: Bearer $CRM_KEY" -H "Content-Type: application/json" \
@@ -106,6 +114,34 @@ curl -X PATCH https://tu-empresa.driony.com/api/public/v1/deals/cmu0…/stage \
 ```
 
 Se trabaja con el **nombre** de la etapa, no con su id: tu sistema no tiene por qué conocer identificadores internos. Si el nombre no existe, el error te dice cuáles hay. Con varios embudos, se busca primero en el predeterminado.
+
+## Chats
+
+Solo lectura, con el ámbito `conversations:read`.
+
+```bash
+# Los chats, el más reciente primero. awaitingReply=true: solo los que esperan respuesta
+curl "https://tu-empresa.driony.com/api/public/v1/conversations?awaitingReply=true" \
+  -H "Authorization: Bearer $CRM_KEY"
+
+# Los últimos mensajes de un chat, en orden (limit hasta 100; before=<id de mensaje> para seguir hacia atrás)
+curl "https://tu-empresa.driony.com/api/public/v1/conversations/cmu0…/messages?limit=30" \
+  -H "Authorization: Bearer $CRM_KEY"
+```
+
+```json
+{
+  "conversation": { "id": "cmu0…", "contactName": "Ana", "contactPhone": "+51999888777", "channel": "whatsapp",
+                    "status": "OPEN", "awaitingReply": true, "aiMode": "AUTOPILOT", "assignedTo": null },
+  "messages": [
+    { "id": "cmu1…", "direction": "INBOUND", "author": "CONTACT", "type": "TEXT", "text": "¿Tienen stock?",
+      "status": "DELIVERED", "createdAt": "2026-12-06T15:04:05.000Z" }
+  ],
+  "hasMore": true
+}
+```
+
+`state` filtra por `active` (abiertos y pendientes, por defecto), `closed` o `all`; `search` busca en el nombre o el teléfono. `author` dice quién escribió: `CONTACT` (el cliente), `HUMAN` (alguien del equipo) o `AI` (el agente). Los adjuntos no se devuelven: de un audio o una imagen, `text` trae lo que la IA entendió.
 
 ## Mensajes
 
