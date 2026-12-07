@@ -27,7 +27,7 @@ O solo verlo funcionar, sin instalar nada: `npm run demo` levanta todo en conten
 `docker-compose.prod.yml` levanta base de datos (PostgreSQL con pgvector), Redis, API y web. Delante, un proxy con HTTPS (Nginx Proxy Manager, Caddy, Traefik). Las variables van en `.env.production` (`.env.example` explica cada una):
 
 - `DATABASE_URL`, `REDIS_URL`, secretos JWT y `APP_ENCRYPTION_KEY` (cifra tokens y claves guardadas).
-- `WHATSAPP_*`: tu app de Meta. El número se conecta desde **Ajustes › Canales** con su token; el webhook de Meta apunta a `https://tu-dominio/api/v1/whatsapp/webhook`.
+- `WHATSAPP_*`: tu app de Meta. El número se conecta desde **Ajustes › Canales** con su token; el webhook de Meta apunta a `https://tu-dominio/api/v1/whatsapp/webhook`. El **app secret** de esa app es obligatorio: mira [más abajo](#el-app-secret-de-meta-es-obligatorio).
 - Las API keys de IA se ponen desde Ajustes › Inteligencia Artificial (o en el `.env` como respaldo).
 - `MAIL_SMTP_*` y `MAIL_FROM` (opcional): el buzón que manda el enlace de «¿Olvidaste tu contraseña?», con `WEB_PUBLIC_URL` para que el enlace apunte a tu web. Sin él, el administrador genera el enlace en **Vendedores** y lo manda por WhatsApp.
 
@@ -38,6 +38,26 @@ docker compose --env-file .env.production -f docker-compose.prod.yml up -d --bui
 Las imágenes, audios y documentos que llegan por WhatsApp (y las grabaciones de llamadas) se guardan en el volumen `crm-media` de la API (`MEDIA_DIR=/data/media`), así que sobreviven a los despliegues; inclúyelo en tus copias de seguridad junto con la base de datos. Si antes desplegabas sin ese volumen, los archivos anteriores se perdieron con el contenedor: la bandeja los muestra como «no disponible». Si prefieres que no ocupen el disco del servidor, mira [Guardar los archivos en Cloudflare R2](#guardar-los-archivos-en-cloudflare-r2-o-en-s3).
 
 Las migraciones de base de datos se aplican solas al arrancar la API.
+
+### El app secret de Meta es obligatorio
+
+Meta firma cada aviso (webhook) que manda, y Driony comprueba esa firma con el **app secret** de tu app. Sin él no puede saber si un aviso viene de Meta o de cualquiera que conozca la dirección, así que en producción **los rechaza todos**: no entra ningún mensaje de WhatsApp, Messenger ni Instagram, ni los leads de formularios.
+
+- **Dónde está.** En Meta for Developers, tu app › **Configuración de la app › Básica › Clave secreta de la app**.
+- **Dónde se pone.** En **Ajustes › Integraciones**, campo «App secret» (queda cifrado en tu base), o en `WHATSAPP_APP_SECRET` del `.env.production`.
+- **Cómo saber que está bien.** En Ajustes › Integraciones debe decir **«Firma verificada»**. Si dice «Firma SIN verificar», falta.
+
+**Si actualizas desde una versión anterior al 6 de diciembre de 2026, compruébalo antes de actualizar.** Hasta entonces Driony aceptaba los avisos sin firma y solo dejaba una advertencia en el registro; ahora, sin app secret, dejan de entrar los mensajes. Si ya actualizaste y no entra nada, mira el registro de la API:
+
+```bash
+docker compose --env-file .env.production -f docker-compose.prod.yml logs api --since 1h | grep "Webhook de Meta RECHAZADO"
+```
+
+Si sale alguna línea, pon el app secret como se indica arriba: en Ajustes › Integraciones vale al momento; si lo pones en `.env.production`, vuelve a levantar la API.
+
+Solo al desarrollar en tu computadora (`npm run dev`) se aceptan avisos sin firma, para poder probar sin cuenta de Meta.
+
+Al conectar un número, Driony pregunta además a Meta si el token que pegaste alcanza ese número y su cuenta de WhatsApp. Con un token o un identificador equivocados, el número no se conecta.
 
 ## Guardar los archivos en Cloudflare R2 (o en S3)
 
