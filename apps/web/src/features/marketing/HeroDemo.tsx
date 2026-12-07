@@ -33,7 +33,9 @@ const CHANNELS: { key: Channel; label: string; soon?: boolean }[] = [
   { key: "whatsapp", label: "WhatsApp" },
   { key: "instagram", label: "Instagram" },
   { key: "messenger", label: "Messenger" },
-  { key: "tiktok", label: "TikTok" },
+  // TikTok aprobó la app para la cuenta, pero no para mensajes directos: falta su revisión de
+  // seguridad de datos. Quitar `soon` cuando la URL de autorización del portal traiga message.list.*.
+  { key: "tiktok", label: "TikTok", soon: true },
 ];
 const CHANNEL_LABEL = Object.fromEntries(CHANNELS.map((c) => [c.key, c.label])) as Record<Channel, string>;
 
