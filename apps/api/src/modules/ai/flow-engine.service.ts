@@ -9,6 +9,7 @@ import {
   MessageType,
   contactCurrency,
   countryFromPhone,
+  delayToMs,
   type FlowBranch,
   type FlowEdge,
   type FlowNode,
@@ -931,9 +932,7 @@ export class FlowEngineService {
   }
 
   private delayMs(node: FlowNode): number {
-    const v = node.data.delayValue ?? 0;
-    const unit = node.data.delayUnit ?? "minutes";
-    return unit === "hours" ? v * 3600_000 : v * 60_000;
+    return delayToMs(node.data.delayValue, node.data.delayUnit);
   }
 
   // Petición HTTP a una API/webhook externa (p. ej. n8n).

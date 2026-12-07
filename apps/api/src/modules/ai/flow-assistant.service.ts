@@ -192,7 +192,7 @@ Escribes siempre en español, con textos de mensaje cortos y naturales para What
     "tag"       → pone una etiqueta. data: { "action":"tag", "tag":"<nombre>" }
     "move_deal" → mueve la oportunidad de etapa. data: { "action":"move_deal", "stageId":"<id>" }
   Una salida (salvo "handoff", que termina).
-- "delay": pausa antes de seguir. data: { "delayValue": 10, "delayUnit": "minutes"|"hours" }. Una salida.
+- "delay": pausa antes de seguir. data: { "delayValue": 10, "delayUnit": "seconds"|"minutes"|"hours" }. Usa "seconds" solo para pausas cortas entre dos mensajes seguidos. Una salida.
 - "http": llama a una API externa.
   data: { "method":"POST", "url":"https://…", "headers":"{\\"Authorization\\":\\"...\\"}",
           "httpBody":"{...}", "saveAs":"variable_respuesta" }. Una salida.

@@ -9,7 +9,7 @@ import {
   useUpdateNodeInternals,
   type NodeProps,
 } from "@xyflow/react";
-import type { FlowBranch, FlowButton, FlowNodeData } from "@crm/shared";
+import { delayLabel, type FlowBranch, type FlowButton, type FlowNodeData } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { mediaSrc, uploadMedia } from "@/lib/bff";
 import { toast } from "@/lib/toast";
@@ -383,12 +383,11 @@ export function ActionNode({ id, data, selected }: NodeProps) {
 
 export function DelayNode({ id, data, selected }: NodeProps) {
   const d = data as FlowNodeData;
-  const unit = d.delayUnit === "hours" ? "h" : "min";
   return (
     <Shell id={id} type="delay" selected={selected}>
       <InputHandle />
       <Head type="delay" />
-      <div style={body}>{d.delayValue ? `${d.delayValue} ${unit}` : <i style={placeholder}>Sin tiempo…</i>}</div>
+      <div style={body}>{d.delayValue ? delayLabel(d.delayValue, d.delayUnit) : <i style={placeholder}>Sin tiempo…</i>}</div>
       <OutputHandle nodeId={id} />
     </Shell>
   );

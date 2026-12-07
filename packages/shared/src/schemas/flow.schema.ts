@@ -30,8 +30,28 @@ export type FlowNodeType = (typeof flowNodeTypes)[number];
 export const httpMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type HttpMethod = (typeof httpMethods)[number];
 
-export const delayUnits = ["minutes", "hours"] as const;
+// Unidades del paso «Esperar». Los segundos son para pausas cortas entre dos
+// mensajes seguidos (que no lleguen pegados); las esperas largas van en horas.
+export const delayUnits = ["seconds", "minutes", "hours"] as const;
 export type DelayUnit = (typeof delayUnits)[number];
+/** Cómo se dice cada unidad: entera en el selector, corta en el lienzo. */
+export const DELAY_UNIT_LABELS: Record<DelayUnit, { name: string; short: string }> = {
+  seconds: { name: "segundos", short: "s" },
+  minutes: { name: "minutos", short: "min" },
+  hours: { name: "horas", short: "h" },
+};
+const DELAY_UNIT_MS: Record<DelayUnit, number> = { seconds: 1_000, minutes: 60_000, hours: 3_600_000 };
+
+/** Milisegundos de una espera. Sin unidad son minutos: así los guardaban los flujos de antes. */
+export function delayToMs(value: number | undefined, unit: DelayUnit | undefined): number {
+  if (!value || value <= 0) return 0;
+  return value * DELAY_UNIT_MS[unit ?? "minutes"];
+}
+
+/** «5 s», «10 min», «2 h»: cómo se lee una espera en el lienzo. */
+export function delayLabel(value: number, unit: DelayUnit | undefined): string {
+  return `${value} ${DELAY_UNIT_LABELS[unit ?? "minutes"].short}`;
+}
 
 // Acciones del nodo "action".
 export const flowActionTypes = ["ai", "handoff", "tag", "untag", "move_deal", "create_deal"] as const;

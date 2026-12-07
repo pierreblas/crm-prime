@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { Node } from "@xyflow/react";
 import {
   answerValidations,
+  DELAY_UNIT_LABELS,
   delayUnits,
   flowActionTypes,
   flowStatuses,
@@ -543,14 +544,14 @@ export function NodeInspector({
             >
               {delayUnits.map((u) => (
                 <option key={u} value={u}>
-                  {u === "hours" ? "horas" : "minutos"}
+                  {DELAY_UNIT_LABELS[u].name}
                 </option>
               ))}
             </select>
           </div>
           <p style={hint}>
             Si el contacto escribe durante la espera, el flujo sigue con su
-            mensaje.
+            mensaje. Los segundos sirven para separar dos mensajes seguidos.
           </p>
         </>
       )}

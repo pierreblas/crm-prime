@@ -54,7 +54,7 @@ Cada flujo puede aplicar a **un número** o a todos, y hay que marcarlo **Activo
 | **Acción** | Pasar al agente de IA, pasar a humano, poner o quitar una etiqueta, mover en el embudo o crear una oportunidad en una etapa (si ya tiene una abierta en ese embudo, no se duplica). |
 | **Horario** | Dos salidas: *en horario* y *fuera de horario*, según los días y horas que marques (con su zona horaria). |
 | **Dividir al azar** | Reparte a cada contacto entre varias variantes según su peso (A/B de mensajes, reparto entre vendedores). |
-| **Esperar** | Pausa de minutos u horas. Lo que escriba el contacto durante la pausa no lo contesta nadie (tampoco la IA) hasta que el flujo siga, y las condiciones de después miran su último mensaje. Si escribe una palabra clave, arranca ese flujo y la pausa se cancela. |
+| **Esperar** | Pausa de segundos, minutos u horas (los segundos, para separar dos mensajes seguidos). Lo que escriba el contacto durante la pausa no lo contesta nadie (tampoco la IA) hasta que el flujo siga, y las condiciones de después miran su último mensaje. Si escribe una palabra clave, arranca ese flujo y la pausa se cancela. |
 | **Guardar en el contacto** | Escribe un valor (o una variable) en el nombre del contacto o en uno de sus campos personalizados. |
 | **Nota interna** | Deja una nota en la conversación, visible solo para el equipo. |
 | **Estado del chat** | Deja la conversación abierta, pendiente (esperando a una persona) o cerrada. |
