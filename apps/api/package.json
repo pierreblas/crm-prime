@@ -52,6 +52,7 @@
     "test:templateheader": "tsx --test test/template-header.test.ts",
     "test:agenthistory": "tsx --test test/agent-history.test.ts",
     "test:agentreply": "tsx --test test/agent-reply.test.ts",
+    "test:aiparallel": "tsx --test test/ai-reply-parallel.test.ts",
     "test:handoff": "tsx --test test/agent-handoff.test.ts",
     "test:inboxorder": "tsx --test test/inbox-order.test.ts",
     "test:inboxhandoff": "tsx --test test/inbox-handoff.test.ts",

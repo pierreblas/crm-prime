@@ -74,6 +74,10 @@ services:
       # (usa OPENAI_API_KEY). "false" o vacío la apaga al instante.
       AI_INCLUDED: ${AI_INCLUDED:-}
       AI_INCLUDED_MODEL: ${AI_INCLUDED_MODEL:-}
+      # Cuántas respuestas de la IA se redactan a la vez (vacío = 10). Si el
+      # proveedor de IA rechaza llamadas por exceso (los chats pasan al equipo
+      # con «Error al generar la respuesta»), bájalo; 1 = de una en una.
+      AI_REPLY_CONCURRENCY: ${AI_REPLY_CONCURRENCY:-}
       # SaaS: "true" cuando Meta apruebe a la plataforma como proveedor
       # tecnológico; hasta entonces las empresas ven un aviso en WhatsApp.
       WHATSAPP_TECH_PROVIDER_APPROVED: ${WHATSAPP_TECH_PROVIDER_APPROVED:-}
