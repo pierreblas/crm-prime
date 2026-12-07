@@ -291,6 +291,12 @@ export function PlanSettings() {
             trialEndsAt={trialing && !sub ? trial!.endsAt : null}
           />
         )}
+        {data.contactEmail && plan.key !== "custom" && (
+          <p className="plan-fairuse plan-direct">
+            ¿Necesitas más de lo que trae {plans.at(-1)?.name ?? "el plan más grande"}? Armamos un plan a medida:{" "}
+            <a href={`mailto:${data.contactEmail}?subject=${encodeURIComponent("Plan a medida")}`}>escríbenos</a>.
+          </p>
+        )}
         {billing && data.contactEmail && (
           <p className="plan-fairuse plan-direct">
             ¿Prefieres pagar por transferencia directa o necesitas factura?{" "}

@@ -5,8 +5,8 @@ import {
   BUSINESS_TYPES,
   formatTokens,
   includedAiCapUsd,
-  PLANS,
-  PLAN_KEYS,
+  ASSIGNABLE_PLAN_KEYS,
+  planFor,
   type PlatformAuditEntry,
   type PlatformOrg,
 } from "@crm/shared";
@@ -81,7 +81,7 @@ export function fromDateInput(v: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-const PLAN_NAMES: Record<string, string> = Object.fromEntries(PLAN_KEYS.map((k) => [k, PLANS[k].name]));
+const PLAN_NAMES: Record<string, string> = Object.fromEntries(ASSIGNABLE_PLAN_KEYS.map((k) => [k, planFor(k).name]));
 
 /** Tope en dólares de la IA incluida de una empresa: su cupo más sus tokens extra del mes y los que le quedan. */
 export function orgAiCapUsd(o: Pick<PlatformOrg, "aiIncludedLimit" | "aiExtraRemaining" | "aiExtraUsedMonth">): number {

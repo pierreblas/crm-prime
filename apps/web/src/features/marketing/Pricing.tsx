@@ -7,6 +7,7 @@ import {
   AI_PACKS,
   AI_PACK_MONTHS,
   BILLING_PERIODS,
+  CUSTOM_PLAN,
   FEATURE_LABELS,
   formatAiIncluded,
   formatPeriodOffer,
@@ -72,7 +73,7 @@ const FAQ = [
   },
   {
     q: "¿Se cobra por usuario?",
-    a: `No. El precio es por empresa, no por persona: Pro incluye hasta ${n(PLANS.pro.limits.users)} personas por USD ${PLANS.pro.priceUsd} al mes, y en Empresa no hay tope. Invitar a alguien más no te sube la factura.`,
+    a: `No. El precio es por empresa, no por persona: Pro incluye hasta ${n(PLANS.pro.limits.users)} personas por USD ${PLANS.pro.priceUsd} al mes, y Empresa, hasta ${n(PLANS.business.limits.users)}. Invitar a alguien más no te sube la factura.`,
   },
   {
     q: "¿Cómo se paga un plan?",
@@ -85,6 +86,10 @@ const FAQ = [
   {
     q: "¿Qué pasa cuando llego a un límite?",
     a: "Los límites cuentan al añadir: al conectar otro número, invitar a otra persona, o crear a mano un contacto o una oportunidad. Lo que ya tienes no se toca nunca, tampoco si bajas de plan. Y quien te escribe por WhatsApp entra siempre, aunque estés al tope de contactos u oportunidades: lo que se frena es crear o importar a mano. En Ajustes › Plan ves el uso y el plan que lo amplía.",
+  },
+  {
+    q: "¿Y si necesito más que el plan Empresa?",
+    a: `Para más de ${n(PLANS.business.limits.numbers)} números, más de ${n(PLANS.business.limits.users)} personas o un volumen muy alto de conversaciones hay plan a medida. Nos cuentas cuántos números, cuánta gente y cuántos chats al día manejas, y te pasamos un precio para tu caso. Mientras lo vemos no se corta nada: lo que ya tienes en tu cuenta se queda.`,
   },
   {
     q: "¿Hay límite de mensajes o de almacenamiento?",
@@ -135,6 +140,7 @@ export function Pricing() {
                 <PlanCard key={k} plan={PLANS[k]} period={period} highlight={k === "pro"} />
               ))}
             </div>
+            <CustomPlan />
 
             <AiWays />
 
@@ -286,7 +292,49 @@ function buyHref(plan: PlanDef, period: BillingPeriodKey): string {
 }
 
 /** Etiqueta corta de cada plan, encima del nombre. */
-const TAG: Record<string, string> = { free: "Para probar", starter: "Para empezar", pro: "Más elegido", business: "Sin límites" };
+const TAG: Record<string, string> = { free: "Para probar", starter: "Para empezar", pro: "Más elegido", business: "Equipos grandes" };
+
+/**
+ * Por encima de Empresa: sin precio público, se acuerda con cada empresa. Va
+ * debajo de los cuatro planes, a lo ancho, porque no se compra con un botón.
+ */
+function CustomPlan() {
+  const top = PLANS.business.limits;
+  return (
+    <article className="lp-plan lp-plan--custom" id="a-medida" data-plan={CUSTOM_PLAN.key}>
+      <div className="lp-plan__custom-grid">
+        <div>
+          <div className="lp-plan__tag">Más que {PLANS.business.name}</div>
+          <h3>{CUSTOM_PLAN.name}</h3>
+          <p className="lp-price">A consultar</p>
+          <p>
+            Para más de {n(top.numbers)} números, más de {n(top.users)} personas o un volumen muy alto de conversaciones.
+            Nos cuentas cómo trabajas y te pasamos un precio para tu caso.
+          </p>
+        </div>
+        <div className="lp-plan__rows">
+          {[
+            "Números, personas, contactos y oportunidades según lo que necesites",
+            "IA con el cupo que acordemos, o con tu propia clave sin cupo",
+            `Todo lo de ${PLANS.business.name}: coexistencia, difusiones, API y soporte prioritario`,
+          ].map((t) => (
+            <div className="lp-row" key={t}>
+              <span className="lp-row__ic">
+                <Check />
+              </span>
+              {t}
+            </div>
+          ))}
+        </div>
+        <div className="lp-plan__cta">
+          <a href={`mailto:${CONTACT}?subject=${encodeURIComponent("Plan a medida de Driony")}`} className="lp-btn lp-btn--ghost">
+            Hablar con nosotros <Arrow />
+          </a>
+        </div>
+      </div>
+    </article>
+  );
+}
 
 function PlanCard({ plan, period, highlight }: { plan: PlanDef; period: BillingPeriodKey; highlight: boolean }) {
   const free = plan.priceUsd === 0;

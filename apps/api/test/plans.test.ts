@@ -36,7 +36,8 @@ test("el catálogo es coherente: cada plan superior incluye lo del anterior", ()
   const { PLANS, planFor, planWithFeature, formatPlanPrice } = shared;
   assert.equal(PLANS.free.limits.numbers, 1);
   assert.equal(PLANS.pro.features.coexistence, true);
-  assert.equal(PLANS.business.limits.numbers, null, "Empresa no tiene tope de números");
+  // Empresa tiene topes desde el 2026-12-07: con «sin límite» a precio fijo pagaba lo mismo quien traía diez veces más.
+  assert.deepEqual(PLANS.business.limits, { numbers: 10, users: 30, contacts: 25000, deals: 10000, activeContacts: 15000 });
   assert.equal(planWithFeature("coexistence")?.key, "starter", "la coexistencia empieza en Inicial");
   assert.equal(planWithFeature("broadcasts")?.key, "pro");
   assert.equal(formatPlanPrice(PLANS.starter), "USD 19/mes");
@@ -92,23 +93,61 @@ test("por debajo del límite se puede añadir", async () => {
   await assert.doesNotReject(() => svc.assertCanAdd("users"));
 });
 
-test("Pro incluye coexistencia y difusiones; Empresa no tiene topes", async () => {
+test("Pro incluye coexistencia y difusiones; Empresa tiene sus topes y, al llegar, manda a pedir un plan a medida", async () => {
   const pro = service({ plan: "pro", numbers: 3, users: 10 });
   await assert.doesNotReject(() => pro.assertFeature("coexistence"));
   await assert.doesNotReject(() => pro.assertFeature("broadcasts"));
   await assert.rejects(() => pro.assertCanAdd("numbers"), /admite 3 números/);
   await assert.rejects(() => pro.assertFeature("prioritySupport"), /Empresa/);
 
-  const business = service({ plan: "business", numbers: 40, users: 200 });
+  const business = service({ plan: "business", numbers: 9, users: 29 });
   await assert.doesNotReject(() => business.assertCanAdd("numbers"));
   await assert.doesNotReject(() => business.assertCanAdd("users"));
+  // Al tope no hay un plan público mayor al que cambiar: se le dice que pida uno a medida.
+  const lleno = service({ plan: "business", numbers: 10, users: 30 });
+  await assert.rejects(() => lleno.assertCanAdd("numbers"), /admite 10 números de WhatsApp.*plan a medida/);
+  await assert.rejects(() => lleno.assertCanAdd("users"), /admite 30 usuarios.*plan a medida/);
+  // En Pro sí hay un plan mayor: sigue diciendo que cambie de plan.
+  await assert.rejects(() => pro.assertCanAdd("numbers"), /cambia de plan desde Ajustes › Plan/);
+});
+
+test("A medida: sin topes, sin precio público, y solo lo pone el operador", async () => {
+  const { CUSTOM_PLAN, PLANS, PLAN_KEYS, PAID_PLAN_KEYS, ASSIGNABLE_PLAN_KEYS, planFor, planKeySchema, assignablePlanKeySchema, updatePlatformOrgSchema, effectivePlan, inTrial, formatPlanPrice } = shared;
+  assert.equal(planFor("custom").name, "A medida");
+  assert.deepEqual(CUSTOM_PLAN.limits, { numbers: null, users: null, contacts: null, deals: null, activeContacts: null });
+  assert.equal(CUSTOM_PLAN.priceUsd, null);
+  assert.equal(formatPlanPrice(CUSTOM_PLAN), "Precio acordado");
+  // La IA incluida nunca queda sin cupo: trae la de Empresa, y lo demás va con tokens extra o con clave propia.
+  assert.equal(CUSTOM_PLAN.aiTokens, PLANS.business.aiTokens);
+  assert.deepEqual(CUSTOM_PLAN.features, PLANS.business.features);
+  // No se compra solo: no está en el catálogo público ni entre los planes que se pagan en línea.
+  assert.equal((PLAN_KEYS as readonly string[]).includes("custom"), false);
+  assert.equal((PAID_PLAN_KEYS as readonly string[]).includes("custom"), false);
+  assert.equal(planKeySchema.safeParse("custom").success, false);
+  // El operador sí lo puede poner desde la consola.
+  assert.deepEqual([...ASSIGNABLE_PLAN_KEYS], ["free", "starter", "pro", "business", "custom"]);
+  assert.equal(assignablePlanKeySchema.safeParse("custom").success, true);
+  assert.equal(updatePlatformOrgSchema.safeParse({ plan: "custom" }).success, true);
+  assert.equal(updatePlatformOrgSchema.safeParse({ plan: "inventado" }).success, false);
+  // La prueba del alta no lo pisa.
+  const now = new Date("2026-12-07T12:00:00Z");
+  const ends = new Date("2026-12-20T12:00:00Z");
+  assert.equal(effectivePlan("custom", ends, now).key, "custom");
+  assert.equal(inTrial("custom", ends, now), false);
+
+  const svc = service({ plan: "custom", numbers: 40, users: 200, contacts: 90000, deals: 20000 });
+  for (const kind of ["numbers", "users", "contacts", "deals"] as const) await assert.doesNotReject(() => svc.assertCanAdd(kind));
+  await assert.doesNotReject(() => svc.assertFeature("prioritySupport"));
+  const mine = await svc.mine();
+  assert.equal(mine.plan.key, "custom");
+  assert.deepEqual(mine.plans.map((p) => p.key), ["free", "starter", "pro", "business"], "el catálogo que ve el cliente sigue siendo el público");
 });
 
 test("contactos y oportunidades: topes blandos que frenan lo manual", async () => {
   const { PLANS, formatPlanLimit } = shared;
   assert.equal(PLANS.free.limits.contacts, 500);
   assert.equal(PLANS.pro.limits.deals, 2000);
-  assert.equal(PLANS.business.limits.contacts, null, "Empresa no tiene tope de contactos");
+  assert.equal(PLANS.business.limits.contacts, 25000);
   assert.equal(formatPlanLimit("contacts", 500), "Hasta 500 contactos");
   assert.equal(formatPlanLimit("deals", null), "Oportunidades abiertas sin límite");
 
@@ -118,8 +157,12 @@ test("contactos y oportunidades: topes blandos que frenan lo manual", async () =
   const holgado = service({ plan: "free", numbers: 0, users: 1, contacts: 499, deals: 10 });
   await assert.doesNotReject(() => holgado.assertCanAdd("contacts"));
   await assert.doesNotReject(() => holgado.assertCanAdd("deals"));
-  const empresa = service({ plan: "business", numbers: 0, users: 1, contacts: 90000, deals: 9000 });
+  const empresa = service({ plan: "business", numbers: 0, users: 1, contacts: 24999, deals: 9000 });
   await assert.doesNotReject(() => empresa.assertCanAdd("contacts"));
+  await assert.doesNotReject(() => empresa.assertCanAdd("deals"));
+  const empresaLlena = service({ plan: "business", numbers: 0, users: 1, contacts: 25000, deals: 10000 });
+  await assert.rejects(() => empresaLlena.assertCanAdd("contacts"), /admite 25\.000 contactos.*escriben por WhatsApp entran igual.*plan a medida/);
+  await assert.rejects(() => empresaLlena.assertCanAdd("deals"), /admite 10\.000 oportunidades abiertas.*plan a medida/);
 });
 
 test("mine() devuelve el plan, el uso y el catálogo", async () => {

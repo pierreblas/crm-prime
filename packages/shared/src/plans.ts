@@ -14,6 +14,9 @@ import { z } from "zod";
  *
  * En una instalación propia (TENANCY_MODE=single) no hay planes: todo es
  * ilimitado, ver SELF_HOSTED_PLAN.
+ *
+ * Por encima de Empresa está «A medida» (CUSTOM_PLAN): no se compra solo ni
+ * sale en PLAN_KEYS; lo pone el operador desde la consola tras acordarlo.
  */
 export const PLAN_KEYS = ["free", "starter", "pro", "business"] as const;
 export type PlanKey = (typeof PLAN_KEYS)[number];
@@ -124,7 +127,10 @@ export const PLANS: Record<PlanKey, PlanDef> = {
     name: "Empresa",
     tagline: "Varios números, equipo grande y soporte prioritario.",
     priceUsd: 149,
-    limits: { numbers: null, users: null, contacts: null, deals: null, activeContacts: 15000 },
+    // Con topes desde el 2026-12-07: «sin límite» a precio fijo lo pagaba igual
+    // quien traía diez veces más. Lo que ya tiene una empresa no se toca (los
+    // límites cuentan al añadir); quien necesite más pasa a «A medida».
+    limits: { numbers: 10, users: 30, contacts: 25000, deals: 10000, activeContacts: 15000 },
     // Una conversación atendida gasta unos 18.000 tokens (dato de producción,
     // septiembre de 2026): 150 M son unas 8.000. Quien necesite más compra
     // tokens extra (AI_PACKS) o conecta su clave.
@@ -146,8 +152,32 @@ export const SELF_HOSTED_PLAN: PlanDef = {
   features: { coexistence: true, broadcasts: true, api: true, prioritySupport: false },
 };
 
+/**
+ * A medida: para quien no cabe en Empresa (más números, más personas o mucho
+ * más volumen). El precio y el alcance se acuerdan con cada empresa, así que
+ * no tiene precio público ni se paga en línea: el operador lo asigna desde la
+ * consola. Sin topes; la IA incluida es la de Empresa (nunca «sin cupo»: lo
+ * que haga falta de más va con tokens extra o con la clave de la empresa).
+ */
+export const CUSTOM_PLAN: PlanDef = {
+  key: "custom",
+  name: "A medida",
+  tagline: "Más números, más personas o mucho más volumen: lo armamos contigo.",
+  priceUsd: null,
+  limits: { numbers: null, users: null, contacts: null, deals: null, activeContacts: null },
+  aiTokens: PLANS.business.aiTokens,
+  mediaRetentionDays: PLANS.business.mediaRetentionDays,
+  features: { ...PLANS.business.features },
+};
+
+/** Los planes que el operador puede poner a una empresa: los públicos y «A medida». */
+export const ASSIGNABLE_PLAN_KEYS = [...PLAN_KEYS, "custom"] as const;
+export type AssignablePlanKey = (typeof ASSIGNABLE_PLAN_KEYS)[number];
+export const assignablePlanKeySchema = z.enum(ASSIGNABLE_PLAN_KEYS);
+
 /** El plan que corresponde a una clave guardada; lo desconocido cae en Gratis. */
 export function planFor(key: string | null | undefined): PlanDef {
+  if (key === CUSTOM_PLAN.key) return CUSTOM_PLAN;
   return (PLAN_KEYS as readonly string[]).includes(key ?? "") ? PLANS[key as PlanKey] : PLANS.free;
 }
 
@@ -203,6 +233,7 @@ export function planWithFeature(feature: PlanFeature): PlanDef | null {
 
 /** "USD 49/mes", "Sin costo" o "" (sin precio). */
 export function formatPlanPrice(plan: PlanDef): string {
+  if (plan.key === CUSTOM_PLAN.key) return "Precio acordado";
   if (plan.priceUsd === null) return "";
   if (plan.priceUsd === 0) return "Sin costo";
   return `USD ${plan.priceUsd}/mes`;

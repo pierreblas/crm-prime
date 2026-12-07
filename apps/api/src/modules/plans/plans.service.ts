@@ -163,11 +163,18 @@ export class PlansService {
     const used = (await this.usage())[kind];
     if (used < limit) return;
     const n = limit.toLocaleString("es");
+    // Si ningún plan público da más (Empresa al tope), lo que queda es uno a medida.
+    const bigger = PLAN_KEYS.some((k) => {
+      const other = PLANS[k].limits[kind];
+      return other === null || other > limit;
+    });
+    const email = env("NEXT_PUBLIC_CONTACT_EMAIL") ?? env("CONTACT_EMAIL");
+    const grow = bigger ? "cambia de plan desde Ajustes › Plan" : `escríbenos${email ? ` a ${email}` : ""} y armamos un plan a medida`;
     const msg: Record<PlanLimit, string> = {
-      numbers: `Tu plan ${plan.name} admite ${limit} ${limit === 1 ? "número de WhatsApp" : "números de WhatsApp"}. Para añadir más, cambia de plan desde Ajustes › Plan.`,
-      users: `Tu plan ${plan.name} admite ${limit} ${limit === 1 ? "usuario" : "usuarios"}. Para añadir más, cambia de plan desde Ajustes › Plan.`,
-      contacts: `Tu plan ${plan.name} admite ${n} contactos. Los que te escriben por WhatsApp entran igual; para crear o importar más a mano, cambia de plan desde Ajustes › Plan.`,
-      deals: `Tu plan ${plan.name} admite ${n} oportunidades abiertas. Las que entran por WhatsApp se crean igual; para añadir más a mano, cierra o descarta algunas, o cambia de plan desde Ajustes › Plan.`,
+      numbers: `Tu plan ${plan.name} admite ${limit} ${limit === 1 ? "número de WhatsApp" : "números de WhatsApp"}. Para añadir más, ${grow}.`,
+      users: `Tu plan ${plan.name} admite ${limit} ${limit === 1 ? "usuario" : "usuarios"}. Para añadir más, ${grow}.`,
+      contacts: `Tu plan ${plan.name} admite ${n} contactos. Los que te escriben por WhatsApp entran igual; para crear o importar más a mano, ${grow}.`,
+      deals: `Tu plan ${plan.name} admite ${n} oportunidades abiertas. Las que entran por WhatsApp se crean igual; para añadir más a mano, cierra o descarta algunas, o ${grow}.`,
       // Orientativo: nunca se llama con este tipo, pero el mapa tiene que estar completo.
       activeContacts: `Tu plan ${plan.name} está pensado para ${n} contactos activos al mes.`,
     };

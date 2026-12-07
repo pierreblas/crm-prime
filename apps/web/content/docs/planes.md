@@ -9,10 +9,10 @@ En la nube de Driony (`tu-empresa.driony.com`) cada empresa tiene un plan. El pl
 | Precio | 0 | USD 19/mes | USD 49/mes | USD 149/mes |
 | Pagando 6 meses (−10 %) | | USD 103 | USD 265 | USD 805 |
 | Pagando el año (−20 %) | | USD 182 | USD 470 | USD 1.430 |
-| Números de WhatsApp | 1 | 1 | 3 | Sin límite |
-| Usuarios del equipo | 2 | 3 | 10 | Sin límite |
-| Contactos | 500 | 2.000 | 5.000 | Sin límite |
-| Oportunidades abiertas | 200 | 1.000 | 2.000 | Sin límite |
+| Números de WhatsApp | 1 | 1 | 3 | 10 |
+| Usuarios del equipo | 2 | 3 | 10 | 30 |
+| Contactos | 500 | 2.000 | 5.000 | 25.000 |
+| Oportunidades abiertas | 200 | 1.000 | 2.000 | 10.000 |
 | Contactos activos al mes (orientativo) | 300 | 1.000 | 3.000 | 15.000 |
 | Tokens de IA incluidos al mes | 2,5 M | 12 M | 50 M | 150 M |
 | Adjuntos guardados | 90 días | 6 meses | 1 año | 3 años |
@@ -21,6 +21,12 @@ En la nube de Driony (`tu-empresa.driony.com`) cada empresa tiene un plan. El pl
 | Difusiones con plantillas | No | No | Sí | Sí |
 | API pública y webhooks | No | No | Sí | Sí |
 | Soporte prioritario | No | No | No | Sí |
+
+### Si necesitas más que Empresa: plan a medida
+
+Para más de 10 números, más de 30 usuarios o un volumen muy alto de conversaciones hay un plan **A medida**. No tiene precio público ni se paga desde el panel: nos escribes, nos cuentas cuántos números, cuánta gente y cuántos chats al día manejas, y acordamos el precio. Lo activamos nosotros en tu cuenta, sin topes de números, usuarios, contactos ni oportunidades, con todo lo de Empresa. La IA lleva el cupo que acordemos, o tu propia clave sin cupo.
+
+Hasta diciembre de 2026 el plan Empresa no tenía topes. Si tu empresa ya tenía más de lo que ahora admite, lo conserva: como siempre, los límites cuentan al añadir.
 
 ## Prueba de 15 días
 
@@ -72,7 +78,7 @@ Si tu empresa usa su propia clave y esa clave deja de funcionar (el proveedor la
 
 ## Cómo se aplican los límites
 
-Los límites cuentan **al añadir**: al conectar otro número, crear otro usuario, o crear a mano un contacto o una oportunidad. Lo que ya tienes no se toca nunca, tampoco si bajas de plan. Si intentas pasarte, la pantalla te dice qué plan lo permite.
+Los límites cuentan **al añadir**: al conectar otro número, crear otro usuario, o crear a mano un contacto o una oportunidad. Lo que ya tienes no se toca nunca, tampoco si bajas de plan. Si intentas pasarte, la pantalla te dice qué plan lo permite; en Empresa, que nos escribas para un plan a medida.
 
 Contactos y oportunidades son **límites blandos**: quien te escribe por WhatsApp entra siempre y su oportunidad se crea igual, aunque estés al tope. Lo que se frena al llegar es crear o importar a mano y la API pública. Las oportunidades cuentan solo las **abiertas**: ganar, perder o descartar libera sitio.
 

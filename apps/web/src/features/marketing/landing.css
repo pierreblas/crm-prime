@@ -2021,6 +2021,15 @@
   text-align: center;
   max-width: 64ch;
 }
+.lp-picker__facts a {
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.lp-plans__note--more {
+  margin-top: 8px;
+}
 .lp-plans__link {
   display: inline-flex;
   align-items: center;
@@ -2292,6 +2301,31 @@
 }
 .lp-plan--self {
   background: var(--surface-2);
+}
+/* «A medida»: debajo de los cuatro planes, a lo ancho; sin precio ni botón de compra. */
+.lp-plan--custom {
+  margin-top: 16px;
+  background: var(--surface-2);
+}
+.lp-plan__custom-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 1.3fr auto;
+  gap: 28px;
+  align-items: center;
+}
+.lp-plan__custom-grid .lp-plan__tag {
+  display: inline-block;
+}
+.lp-plan__custom-grid .lp-plan__cta {
+  margin-top: 0;
+}
+/* El texto va dentro de una columna, así que no le llega el estilo de «.lp-plan > p». */
+.lp-plan__custom-grid p:not(.lp-price) {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  max-width: 46ch;
 }
 .lp-plan__self-grid .lp-plan__tag {
   display: inline-block;
@@ -2641,8 +2675,10 @@
   .lp-plans--3 {
     grid-template-columns: 1fr;
   }
-  .lp-plan__self-grid {
+  .lp-plan__self-grid,
+  .lp-plan__custom-grid {
     grid-template-columns: 1fr;
+    align-items: start;
   }
   .lp-ai__ways {
     grid-template-columns: 1fr;

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatCents, formatTokens, AI_PACKS, AI_PACK_MONTHS, PLANS, PLAN_KEYS, planFor, type GrantAiPackInput, type PasswordResetLink, type PlatformOrgDetail, type UpdatePlatformOrgInput } from "@crm/shared";
+import { formatCents, formatTokens, AI_PACKS, AI_PACK_MONTHS, ASSIGNABLE_PLAN_KEYS, PLANS, planFor, type AssignablePlanKey, type GrantAiPackInput, type PasswordResetLink, type PlatformOrgDetail, type UpdatePlatformOrgInput } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { ResetLinkBox } from "@/components/ResetLinkBox";
 import { confirmDialog } from "@/lib/confirm";
@@ -119,15 +119,16 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                     Plan
                     <select
                       className="pc-select"
-                      value={PLAN_KEYS.includes(org.plan as (typeof PLAN_KEYS)[number]) ? org.plan : "free"}
+                      value={(ASSIGNABLE_PLAN_KEYS as readonly string[]).includes(org.plan) ? org.plan : "free"}
                       disabled={update.isPending}
                       aria-label="Plan"
-                      onChange={(e) => update.mutate({ plan: e.target.value as (typeof PLAN_KEYS)[number] })}
+                      onChange={(e) => update.mutate({ plan: e.target.value as AssignablePlanKey })}
                     >
-                      {PLAN_KEYS.map((k) => (
+                      {/* «A medida» solo se pone aquí: no se compra en línea y su precio se acuerda aparte. */}
+                      {ASSIGNABLE_PLAN_KEYS.map((k) => (
                         <option key={k} value={k}>
-                          {PLANS[k].name}
-                          {PLANS[k].priceUsd ? ` · USD ${PLANS[k].priceUsd}/mes` : ""}
+                          {planFor(k).name}
+                          {planFor(k).priceUsd ? ` · USD ${planFor(k).priceUsd}/mes` : k === "custom" ? " · precio acordado, sin topes" : ""}
                         </option>
                       ))}
                     </select>

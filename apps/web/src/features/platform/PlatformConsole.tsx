@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AGENT_GOALS, BUSINESS_TYPE_KEYS, formatTokens, PLANS, PLAN_KEYS, planFor, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
+import { AGENT_GOALS, BUSINESS_TYPE_KEYS, formatTokens, ASSIGNABLE_PLAN_KEYS, planFor, type AssignablePlanKey, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { toast } from "@/lib/toast";
 import { fetchPlatformAudit, fetchPlatformHealth, fetchPlatformOrgs, fetchPlatformOverview, updatePlatformOrg } from "@/lib/bff";
@@ -287,9 +287,9 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                 </label>
                 <select className="pc-select" value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Filtrar por plan">
                   <option value="all">Todos los planes</option>
-                  {PLAN_KEYS.map((k) => (
+                  {ASSIGNABLE_PLAN_KEYS.map((k) => (
                     <option key={k} value={k}>
-                      {PLANS[k].name}
+                      {planFor(k).name}
                     </option>
                   ))}
                 </select>
@@ -377,14 +377,14 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                         <td>
                           <select
                             className="pc-select"
-                            value={PLAN_KEYS.includes(org.plan as (typeof PLAN_KEYS)[number]) ? org.plan : "free"}
+                            value={(ASSIGNABLE_PLAN_KEYS as readonly string[]).includes(org.plan) ? org.plan : "free"}
                             disabled={busy}
                             aria-label={`Plan de ${org.name}`}
-                            onChange={(e) => update.mutate({ id: org.id, input: { plan: e.target.value as (typeof PLAN_KEYS)[number] } })}
+                            onChange={(e) => update.mutate({ id: org.id, input: { plan: e.target.value as AssignablePlanKey } })}
                           >
-                            {PLAN_KEYS.map((k) => (
+                            {ASSIGNABLE_PLAN_KEYS.map((k) => (
                               <option key={k} value={k}>
-                                {PLANS[k].name}
+                                {planFor(k).name}
                               </option>
                             ))}
                           </select>

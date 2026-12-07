@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { planDefSchema, planKeySchema } from "../plans.js";
+import { assignablePlanKeySchema, planDefSchema } from "../plans.js";
 import { aiPackSchema } from "../ai-usage.js";
 import { billingStateSchema } from "../billing.js";
 
@@ -177,7 +177,8 @@ export const platformOrgSchema = z.object({
 export type PlatformOrg = z.infer<typeof platformOrgSchema>;
 
 export const updatePlatformOrgSchema = z.object({
-  plan: planKeySchema.optional(),
+  /** Los planes públicos o «A medida», que solo se pone desde aquí. */
+  plan: assignablePlanKeySchema.optional(),
   isActive: z.boolean().optional(),
   planExpiresAt: z.string().datetime().nullable().optional(),
   /** Alargar, acortar o quitar la prueba. */

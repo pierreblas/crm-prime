@@ -62,7 +62,7 @@ function aiByPlan(): string {
 }
 
 /** Etiqueta corta de cada plan, encima del nombre. */
-const PLAN_TAG: Record<string, string> = { free: "Para probar", starter: "Para empezar", pro: "Más elegido", business: "Sin límites" };
+const PLAN_TAG: Record<string, string> = { free: "Para probar", starter: "Para empezar", pro: "Más elegido", business: "Equipos grandes" };
 
 // Las tres claves del término, en el orden de las letras.
 const ARM_KEYS = [
@@ -488,6 +488,12 @@ export function Landing() {
               Sin permanencia: bajas o cancelas cuando quieras, y tus datos siguen siendo tuyos.{" "}
               <Link href="/precios" className="lp-plans__link">
                 Ver precios y límites de cada plan <Arrow />
+              </Link>
+            </p>
+            <p className="lp-plans__note lp-plans__note--more lp-reveal">
+              ¿Más de {PLANS.business.limits.numbers} números, más de {PLANS.business.limits.users} personas o muchísimo volumen?{" "}
+              <Link href="/precios#a-medida" className="lp-plans__link">
+                Hay plan a medida <Arrow />
               </Link>
             </p>
 

@@ -87,7 +87,10 @@ export function PlanPicker() {
           <li>
             {roomForPeople === null
               ? "Suma a quien quieras: no hay tope de personas."
-              : roomForPeople > 0
+              : users === 15
+                ? // «15 o más»: no se sabe cuántas son, así que se dice el tope del plan.
+                  `Caben hasta ${plan.limits.users} personas sin que cambie la cifra.`
+                : roomForPeople > 0
                 ? `Puedes sumar ${roomForPeople} persona${roomForPeople === 1 ? "" : "s"} más sin que cambie la cifra.`
                 : "Con una persona más pasarías al siguiente plan."}
           </li>
@@ -97,6 +100,13 @@ export function PlanPicker() {
               : `${formatTokens(plan.aiTokens ?? 0)} de tokens de IA al mes: unas ${Math.round((plan.aiTokens ?? 0) / AI_TOKENS_PER_CONVERSATION).toLocaleString("es")} conversaciones atendidas.`}
           </li>
           {formatPeriodOffer(plan) && <li>Pagando por adelantado: {formatPeriodOffer(plan)}.</li>}
+          {/* Los deslizadores acaban en «o más»: por encima de Empresa ya no hay plan con precio. */}
+          {(numbers === 6 || users === 15) && (
+            <li>
+              ¿Más de {PLANS.business.limits.numbers} números o de {PLANS.business.limits.users} personas?{" "}
+              <Link href="/precios#a-medida">Te armamos un plan a medida</Link>.
+            </li>
+          )}
           <li>Sin cobro por conversación, por mensaje ni por contacto.</li>
         </ul>
         <Link href="/register" className="lp-btn lp-btn--primary">
