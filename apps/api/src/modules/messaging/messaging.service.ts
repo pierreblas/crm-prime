@@ -7,7 +7,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
-import type { ConversationsQuery, UnreadCount } from "@crm/shared";
+import type { ConversationsQuery, EarlierConversation, UnreadCount } from "@crm/shared";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Queue } from "bullmq";
 import {
@@ -96,6 +96,9 @@ function formName(metadata: unknown): string | null {
 }
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Cuántas conversaciones anteriores del cliente se enseñan, y cuántos mensajes de cada una. */
+const EARLIER_CONVERSATIONS = 5;
+export const EARLIER_MESSAGES = 60;
 /**
  * Baja de los mensajes que enviamos por iniciativa propia (difusiones,
  * seguimientos, flujos programados). Escrita o con el botón de una plantilla
@@ -2052,6 +2055,63 @@ export class MessagingService {
       },
     });
     return rows.map((m) => this.toMessageDto(m));
+  }
+
+  /**
+   * Las conversaciones anteriores del mismo cliente (las que se abrieron antes
+   * que esta), de la más antigua a la más reciente. Tras cerrar un chat, el
+   * siguiente mensaje del cliente abre otro: sin esto, quien lo atiende no ve
+   * lo que ya se habló. Sin `full` va solo el resumen (se pide en cada chat
+   * que se abre); con `full`, también los últimos mensajes de cada una.
+   */
+  async earlierConversations(conversationId: string, full: boolean): Promise<EarlierConversation[]> {
+    const current = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { contactId: true, createdAt: true },
+    });
+    if (!current) throw new NotFoundException("Conversación no encontrada");
+    const found = await this.prisma.conversation.findMany({
+      where: { contactId: current.contactId, id: { not: conversationId }, createdAt: { lt: current.createdAt } },
+      // Las últimas primero, para quedarse con las más recientes si hay muchas.
+      orderBy: { createdAt: "desc" },
+      take: EARLIER_CONVERSATIONS,
+      select: {
+        id: true,
+        status: true,
+        createdAt: true,
+        lastMessageAt: true,
+        assignedAgent: { select: { name: true } },
+        _count: { select: { messages: true } },
+      },
+    });
+    // Una conversación que se abrió y no llegó a tener mensajes no cuenta nada.
+    const rows = found.filter((c) => c._count.messages > 0);
+    const messages =
+      full && rows.length
+        ? await this.prisma.message.findMany({
+            where: { conversationId: { in: rows.map((c) => c.id) } },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            take: EARLIER_CONVERSATIONS * EARLIER_MESSAGES,
+            include: {
+              replyTo: { select: { id: true, content: true, note: true, type: true, direction: true } },
+              template: { select: { header: true } },
+            },
+          })
+        : [];
+    return rows.reverse().map((c) => ({
+      id: c.id,
+      status: c.status as ConversationStatus,
+      startedAt: c.createdAt.toISOString(),
+      lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
+      agentName: c.assignedAgent?.name ?? null,
+      messageCount: c._count.messages,
+      // Vienen del más reciente al más antiguo: los últimos de cada una, en orden de tiempo.
+      messages: messages
+        .filter((m) => m.conversationId === c.id)
+        .slice(0, EARLIER_MESSAGES)
+        .reverse()
+        .map((m) => this.toMessageDto(m)),
+    }));
   }
 
   /** Mensajes sin leer en la bandeja (y en cuántas conversaciones). */

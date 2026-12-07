@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,6 +30,7 @@ import { NavIcon } from "@/components/NavIcons";
 import { useT } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/translate";
 import { toast } from "@/lib/toast";
+import { confirmDialog } from "@/lib/confirm";
 import { ConversationList, ConversationListSkeleton, previewOf } from "./ConversationList";
 import { ChatWindow } from "./ChatWindow";
 
@@ -46,6 +47,9 @@ const REPLY_FILTERS: { key: ReplyFilter; labelKey: MessageKey; dot?: string }[] 
   { key: "pending", labelKey: "inbox.replyPending", dot: "var(--warning)" },
   { key: "replied", labelKey: "inbox.replyReplied", dot: "var(--accent)" },
 ];
+
+/** Margen para deshacer un «Cerrar y siguiente» antes de que el cierre se guarde. */
+const CLOSE_UNDO_MS = 6000;
 
 type StatusFilter = ConversationStatus | "";
 type Sort = "recent" | "waiting";
@@ -131,8 +135,12 @@ export function Inbox() {
   // Búsqueda, canal y orden se aplican sobre lo ya cargado: instantáneo y sin
   // una vuelta al servidor por cada tecla.
   const query = search.trim().toLowerCase();
+  // Chats recién cerrados con «Cerrar y siguiente», durante el margen para
+  // deshacer: salen de la lista al instante aunque el cierre aún no se guardó.
+  const [closing, setClosing] = useState<ReadonlySet<string>>(new Set());
+
   const shown = useMemo(() => {
-    let list = conversations;
+    let list = closing.size ? conversations.filter((c) => !closing.has(c.id)) : conversations;
     if (channelId) list = list.filter((c) => c.channel?.id === channelId);
     if (query) {
       list = list.filter(
@@ -159,7 +167,7 @@ export function Inbox() {
       });
     }
     return list;
-  }, [conversations, channelId, query, sort, filter]);
+  }, [conversations, channelId, query, sort, filter, closing]);
 
   // Chats que la IA pasó a una persona y nadie atendió (cuenta en el servidor:
   // la lista trae solo las 100 más recientes). Se refresca con la bandeja.
@@ -207,22 +215,93 @@ export function Inbox() {
   }
 
   // Cerrar y pasar a la siguiente de la lista: para triar de corrido.
+  //
+  // El chat sale de la lista al instante, pero el cierre se guarda pasados unos
+  // segundos: cerrar dispara los flujos «al cerrar» (al cliente le llega la
+  // encuesta o la despedida) y actualiza la memoria con IA, y nada de eso se
+  // puede retirar. Con «Deshacer» dentro del margen no llega a pasar nada.
+  const pendingClose = useRef(new Map<string, number>());
+  const unhide = useCallback((id: string) => {
+    setClosing((s) => {
+      if (!s.has(id)) return s;
+      const next = new Set(s);
+      next.delete(id);
+      return next;
+    });
+  }, []);
   const closeMut = useMutation({
     mutationFn: (id: string) => setConversationStatus(id, ConversationStatus.CLOSED),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["conversations"] }),
-    onError: (e) => toast.error((e as Error).message),
+    // Se deja de ocultar cuando la lista ya viene sin él: si no, reaparecería un instante.
+    onSuccess: async (_c, id) => {
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      unhide(id);
+    },
+    onError: (e, id) => {
+      unhide(id);
+      toast.error((e as Error).message);
+    },
   });
-  function closeAndNext() {
+  const commitClose = (id: string) => {
+    if (!pendingClose.current.delete(id)) return;
+    closeMut.mutate(id);
+  };
+  function undoClose(id: string) {
+    const timer = pendingClose.current.get(id);
+    if (timer === undefined) return; // el margen ya pasó: está cerrado
+    window.clearTimeout(timer);
+    pendingClose.current.delete(id);
+    unhide(id);
+    setSelectedId(id);
+    setMobilePane("chat");
+  }
+  async function closeAndNext() {
     if (!selected) return;
-    const i = shown.findIndex((c) => c.id === selected.id);
+    const target = selected;
+    // El cliente escribió último y nadie le respondió: que no se cierre sin querer.
+    if (target.awaitingReply) {
+      const ok = await confirmDialog({
+        title: t("inbox.closeUnansweredTitle"),
+        message: t("inbox.closeUnansweredBody", { name: nombreDe(target) }),
+        confirmLabel: t("inbox.closeUnansweredConfirm"),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const i = shown.findIndex((c) => c.id === target.id);
     const next = shown[i + 1] ?? shown[i - 1] ?? null;
-    closeMut.mutate(selected.id);
+    setClosing((s) => new Set(s).add(target.id));
     if (next) setSelectedId(next.id);
     else {
       setSelectedId(null);
       setMobilePane("list");
     }
+    pendingClose.current.set(
+      target.id,
+      window.setTimeout(() => commitClose(target.id), CLOSE_UNDO_MS),
+    );
+    toast.action(t("inbox.closedToast", { name: nombreDe(target) }), {
+      label: t("inbox.closedUndo"),
+      ms: CLOSE_UNDO_MS,
+      onClick: () => undoClose(target.id),
+    });
   }
+  // Salir de la bandeja o cerrar la pestaña dentro del margen: lo pendiente se
+  // cierra ya, que quien cerró el chat no se lo encuentre abierto al volver.
+  useEffect(() => {
+    const pending = pendingClose.current;
+    const flush = () => {
+      for (const [id, timer] of pending) {
+        window.clearTimeout(timer);
+        void setConversationStatus(id, ConversationStatus.CLOSED, { keepalive: true }).catch(() => undefined);
+      }
+      pending.clear();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
 
   // Atajos: ↑/↓ cambian de conversación, Esc vuelve a la lista en móvil.
   useEffect(() => {

@@ -90,6 +90,15 @@ export class MessagingController {
     return this.messaging.getMessages(id);
   }
 
+  /**
+   * Las conversaciones anteriores del mismo cliente, para verlas encima del
+   * chat. Sin `full=1`, solo el resumen (cuántas hay y de cuándo).
+   */
+  @Get("conversations/:id/earlier")
+  earlierConversations(@Param("id") id: string, @Query("full") full?: string) {
+    return this.messaging.earlierConversations(id, full === "1");
+  }
+
   @Get("conversations/unread-count")
   unreadCount() {
     return this.messaging.unreadCount();

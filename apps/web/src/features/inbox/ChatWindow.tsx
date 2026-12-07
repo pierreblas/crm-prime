@@ -35,6 +35,7 @@ import {
   setConversationStatus,
   cancelFollowUp,
   activateFollowUp,
+  fetchEarlierConversations,
   fetchBots,
   setContactSource,
   resolveAiActions,
@@ -90,6 +91,13 @@ function windowLeft(iso: string | null): string | null {
   const hours = Math.floor(ms / 3_600_000);
   const minutes = Math.floor((ms % 3_600_000) / 60_000);
   return hours > 0 ? `${hours} h` : `${minutes} min`;
+}
+
+/** «3 dic» (con el año si no es el actual): para situar una conversación anterior. */
+function shortDay(iso: string, locale: string): string {
+  const d = new Date(iso);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(locale, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
 /** Cuánto falta para el siguiente seguimiento automático, en una palabra. */
@@ -448,6 +456,44 @@ export function ChatWindow({
     if (a && stuckToBottom.current) a.scrollTop = a.scrollHeight;
   };
 
+  // Conversaciones anteriores del mismo cliente. Tras cerrar un chat, lo
+  // siguiente que escribe el cliente abre otro: sin esto, quien lo atiende no
+  // ve lo que ya se habló. Al abrir llega solo el resumen (cuántas y de
+  // cuándo); los mensajes se piden al desplegarlas.
+  const { data: earlier = [] } = useQuery({
+    queryKey: ["earlier", conversation.id],
+    queryFn: () => fetchEarlierConversations(conversation.id, false),
+    staleTime: 60_000,
+  });
+  const [showEarlier, setShowEarlier] = useState(false);
+  const earlierFull = useQuery({
+    queryKey: ["earlier", conversation.id, "full"],
+    queryFn: () => fetchEarlierConversations(conversation.id, true),
+    enabled: showEarlier,
+    staleTime: 60_000,
+  });
+  // Lo que se despliega va encima del hilo: la vista se queda donde estaba
+  // (a la misma distancia del final), como al cargar mensajes viejos.
+  const fromBottom = useRef<number | null>(null);
+  const toggleEarlier = () => {
+    const a = areaRef.current;
+    if (a) fromBottom.current = a.scrollHeight - a.scrollTop;
+    setShowEarlier((v) => !v);
+  };
+  useLayoutEffect(() => {
+    const a = areaRef.current;
+    if (!a || fromBottom.current === null) return;
+    if (showEarlier && !earlierFull.data) return; // aún cargando: se ajusta cuando lleguen
+    a.scrollTop = a.scrollHeight - fromBottom.current;
+    fromBottom.current = null;
+  }, [showEarlier, earlierFull.data]);
+  // El aviso de que hay anteriores aparece arriba cuando llega el resumen: abajo se sigue abajo.
+  useLayoutEffect(() => {
+    const a = areaRef.current;
+    if (a && stuckToBottom.current) a.scrollTop = a.scrollHeight;
+  }, [earlier.length]);
+  const lastEarlier = earlier[earlier.length - 1];
+
   const left = conversation.windowOpen
     ? windowLeft(conversation.windowExpiresAt)
     : null;
@@ -722,6 +768,43 @@ export function ChatWindow({
           </div>
         )}
       <div style={messagesArea} ref={areaRef} onScroll={trackScroll} onLoadCapture={keepBottomOnLoad}>
+        {lastEarlier && (
+          <>
+            <button type="button" className="chat-earlier" onClick={toggleEarlier} aria-expanded={showEarlier} data-earlier>
+              <NavIcon name="clock" size={13} />
+              <span>
+                {earlier.length === 1 ? t("inbox.earlierOne") : t("inbox.earlierMany", { n: earlier.length })} ·{" "}
+                {t("inbox.earlierLast", { date: shortDay(lastEarlier.lastMessageAt ?? lastEarlier.startedAt, locale) })}
+              </span>
+              <strong>{showEarlier ? t("inbox.earlierHide") : t("inbox.earlierShow")}</strong>
+            </button>
+            {showEarlier && earlierFull.isLoading && <MessagesSkeleton />}
+            {showEarlier &&
+              earlierFull.data?.map((c) => {
+                const from = shortDay(c.startedAt, locale);
+                const to = shortDay(c.lastMessageAt ?? c.startedAt, locale);
+                return (
+                  <Fragment key={c.id}>
+                    <div className="chat-earlier__head" data-earlier-head>
+                      <span>
+                        {from === to ? t("inbox.earlierHeadDay", { date: from }) : t("inbox.earlierHead", { from, to })} ·{" "}
+                        {c.agentName ? t("inbox.earlierAgent", { name: c.agentName }) : t("inbox.earlierNoAgent")}
+                        {c.messageCount > c.messages.length && <> · {t("inbox.earlierTruncated", { shown: c.messages.length, total: c.messageCount })}</>}
+                      </span>
+                    </div>
+                    {c.messages.map((m) => (
+                      <MessageBubble key={m.id} message={m} locale={locale} t={t} conversationId={c.id} whyRunId={null} highlight={null} readOnly />
+                    ))}
+                  </Fragment>
+                );
+              })}
+            {showEarlier && earlierFull.data && (
+              <div className="chat-earlier__head chat-earlier__head--now">
+                <span>{t("inbox.earlierNow")}</span>
+              </div>
+            )}
+          </>
+        )}
         {isLoading && <MessagesSkeleton />}
         {!isLoading && messages.length === 0 && calls.length === 0 && (
           <div style={emptyThread}>
@@ -981,6 +1064,7 @@ function MessageBubble({
   message: m,
   onReact,
   onReply,
+  readOnly = false,
   highlight,
   locale,
   t,
@@ -988,8 +1072,10 @@ function MessageBubble({
   whyRunId,
 }: {
   message: MessageDto;
-  onReact: (emoji: string) => void;
-  onReply: () => void;
+  onReact?: (emoji: string) => void;
+  onReply?: () => void;
+  /** Mensaje de una conversación anterior: se lee, pero no se cita ni se reacciona. */
+  readOnly?: boolean;
   highlight: string | null;
   locale: string;
   t: Translator;
@@ -1103,6 +1189,7 @@ function MessageBubble({
           cuadro de abajo sabe mostrar la cita y el envío manda replyToId—
           pero no había ningún botón que lo disparara: la función existía y
           era inalcanzable. */}
+      {!readOnly && (
       <div className="msg-actions" style={{ display: "flex", gap: 4 }}>
         <button
           className="msg-action"
@@ -1121,6 +1208,7 @@ function MessageBubble({
           <NavIcon name="smile" size={13} />
         </button>
       </div>
+      )}
 
       {pickerOpen && (
         <>
@@ -1130,7 +1218,7 @@ function MessageBubble({
               <button
                 key={e}
                 onClick={() => {
-                  onReact(m.reaction === e ? "" : e);
+                  onReact?.(m.reaction === e ? "" : e);
                   setPickerOpen(false);
                 }}
                 style={{

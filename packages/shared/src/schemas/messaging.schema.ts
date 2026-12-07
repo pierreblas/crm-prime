@@ -181,6 +181,24 @@ export const messageDtoSchema = z.object({
 });
 export type MessageDto = z.infer<typeof messageDtoSchema>;
 
+/**
+ * Una conversación anterior del mismo cliente. Cerrar un chat no borra nada:
+ * si el cliente vuelve a escribir se abre otra conversación, y esta es la que
+ * quedó atrás. Se enseña encima del chat actual, solo para leer.
+ */
+export const earlierConversationSchema = z.object({
+  id: z.string(),
+  status: z.nativeEnum(ConversationStatus),
+  startedAt: z.string(),
+  lastMessageAt: z.string().nullable(),
+  /** Quién la atendía (null = nadie asignado). */
+  agentName: z.string().nullable(),
+  messageCount: z.number(),
+  /** Vacío en el resumen; al pedirla completa, sus últimos mensajes en orden. */
+  messages: z.array(messageDtoSchema),
+});
+export type EarlierConversation = z.infer<typeof earlierConversationSchema>;
+
 // Reaccionar a un mensaje (emoji vacío = quitar la reacción).
 export const reactMessageSchema = z.object({
   messageId: z.string(),

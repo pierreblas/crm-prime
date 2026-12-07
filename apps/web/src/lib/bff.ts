@@ -87,6 +87,7 @@ import type {
   KnowledgeHit,
   ContactDto,
   ConversationDto,
+  EarlierConversation,
   ConversationFilter,
   ReplyFilter,
   ConversationStatus,
@@ -325,13 +326,26 @@ export async function markConversationRead(conversationId: string): Promise<void
 export async function setConversationStatus(
   conversationId: string,
   status: ConversationStatus,
+  /** `keepalive`: que la petición termine aunque se cierre o se cambie la página. */
+  opts: { keepalive?: boolean } = {},
 ): Promise<ConversationDto> {
   const res = await bffFetch(`/api/bff/conversations/${conversationId}/status`, {
     method: "PATCH",
+    ...(opts.keepalive ? { keepalive: true } : {}),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ status }),
   });
   if (!res.ok) throw new Error("No se pudo cambiar el estado");
+  return res.json();
+}
+
+/**
+ * Las conversaciones anteriores del mismo cliente. Sin `full`, solo el resumen
+ * (cuántas y de cuándo); con `full`, también sus mensajes.
+ */
+export async function fetchEarlierConversations(conversationId: string, full: boolean): Promise<EarlierConversation[]> {
+  const res = await bffFetch(`/api/bff/conversations/${conversationId}/earlier${full ? "?full=1" : ""}`);
+  if (!res.ok) throw new Error("No se pudieron cargar las conversaciones anteriores");
   return res.json();
 }
 

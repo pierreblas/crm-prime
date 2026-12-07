@@ -50,6 +50,18 @@ export async function findOrOpenConversation(
   return withContactLock(prisma, contactId, async (tx) => {
     const late = await find(tx);
     if (late) return { conversation: late, created: false };
-    return { conversation: await tx.conversation.create({ data: { ...data, contactId } }), created: true };
+    // Cerrar un chat no cambia quién atiende al cliente: la conversación nueva
+    // sigue con el vendedor de la anterior (le aparece en «Mías»), salvo que
+    // quien la abre indique otro o ese vendedor ya no esté activo.
+    const last =
+      data.assignedAgentId === undefined
+        ? await tx.conversation.findFirst({
+            where: { contactId },
+            orderBy: { createdAt: "desc" },
+            select: { assignedAgentId: true, assignedAgent: { select: { isActive: true } } },
+          })
+        : null;
+    const inherited = last?.assignedAgentId && last.assignedAgent?.isActive ? { assignedAgentId: last.assignedAgentId } : {};
+    return { conversation: await tx.conversation.create({ data: { ...data, ...inherited, contactId } }), created: true };
   });
 }

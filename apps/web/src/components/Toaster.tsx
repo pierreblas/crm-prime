@@ -31,6 +31,19 @@ export function Toaster() {
             <NavIcon name={ICON[t.kind]} size={13} />
           </span>
           <span className="toast-msg">{t.message}</span>
+          {t.action && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={(e) => {
+                e.stopPropagation();
+                t.action?.onClick();
+                dismissToast(t.id);
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>
