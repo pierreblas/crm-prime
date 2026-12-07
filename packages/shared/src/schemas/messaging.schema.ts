@@ -345,6 +345,8 @@ export const conversationsQuerySchema = z.object({
   from: z.string().datetime().optional(), // último mensaje desde
   to: z.string().datetime().optional(), // último mensaje hasta
   q: z.string().max(80).optional(), // nombre o teléfono del contacto
+  // Etapa del embudo de una oportunidad en curso del contacto; FILTER_NONE = sin ninguna en curso.
+  stageId: z.string().optional(),
 });
 export type ConversationsQuery = z.infer<typeof conversationsQuerySchema>;
 

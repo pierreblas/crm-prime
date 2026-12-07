@@ -1788,6 +1788,12 @@ export class MessagingService {
       if (opts.tags.includes(FILTER_NONE)) contact.tags = { none: {} };
       else contact.AND = opts.tags.map((name) => ({ tags: { some: { tag: { name } } } }));
     }
+    // Etapa del embudo: la de una oportunidad en curso del contacto (las
+    // descartadas no cuentan). «Sin oportunidad» = no tiene ninguna en curso.
+    if (opts.stageId) {
+      contact.deals =
+        opts.stageId === FILTER_NONE ? { none: { discardedAt: null } } : { some: { stageId: opts.stageId, discardedAt: null } };
+    }
     if (opts.q) {
       contact.OR = [
         { name: { contains: opts.q, mode: "insensitive" } },
@@ -1804,7 +1810,13 @@ export class MessagingService {
       if (opts.sourceId) allowed = allowed.filter((id) => id === opts.sourceId);
       contact.sourceId = { in: allowed };
     } else {
-      if (perms?.scope === "assigned") where.assignedAgentId = userId;
+      if (perms?.scope === "assigned") {
+        // Solo ve lo suyo. Si pidió «Sin asignar» o los chats de otra persona,
+        // no hay nada que enseñar (antes devolvía los suyos, como si el filtro
+        // no existiera). `in: []` = nada.
+        const asked = where.assignedAgentId;
+        where.assignedAgentId = asked === undefined || asked === userId ? userId : { in: [] };
+      }
       if (opts.sourceId) contact.sourceId = opts.sourceId === FILTER_NONE ? null : opts.sourceId;
     }
     if (Object.keys(contact).length) where.contact = contact;

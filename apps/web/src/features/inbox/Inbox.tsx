@@ -11,7 +11,7 @@ import {
   type ReplyFilter,
   lastInboundMs,
 } from "@crm/shared";
-import { fetchAgents, fetchConversations, fetchHandoffCount, fetchSources, fetchTags, setConversationStatus } from "@/lib/bff";
+import { fetchAgents, fetchConversations, fetchHandoffCount, fetchMe, fetchSources, fetchStages, fetchTags, setConversationStatus } from "@/lib/bff";
 import {
   DateFilter,
   EMPTY_DATE,
@@ -76,6 +76,7 @@ export function Inbox() {
   const [tags, setTags] = useState<string[]>([]);
   const [sourceId, setSourceId] = useState("");
   const [agentId, setAgentId] = useState("");
+  const [stageId, setStageId] = useState("");
   const [date, setDate] = useState<DateFilterValue>(EMPTY_DATE);
   // «Ver sus chats» desde Equipo: la bandeja llega filtrada por esa persona.
   useEffect(() => {
@@ -88,11 +89,27 @@ export function Inbox() {
   const { data: tagList = [] } = useQuery({ queryKey: ["tags"], queryFn: fetchTags });
   const { data: sources = [] } = useQuery({ queryKey: ["sources"], queryFn: fetchSources });
   const { data: agents = [] } = useQuery({ queryKey: ["agents"], queryFn: fetchAgents });
-  const advCount = (tags.length ? 1 : 0) + (sourceId ? 1 : 0) + (agentId ? 1 : 0) + (isDateActive(date) ? 1 : 0);
+  // Etapas de todos los embudos, en su orden; con más de un embudo, agrupadas por él.
+  const { data: stages = [] } = useQuery({ queryKey: ["stages-ref"], queryFn: fetchStages });
+  const stageGroups = useMemo(() => {
+    const groups: { id: string; name: string; stages: typeof stages }[] = [];
+    for (const s of stages) {
+      const g = groups.find((x) => x.id === s.pipelineId);
+      if (g) g.stages.push(s);
+      else groups.push({ id: s.pipelineId, name: s.pipelineName, stages: [s] });
+    }
+    return groups;
+  }, [stages]);
+  // Quien solo ve los chats que tiene asignados: «Todas», «Sin asignar», «Mías»
+  // y el filtro por vendedor le darían siempre lo mismo (o nada), así que no se le enseñan.
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
+  const onlyMine = !!me && me.role !== "ADMIN" && me.permissions?.scope === "assigned";
+  const advCount = (tags.length ? 1 : 0) + (sourceId ? 1 : 0) + (agentId ? 1 : 0) + (stageId ? 1 : 0) + (isDateActive(date) ? 1 : 0);
   const clearAdvanced = () => {
     setTags([]);
     setSourceId("");
     setAgentId("");
+    setStageId("");
     setDate(EMPTY_DATE);
   };
   // La búsqueda también va al servidor, con un respiro para no pedir por tecla.
@@ -106,7 +123,7 @@ export function Inbox() {
   const toIso = bounds.to === null ? undefined : new Date(bounds.to).toISOString();
 
   const { data: conversations = [], isLoading } = useQuery({
-    queryKey: ["conversations", filter, reply, status, tags, sourceId, agentId, fromIso, toIso, debouncedQ],
+    queryKey: ["conversations", filter, reply, status, tags, sourceId, agentId, fromIso, toIso, debouncedQ, stageId],
     queryFn: () =>
       fetchConversations({
         filter,
@@ -118,9 +135,12 @@ export function Inbox() {
         from: fromIso,
         to: toIso,
         q: debouncedQ || undefined,
+        stageId: stageId || undefined,
       }),
     // Al cambiar un filtro se mantiene la lista anterior hasta que llega la nueva.
     placeholderData: keepPreviousData,
+    // Filtrada por etapa, la lista también cambia cuando se mueve una oportunidad (ver RealtimeProvider).
+    meta: { byStage: !!stageId },
   });
 
   // Números presentes en lo cargado, para el filtro por canal.
@@ -377,18 +397,20 @@ export function Inbox() {
             </label>
 
             <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-              {FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  onClick={() => {
-                    setFilter(f.key);
-                    setAgentId("");
-                  }}
-                  style={chip(filter === f.key)}
-                >
-                  {t(f.labelKey)}
-                </button>
-              ))}
+              {!onlyMine &&
+                FILTERS.map((f) => (
+                  <button
+                    key={f.key}
+                    onClick={() => {
+                      setFilter(f.key);
+                      setAgentId("");
+                    }}
+                    style={chip(filter === f.key)}
+                    data-filter={f.key}
+                  >
+                    {t(f.labelKey)}
+                  </button>
+                ))}
               <span style={{ flex: 1 }} />
               <FiltersToggle compact open={filtersOpen} count={advCount} onClick={() => setFiltersOpen((v) => !v)} />
               <button
@@ -480,26 +502,57 @@ export function Inbox() {
                       ))}
                     </select>
                   </FilterGroup>
-                  <FilterGroup label={t("filters.agent")}>
+                  {!onlyMine && (
+                    <FilterGroup label={t("filters.agent")}>
+                      <select
+                        className="field field-sm"
+                        value={agentId}
+                        onChange={(e) => {
+                          setAgentId(e.target.value);
+                          if (e.target.value) setFilter("all");
+                        }}
+                        aria-label={t("filters.agent")}
+                      >
+                        <option value="">{t("filters.anyAgent")}</option>
+                        <option value={FILTER_NONE}>{t("filters.unassigned")}</option>
+                        {agents.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name ?? a.email}
+                          </option>
+                        ))}
+                      </select>
+                    </FilterGroup>
+                  )}
+                </div>
+                {stages.length > 0 && (
+                  <FilterGroup label={t("filters.stage")}>
                     <select
                       className="field field-sm"
-                      value={agentId}
-                      onChange={(e) => {
-                        setAgentId(e.target.value);
-                        if (e.target.value) setFilter("all");
-                      }}
-                      aria-label={t("filters.agent")}
+                      value={stageId}
+                      onChange={(e) => setStageId(e.target.value)}
+                      aria-label={t("filters.stage")}
+                      data-filter-stage
                     >
-                      <option value="">{t("filters.anyAgent")}</option>
-                      <option value={FILTER_NONE}>{t("filters.unassigned")}</option>
-                      {agents.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name ?? a.email}
-                        </option>
-                      ))}
+                      <option value="">{t("filters.anyStage")}</option>
+                      <option value={FILTER_NONE}>{t("filters.noDeal")}</option>
+                      {stageGroups.length === 1
+                        ? stageGroups[0]!.stages.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))
+                        : stageGroups.map((g) => (
+                            <optgroup key={g.id} label={g.name}>
+                              {g.stages.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ))}
                     </select>
                   </FilterGroup>
-                </div>
+                )}
                 <FilterGroup label={t("filters.lastMessage")}>
                   <DateFilter value={date} onChange={setDate} />
                 </FilterGroup>

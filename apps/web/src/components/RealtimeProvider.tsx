@@ -128,7 +128,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       const { conversationId, on } = payload as { conversationId: string; on: boolean };
       setAiTyping(conversationId, on);
     },
-    "pipeline.changed": () => queryClient.invalidateQueries({ queryKey: ["pipeline"] }),
+    "pipeline.changed": () => {
+      queryClient.invalidateQueries({ queryKey: ["pipeline"] });
+      // La bandeja filtrada por etapa depende de dónde está cada oportunidad.
+      queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "conversations" && q.meta?.byStage === true });
+    },
     "bookings.changed": () => queryClient.invalidateQueries({ queryKey: ["bookings"] }),
     "call.changed": (payload) => {
       const p = payload as { conversationId: string | null; missed?: boolean };

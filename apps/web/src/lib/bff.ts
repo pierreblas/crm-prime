@@ -289,6 +289,8 @@ export type ConversationListParams = {
   to?: string;
   /** Nombre o teléfono del contacto. */
   q?: string;
+  /** Etapa del embudo de una oportunidad en curso del contacto (FILTER_NONE = sin ninguna). */
+  stageId?: string;
 };
 
 export async function fetchConversations(params: ConversationListParams = {}): Promise<ConversationDto[]> {
@@ -296,7 +298,7 @@ export async function fetchConversations(params: ConversationListParams = {}): P
   if (params.reply && params.reply !== "all") sp.set("reply", params.reply);
   if (params.status) sp.set("status", params.status);
   if (params.tags?.length) sp.set("tags", params.tags.join(","));
-  for (const k of ["sourceId", "agentId", "channelId", "from", "to", "q"] as const) {
+  for (const k of ["sourceId", "agentId", "channelId", "from", "to", "q", "stageId"] as const) {
     if (params[k]) sp.set(k, params[k]!);
   }
   const res = await bffFetch(`/api/bff/conversations?${sp.toString()}`);

@@ -60,6 +60,7 @@ export class MessagingController {
     @Query("from") from?: string,
     @Query("to") to?: string,
     @Query("q") q?: string,
+    @Query("stageId") stageId?: string,
   ) {
     // Parámetros vacíos cuentan como ausentes; las etiquetas van separadas por coma.
     const nz = (v?: string) => (v && v.trim() ? v.trim() : undefined);
@@ -74,6 +75,7 @@ export class MessagingController {
       from: nz(from),
       to: nz(to),
       q: nz(q),
+      stageId: nz(stageId),
     });
     // Un filtro mal formado (fecha inválida, etc.) es un 400, no un fallo del servidor.
     if (!parsed.success) throw new BadRequestException("Filtros inválidos");

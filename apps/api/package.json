@@ -56,6 +56,7 @@
     "test:handoff": "tsx --test test/agent-handoff.test.ts",
     "test:inboxorder": "tsx --test test/inbox-order.test.ts",
     "test:inboxhandoff": "tsx --test test/inbox-handoff.test.ts",
+    "test:inboxfilters": "tsx --test test/inbox-filters.test.ts",
     "test:convhistory": "tsx --test test/conversation-history.test.ts",
     "test:correction": "tsx --test test/agent-correction.test.ts",
     "test:chatreview": "tsx --test test/chat-review.test.ts",
