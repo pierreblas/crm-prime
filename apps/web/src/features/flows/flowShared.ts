@@ -117,7 +117,7 @@ export function triggersShort(types: FlowTriggerType[]): string {
 
 // Catálogo de bloques que se pueden añadir (paleta, menú "+" y arrastre).
 export const NODE_PALETTE: NodeMeta[] = [
-  { type: "sendMessage", label: "Enviar mensaje", icon: "message", hint: "Texto, con imagen o archivo opcional", color: "#2c4b7a", accent: "var(--accent-text)", group: "Mensajes" },
+  { type: "sendMessage", label: "Enviar mensaje", icon: "message", hint: "Texto, o una imagen, video, audio o archivo", color: "#2c4b7a", accent: "var(--accent-text)", group: "Mensajes" },
   { type: "buttons", label: "Botones", icon: "buttons", hint: "Mensaje con hasta 3 botones; cada uno es una salida", color: "#2c5f7a", accent: "light-dark(#1b3a4b, #8fc8e8)", group: "Mensajes" },
   { type: "list", label: "Lista de opciones", icon: "filter", hint: "Un botón que abre hasta 10 opciones; cada una es una salida", color: "#2c5f7a", accent: "light-dark(#1b3a4b, #8fc8e8)", group: "Mensajes" },
   { type: "carousel", label: "Carrusel", icon: "image", hint: "De 2 a 10 tarjetas con imagen o video, texto y un botón", color: "#2c5f7a", accent: "light-dark(#1b3a4b, #8fc8e8)", group: "Mensajes" },

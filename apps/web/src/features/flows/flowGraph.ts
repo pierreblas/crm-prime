@@ -166,7 +166,9 @@ export function computeIssues(nodes: Node[], edges: Edge[]): Map<string, string[
     if (!reachable.has(n.id)) add(n.id, "No se llega a este bloque desde Inicio");
     switch (n.type) {
       case "sendMessage":
-        if (!d.text?.trim()) add(n.id, "Falta el texto del mensaje");
+        // Un adjunto ya es un mensaje: la imagen o el video salen sin pie, y el
+        // audio nunca lo lleva. Solo falta algo si no hay ni texto ni adjunto.
+        if (!d.text?.trim() && !d.mediaUrl) add(n.id, "Falta el texto del mensaje o un adjunto");
         break;
       case "list": {
         const rows = (d.buttons ?? []).filter((b) => b.title.trim());

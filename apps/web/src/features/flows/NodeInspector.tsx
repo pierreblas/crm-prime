@@ -212,7 +212,14 @@ export function NodeInspector({
             style={{ ...input, minHeight: 120, resize: "vertical", fontFamily: "inherit" }}
             value={data.text ?? ""}
             maxLength={WA_TEXT_MAX}
-            placeholder="Hola, ¿en qué te ayudo?"
+            // Con un adjunto el texto es opcional (igual que dice el bloque en el lienzo).
+            placeholder={
+              data.mediaUrl
+                ? data.mediaKind === "AUDIO"
+                  ? "Texto que va después del audio (opcional)"
+                  : "Pie del adjunto (opcional)"
+                : "Hola, ¿en qué te ayudo?"
+            }
             onChange={(e) => patch({ text: e.target.value })}
           />
           <Counter value={data.text ?? ""} />
