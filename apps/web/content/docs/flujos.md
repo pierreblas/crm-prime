@@ -86,6 +86,12 @@ Además, en cualquier texto están siempre las del **contacto**: `{{nombre}}`, `
 - **Avisos**: cada bloque marca lo que le falta (texto, variable, URL…); el botón de avisos lista todos y te lleva al bloque. Con avisos, el flujo no se puede activar.
 - **Sugerencias** (la «i» en el bloque): una salida sin conectar por la que el flujo terminaría sin responder, como «En otro caso» de una Condición o un botón sin bloque detrás. No impiden activar el flujo, porque a veces es a propósito.
 
+## Registro y números de cada flujo
+
+En la lista de flujos, debajo de cada uno, ves sus números de los **últimos 7 días**: cuántos entraron, cuántos terminaron, cuántos pasaron a una persona o a la IA, cuántos siguen esperando, y en ámbar los que **terminaron sin responder** al cliente o **se detuvieron** por un error.
+
+Dentro del flujo, el botón **Registro** abre los últimos 50 arranques: quién entró (el nombre abre su chat), cuándo, cómo terminó y en qué bloque se quedó, con el motivo si se detuvo o no respondió. Arriba, **Dónde se quedan** junta los bloques donde más se quedan esperando, sin respuesta o con error; al pulsar uno, el editor te lleva a él. Si un flujo «no manda», mira aquí primero.
+
 ## Duplicar, exportar e importar
 
 En la lista de flujos, cada uno tiene **Duplicar** (una copia para editarla aparte) y **Exportar** (descarga un archivo `.json`). **Importar**, arriba, crea un flujo desde ese archivo: sirve para pasar un flujo a otra cuenta de Driony o guardar una versión.

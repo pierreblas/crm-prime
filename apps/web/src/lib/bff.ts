@@ -117,6 +117,7 @@ import type {
   UpdateBotInput,
   FlowsResponse,
   FlowDto,
+  FlowRunDto,
   CreateFlowInput,
   UpdateFlowInput,
   FlowAssistantRequest,
@@ -810,6 +811,13 @@ export async function fetchFlows(): Promise<FlowsResponse> {
 export async function fetchFlow(id: string): Promise<FlowDto> {
   const res = await bffFetch(`/api/bff/flows/${id}`);
   if (!res.ok) throw new Error("No se pudo cargar el flujo");
+  return res.json();
+}
+
+/** Registro del flujo: sus últimos arranques y cómo terminaron. */
+export async function fetchFlowRuns(id: string): Promise<FlowRunDto[]> {
+  const res = await bffFetch(`/api/bff/flows/${id}/runs`);
+  if (!res.ok) throw new Error("No se pudo cargar el registro del flujo");
   return res.json();
 }
 

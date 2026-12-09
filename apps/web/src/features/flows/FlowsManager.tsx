@@ -202,6 +202,7 @@ function FlowRow({
           <span style={badge("#3f5b6b")}>{flow.nodeCount} bloques</span>
           {!flow.isActive && <span style={badge("#8a5300")}>inactivo</span>}
         </div>
+        {flow.stats && flow.stats.started > 0 && <FlowStatsLine stats={flow.stats} />}
       </div>
       <button onClick={onEdit} style={ghost}>
         Editar
@@ -218,6 +219,29 @@ function FlowRow({
       >
         Eliminar
       </button>
+    </div>
+  );
+}
+
+/** «Últimos 7 días: 20 entraron · 9 terminaron · 2 sin responder…»: solo lo que no es cero. */
+function FlowStatsLine({ stats: s }: { stats: NonNullable<FlowSummary["stats"]> }) {
+  const parts: Array<{ text: string; warn?: boolean }> = [
+    { text: `${s.started} ${s.started === 1 ? "entró" : "entraron"}` },
+    ...(s.completed ? [{ text: `${s.completed} ${s.completed === 1 ? "terminó" : "terminaron"}` }] : []),
+    ...(s.handedOff ? [{ text: `${s.handedOff} a una persona o a la IA` }] : []),
+    ...(s.waiting ? [{ text: `${s.waiting} esperando` }] : []),
+    ...(s.silent ? [{ text: `${s.silent} sin responder`, warn: true }] : []),
+    ...(s.stopped ? [{ text: `${s.stopped} con error`, warn: true }] : []),
+  ];
+  return (
+    <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }} data-flow-stats>
+      Últimos 7 días:{" "}
+      {parts.map((p, i) => (
+        <span key={p.text} style={p.warn ? { color: "var(--warning)", fontWeight: 600 } : undefined}>
+          {i > 0 ? " · " : ""}
+          {p.text}
+        </span>
+      ))}
     </div>
   );
 }

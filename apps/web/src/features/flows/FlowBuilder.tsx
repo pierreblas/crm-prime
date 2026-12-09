@@ -45,6 +45,7 @@ import { fetchCustomFields, fetchSources, fetchTags, fetchTemplates } from "@/li
 import { edgeTypes } from "./FlowEdges";
 import { NodeInspector } from "./NodeInspector";
 import { FlowAssistant } from "./FlowAssistant";
+import { FlowRuns } from "./FlowRuns";
 import {
   DRAG_MIME,
   FlowActionsContext,
@@ -122,6 +123,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
   const stageName = useCallback((id: string) => stages.find((x) => x.id === id)?.name ?? "etapa eliminada", [stages]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [runsOpen, setRunsOpen] = useState(false);
   const [addMenu, setAddMenu] = useState<AddRequest | null>(null);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -626,7 +628,22 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
         </div>
 
         <button
-          onClick={() => setAssistantOpen((v) => !v)}
+          onClick={() => {
+            setRunsOpen((v) => !v);
+            setAssistantOpen(false);
+          }}
+          style={runsOpen ? assistantBtnOn : assistantBtnOff}
+          title="Quién entró al flujo, cómo terminó y dónde se quedó"
+          data-flow-runs-toggle
+        >
+          <NavIcon name="rows" size={15} />
+          Registro
+        </button>
+        <button
+          onClick={() => {
+            setAssistantOpen((v) => !v);
+            setRunsOpen(false);
+          }}
           style={assistantOpen ? assistantBtnOn : assistantBtnOff}
           title="Armar el flujo con IA"
         >
@@ -782,6 +799,9 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
             />
           </aside>
         )}
+
+        {/* Registro: quién entró, cómo terminó y dónde se quedó */}
+        {runsOpen && <FlowRuns flowId={flowId} nodes={nodes} onFocusNode={focusNode} onClose={() => setRunsOpen(false)} />}
 
         {/* Asistente IA */}
         {assistantOpen && (

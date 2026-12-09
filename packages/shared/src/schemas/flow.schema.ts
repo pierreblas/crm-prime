@@ -397,6 +397,40 @@ export const flowSchema = z.object({
 });
 export type FlowDto = z.infer<typeof flowSchema>;
 
+/** Cómo terminaron los arranques de un flujo en los últimos 7 días. */
+export const flowStatsSchema = z.object({
+  started: z.number(),
+  completed: z.number(),
+  /** El cliente escribió y el flujo terminó sin responderle (salida sin conectar). */
+  silent: z.number(),
+  /** Pasó a una persona o al agente de IA. */
+  handedOff: z.number(),
+  /** Siguen esperando una respuesta o un «Esperar». */
+  waiting: z.number(),
+  /** Se detuvo por un error (ver la nota en el chat). */
+  stopped: z.number(),
+});
+export type FlowStats = z.infer<typeof flowStatsSchema>;
+
+export const flowRunStatuses = ["running", "waiting", "completed", "silent", "handed_off", "stopped"] as const;
+export type FlowRunStatus = (typeof flowRunStatuses)[number];
+
+/** Un arranque del flujo, para su registro. */
+export const flowRunDtoSchema = z.object({
+  id: z.string(),
+  status: z.enum(flowRunStatuses),
+  origin: z.enum(["customer", "event"]),
+  /** El bloque donde espera o donde terminó. */
+  lastNodeId: z.string().nullable(),
+  note: z.string().nullable(),
+  startedAt: z.string(),
+  endedAt: z.string().nullable(),
+  conversationId: z.string(),
+  /** Nombre del contacto o, sin nombre, su teléfono tapado. */
+  contactName: z.string(),
+});
+export type FlowRunDto = z.infer<typeof flowRunDtoSchema>;
+
 // Resumen para la lista (también sirve de selector en "saltar a flujo").
 export const flowSummarySchema = z.object({
   id: z.string(),
@@ -407,6 +441,8 @@ export const flowSummarySchema = z.object({
   channel: flowChannelRefSchema.nullable(),
   nodeCount: z.number(),
   updatedAt: z.string(),
+  /** Últimos 7 días. */
+  stats: flowStatsSchema.optional(),
 });
 export type FlowSummary = z.infer<typeof flowSummarySchema>;
 

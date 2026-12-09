@@ -56,6 +56,16 @@ type Vars = Record<string, string>;
  */
 const CONTACT_VARS = Symbol("contactVars");
 
+/** Estados del registro de un arranque que ya terminó. */
+const RUN_ENDED = new Set(["completed", "silent", "handed_off", "stopped"]);
+
+/** Lo que se le cuenta al registro (FlowRun) al guardar la sesión. */
+interface RunUpdate {
+  status?: "running" | "waiting" | "completed" | "silent" | "handed_off" | "stopped";
+  lastNodeId?: string | null;
+  note?: string;
+}
+
 /** Salidas que solo se toman en su caso: nunca hacen de salida normal. */
 const SPECIAL_EXITS = new Set(["invalid", "error", "timeout"]);
 /** Lo que se espera a una Petición HTTP antes de darla por fallida (no deja al motor colgado). */
@@ -568,6 +578,7 @@ export class FlowEngineService {
     /** Lo arrancó un mensaje del cliente (espera respuesta) o un evento (etiqueta, etapa, lead…). */
     origin: "customer" | "event" = "customer",
   ): Promise<void> {
+    const runId = await this.openRun(flow, conversationId, origin);
     await this.prisma.flowSession.upsert({
       where: { conversationId },
       create: {
@@ -576,6 +587,7 @@ export class FlowEngineService {
         variables: vars,
         status: "running",
         startedAt: new Date(),
+        runId,
       },
       update: {
         flowId: flow.id,
@@ -583,6 +595,7 @@ export class FlowEngineService {
         status: "running",
         currentNodeId: null,
         startedAt: new Date(),
+        runId,
       },
     });
     const start = flow.nodes.find((n) => n.type === "start");
@@ -653,7 +666,7 @@ export class FlowEngineService {
   private async stopped(flow: FlowRow, conversationId: string, vars: Vars, e: unknown): Promise<void> {
     const reason = (e as Error).message;
     this.logger.warn(`Flujo "${flow.name}" se detuvo en ${conversationId}: ${reason}`);
-    await this.persist(conversationId, null, vars, "stopped").catch(() => undefined);
+    await this.persist(conversationId, null, vars, "stopped", { status: "stopped", note: `se detuvo: ${reason}` }).catch(() => undefined);
     await this.addNote(flow, conversationId, `se detuvo: ${reason}`).catch(() => undefined);
   }
 
@@ -754,12 +767,15 @@ export class FlowEngineService {
     // dónde (antes no quedaba rastro y no se sabía por qué «no mandaba»).
     let sent = opts.alreadySent ?? false;
     let deadEnd: string | null = startId ? null : (opts.deadEnd ?? null);
+    // El último bloque por el que pasó: donde terminó, para el registro.
+    let lastVisited: string | null = null;
     if (current) await this.attachContactVars(conversationId, vars);
 
     while (current && steps < MAX_STEPS) {
       steps++;
       const node = flow.nodes.find((n) => n.id === current);
       if (!node) break;
+      if (node.type !== "start") lastVisited = node.id;
 
       if (node.type === "start") {
         current = this.nextNodeId(flow.edges, node.id);
@@ -871,7 +887,11 @@ export class FlowEngineService {
       if (node.type === "action") {
         const stop = await this.execAction(flow, node, conversationId, vars);
         if (stop) {
-          await this.persist(conversationId, null, vars, "stopped");
+          await this.persist(conversationId, null, vars, "stopped", {
+            status: "handed_off",
+            lastNodeId: node.id,
+            note: node.data.action === "ai" ? "pasó al agente de IA" : "pasó a una persona",
+          });
           return;
         }
         current = this.nextNodeId(flow.edges, node.id);
@@ -886,7 +906,7 @@ export class FlowEngineService {
           current = nextId;
           continue;
         }
-        await this.persist(conversationId, nextId, vars, "waiting_timer");
+        await this.persist(conversationId, nextId, vars, "waiting_timer", { lastNodeId: node.id });
         // Qué arranque espera: si una palabra clave lanza otro flujo durante la
         // pausa, este trabajo no debe reanudar al nuevo.
         const run = await this.prisma.flowSession.findUnique({ where: { conversationId }, select: { startedAt: true } });
@@ -941,9 +961,15 @@ export class FlowEngineService {
       break;
     }
 
-    // Fin del flujo (sin más nodos): completado.
-    await this.persist(conversationId, null, vars, "completed");
-    if (opts.fromCustomer && !sent && deadEnd) {
+    // Fin del flujo (sin más nodos): completado. Si el cliente escribió y no se
+    // le dijo nada, cuenta aparte («sin responder») y queda nota de dónde.
+    const silent = !!(opts.fromCustomer && !sent && deadEnd);
+    await this.persist(conversationId, null, vars, "completed", {
+      status: silent ? "silent" : "completed",
+      lastNodeId: lastVisited,
+      note: silent ? `terminó sin responder al cliente: ${deadEnd}` : undefined,
+    });
+    if (silent) {
       await this.addNote(flow, conversationId, `terminó sin responder al cliente: ${deadEnd}.`).catch(() => undefined);
     }
   }
@@ -1101,7 +1127,7 @@ export class FlowEngineService {
     if (action === "ai") {
       await this.messaging.setAiMode(conversationId, AiMode.AUTOPILOT);
       // Persistir antes de delegar para no pisar el estado.
-      await this.persist(conversationId, null, vars, "stopped");
+      await this.persist(conversationId, null, vars, "stopped", { status: "handed_off", lastNodeId: node.id, note: "pasó al agente de IA" });
       await this.autopilot.run(conversationId);
       return true;
     }
@@ -1800,8 +1826,9 @@ export class FlowEngineService {
     currentNodeId: string | null,
     vars: Vars,
     status: string,
+    run: RunUpdate = {},
   ): Promise<void> {
-    await this.prisma.flowSession.update({
+    const session = await this.prisma.flowSession.update({
       where: { conversationId },
       data: {
         currentNodeId,
@@ -1809,6 +1836,43 @@ export class FlowEngineService {
         status,
       },
     });
+    const runId = (session as { runId?: string | null } | null)?.runId;
+    if (runId) await this.updateRun(runId, currentNodeId, status, run);
+  }
+
+  /** Abre el registro de este arranque. Si falla, el flujo corre igual: el registro es para mirar, no para funcionar. */
+  private async openRun(flow: FlowRow, conversationId: string, origin: "customer" | "event"): Promise<string | null> {
+    try {
+      const convo = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { orgId: true } });
+      if (!convo) return null;
+      const row = await this.prisma.flowRun.create({
+        data: { orgId: convo.orgId, flowId: flow.id, conversationId, origin, status: "running" },
+        select: { id: true },
+      });
+      return row.id;
+    } catch (e) {
+      this.logger.warn(`No se pudo registrar el arranque de "${flow.name}": ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  /** Pone al día el registro con lo que se acaba de guardar en la sesión. */
+  private async updateRun(runId: string, currentNodeId: string | null, status: string, run: RunUpdate): Promise<void> {
+    const next =
+      run.status ??
+      (status === "completed" ? "completed" : status === "stopped" ? "stopped" : currentNodeId ? "waiting" : "running");
+    const lastNodeId = run.lastNodeId !== undefined ? run.lastNodeId : currentNodeId;
+    await this.prisma.flowRun
+      .update({
+        where: { id: runId },
+        data: {
+          status: next,
+          ...(lastNodeId ? { lastNodeId } : {}),
+          ...(run.note ? { note: run.note.slice(0, 500) } : {}),
+          ...(RUN_ENDED.has(next) ? { endedAt: new Date() } : {}),
+        },
+      })
+      .catch((e: unknown) => this.logger.warn(`No se pudo poner al día el registro ${runId}: ${(e as Error).message}`));
   }
 
   private async lastInboundText(conversationId: string, messageId?: string): Promise<string> {

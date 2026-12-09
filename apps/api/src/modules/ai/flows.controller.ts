@@ -53,6 +53,12 @@ export class FlowsController {
     return this.flows.getById(id);
   }
 
+  // Registro del flujo: sus últimos arranques y cómo terminaron.
+  @Get(":id/runs")
+  runs(@Param("id") id: string) {
+    return this.flows.runs(id);
+  }
+
   @Post()
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN)

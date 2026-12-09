@@ -17,7 +17,7 @@ const USERS = [
   { id: "carla", name: "Carla Vega", role: "AGENT", isActive: true },
 ];
 
-export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: string | null } = {}) {
+export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: string | null; sendError?: string } = {}) {
   const FLOWS = flows.map((f) => ({ isActive: true, channelId: null, updatedAt: new Date(), ...f }));
   const messages: Row[] = [];
   const sessions = new Map<string, Row>();
@@ -25,6 +25,7 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
   const notes: string[] = [];
   const jobs: Array<{ name: string; data: Row; opts: Row }> = [];
   const events: Array<{ name: string; payload: Row }> = [];
+  const runs: Row[] = [];
   let seq = 0;
   const contact = { id: "ct1", orgId: "org1", phone: "+51999999999", name: "Ana", optIn: true, sourceId: null, metadata: null, tags: [], ...opts.contact };
   const convo = { id: CONV, orgId: "org1", contactId: contact.id, channelId: null, status: "OPEN", referral: null, assignedAgentId: opts.assignedAgentId ?? null, aiMode: "OFF", updatedAt: new Date() };
@@ -48,6 +49,14 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
       findMany: async ({ where }: Row) => FLOWS.filter((f) => f.isActive && f.triggers.some((t: Row) => t.type === where.triggers.array_contains[0].type)),
       findUnique: async ({ where }: Row) => FLOWS.find((f) => f.id === where.id) ?? null,
     },
+    flowRun: {
+      create: async ({ data }: Row) => {
+        const run = { id: `run${++seq}`, startedAt: new Date(), endedAt: null, lastNodeId: null, note: null, ...data };
+        runs.push(run);
+        return run;
+      },
+      update: async ({ where, data }: Row) => Object.assign(runs.find((r) => r.id === where.id) ?? {}, data),
+    },
     flowSession: {
       findUnique: async ({ where }: Row) => (sessions.has(where.conversationId) ? { ...sessions.get(where.conversationId) } : null),
       upsert: async ({ where, create, update }: Row) => {
@@ -64,7 +73,10 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
     },
   };
   const messaging = {
-    queueOutbound: async (d: Row) => void sent.push(d.text ?? d.caption ?? `[${d.type}]`),
+    queueOutbound: async (d: Row) => {
+      if (opts.sendError) throw new Error(opts.sendError);
+      sent.push(d.text ?? d.caption ?? `[${d.type}]`);
+    },
     queueInteractive: async (d: Row) => void sent.push(d.body),
     setStatus: async () => undefined,
     setAiMode: async () => undefined,
@@ -79,5 +91,5 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
     return id;
   };
   const says = async (content: string, payload: string | null = null) => engine.onInbound(CONV, push(content, payload));
-  return { engine, prisma, contact, convo, says, push, sent, notes, jobs, events, session: () => sessions.get(CONV) ?? null };
+  return { engine, prisma, contact, convo, says, push, sent, notes, jobs, events, runs, session: () => sessions.get(CONV) ?? null };
 }

@@ -64,6 +64,8 @@
     "test:flowwaithttp": "tsx --test test/flow-wait-http.test.ts",
     "test:flowactions": "tsx --test test/flow-actions.test.ts",
     "test:flownoanswer": "tsx --test test/flow-no-answer.test.ts",
+    "test:flowruns": "tsx --test test/flow-runs.test.ts",
+    "test:flowstats": "tsx --test test/flow-stats.test.ts",
     "test:convhistory": "tsx --test test/conversation-history.test.ts",
     "test:correction": "tsx --test test/agent-correction.test.ts",
     "test:chatreview": "tsx --test test/chat-review.test.ts",

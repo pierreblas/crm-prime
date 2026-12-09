@@ -1,4 +1,4 @@
-import { flowTriggerConfigSchema, flowTriggerSchema, type FlowTrigger, type FlowTriggerConfig } from "@crm/shared";
+import { flowTriggerConfigSchema, flowTriggerSchema, maskPhone, type FlowRunDto, type FlowRunStatus, type FlowStats, type FlowTrigger, type FlowTriggerConfig } from "@crm/shared";
 import { Injectable, NotFoundException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import type {
@@ -26,7 +26,7 @@ export class FlowService {
     bots: { id: string; name: string }[];
     agents: { id: string; name: string | null; email: string }[];
   }> {
-    const [rows, channels, bots, agents] = await Promise.all([
+    const [rows, channels, bots, agents, grouped] = await Promise.all([
       this.prisma.flow.findMany({
         orderBy: { updatedAt: "desc" },
         include: { channel: true },
@@ -45,7 +45,25 @@ export class FlowService {
         select: { id: true, name: true, email: true },
         orderBy: { name: "asc" },
       }),
+      // Cómo terminaron los arranques de cada flujo en los últimos 7 días.
+      this.prisma.flowRun.groupBy({
+        by: ["flowId", "status"],
+        where: { startedAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
+        _count: { _all: true },
+      }),
     ]);
+    const stats = new Map<string, FlowStats>();
+    for (const g of grouped) {
+      const s = stats.get(g.flowId) ?? emptyStats();
+      const n = g._count._all;
+      s.started += n;
+      if (g.status === "completed") s.completed += n;
+      else if (g.status === "silent") s.silent += n;
+      else if (g.status === "handed_off") s.handedOff += n;
+      else if (g.status === "stopped") s.stopped += n;
+      else s.waiting += n;
+      stats.set(g.flowId, s);
+    }
     return {
       flows: rows.map((f) => ({
         id: f.id,
@@ -61,6 +79,7 @@ export class FlowService {
           : null,
         nodeCount: Array.isArray(f.nodes) ? (f.nodes as unknown[]).length : 0,
         updatedAt: f.updatedAt.toISOString(),
+        stats: stats.get(f.id) ?? emptyStats(),
       })),
       channels: channels.map((c) => ({
         id: c.id,
@@ -70,6 +89,30 @@ export class FlowService {
       bots,
       agents,
     };
+  }
+
+  /** Los últimos arranques del flujo: quién entró, cómo terminó y dónde se quedó. */
+  async runs(flowId: string, limit = 50): Promise<FlowRunDto[]> {
+    const flow = await this.prisma.flow.findUnique({ where: { id: flowId }, select: { id: true } });
+    if (!flow) throw new NotFoundException("Flujo no encontrado");
+    const rows = await this.prisma.flowRun.findMany({
+      where: { flowId },
+      orderBy: { startedAt: "desc" },
+      take: limit,
+      include: { conversation: { select: { contact: { select: { name: true, phone: true } } } } },
+    });
+    return rows.map((r) => ({
+      id: r.id,
+      status: r.status as FlowRunStatus,
+      origin: r.origin === "event" ? "event" : "customer",
+      lastNodeId: r.lastNodeId,
+      note: r.note,
+      startedAt: r.startedAt.toISOString(),
+      endedAt: r.endedAt ? r.endedAt.toISOString() : null,
+      conversationId: r.conversationId,
+      // El nombre, o el teléfono tapado: el registro lo ve quien edita flujos, no solo quien atiende el chat.
+      contactName: r.conversation.contact.name?.trim() || maskPhone(r.conversation.contact.phone),
+    }));
   }
 
   async getById(id: string): Promise<FlowDto> {
@@ -191,4 +234,8 @@ export function parseTriggers(raw: unknown): FlowTrigger[] {
     const r = flowTriggerSchema.safeParse(t);
     return r.success ? [r.data] : [];
   });
+}
+
+function emptyStats(): FlowStats {
+  return { started: 0, completed: 0, silent: 0, handedOff: 0, waiting: 0, stopped: 0 };
 }

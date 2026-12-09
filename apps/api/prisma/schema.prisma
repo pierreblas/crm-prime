@@ -178,6 +178,7 @@ model Organization {
   webhookSubs          WebhookSubscription[]
   agentConfigs         AgentConfig[]
   flows                Flow[]
+  flowRuns             FlowRun[]
   conversionEvents     ConversionEvent[]
   agentTestCases          AgentTestCase[]
   agentImprovementRuns    AgentImprovementRun[]
@@ -887,6 +888,7 @@ model Conversation {
   corrections   AgentCorrectionChat[]
   aiMessages    AiMessage[]
   flowSession   FlowSession?
+  flowRuns      FlowRun[]
   bookings      Booking[]
 
   org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
@@ -1859,6 +1861,7 @@ model Flow {
   org              Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
   channel          WhatsappConnection? @relation(fields: [channelId], references: [id], onDelete: SetNull)
   sessions         FlowSession[]
+  runs             FlowRun[]
   stageAutomations StageAutomation[]
 
   @@index([orgId])
@@ -1867,6 +1870,30 @@ model Flow {
 }
 
 // Estado de ejecución de un flujo en una conversación concreta.
+/// Cada vez que un flujo arranca en una conversación. Es el registro del flujo
+/// (quién entró, cómo terminó, dónde se quedó) y de ahí salen sus números.
+model FlowRun {
+  id             String    @id @default(cuid())
+  orgId          String
+  flowId         String
+  conversationId String
+  origin         String    @default("customer") // customer (lo arrancó un mensaje) | event
+  status         String    @default("running") // running | waiting | completed | handed_off | stopped
+  lastNodeId     String? // el bloque donde espera o donde terminó
+  note           String? // por qué terminó así (error, salida sin conectar, pasó a una persona…)
+  startedAt      DateTime  @default(now())
+  endedAt        DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  flow         Flow         @relation(fields: [flowId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, flowId, startedAt])
+  @@index([conversationId])
+  @@map("flow_runs")
+}
+
 model FlowSession {
   id             String   @id @default(cuid())
   conversationId String   @unique
@@ -1876,6 +1903,8 @@ model FlowSession {
   status         String   @default("running") // running | completed | stopped
   // Cuándo arrancó el flujo actual (pausa mínima del disparador «llega un mensaje»).
   startedAt      DateTime?
+  // El registro (FlowRun) de ese arranque: lo va poniendo al día el motor.
+  runId          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
