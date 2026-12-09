@@ -11,13 +11,14 @@ import {
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { RuleRow, newRule, type RuleLookups } from "./RuleRow";
-import { DAY_LABEL, TRIGGER_BY_TYPE, TRIGGER_GROUPS, TRIGGER_META, minutesLabel, newTrigger } from "./flowShared";
+import { DAY_LABEL, TRIGGER_BY_TYPE, TRIGGER_GROUPS, TRIGGER_META, keywordAdvice, minutesLabel, newTrigger } from "./flowShared";
 
 const DELAYS = [0, 5, 10, 30, 60, 1440];
 const COOLDOWNS = [5, 10, 60, 1440];
 
 /** Atajos de «Añadir condición»: lo que más se filtra en un disparador. */
 const QUICK_RULES: { label: string; rule: () => FlowRule }[] = [
+  { label: "Un anuncio en concreto", rule: () => newRule("ad", "is") },
   { label: "Tiene la etiqueta", rule: () => newRule("tag", "is") },
   { label: "No tiene la etiqueta", rule: () => newRule("tag", "is_not") },
   { label: "Está en la etapa", rule: () => newRule("stage", "is") },
@@ -207,7 +208,23 @@ function EventFields({ trigger: t, lookups, onPatch }: { trigger: FlowTrigger; l
   const needs = TRIGGER_BY_TYPE[t.type]?.needs ?? null;
   const setConfig = (p: Partial<FlowTrigger["config"]>) => onPatch({ config: { ...t.config, ...p } });
 
-  if (needs === "keywords") return <ListInput label="Palabras (separadas por comas)" placeholder="hola, info, precio" value={t.keywords} onChange={(keywords) => onPatch({ keywords })} />;
+  if (needs === "keywords") {
+    const advice = keywordAdvice(t.keywords);
+    return (
+      <>
+        <ListInput label="Palabras (separadas por comas)" placeholder="hola, info, precio" value={t.keywords} onChange={(keywords) => onPatch({ keywords })} />
+        {advice && (
+          <div className="ftr-advice" role="note">
+            <span>{advice}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => onPatch({ type: "ad_click", keywords: [] })}>
+              <NavIcon name="megaphone" size={13} />
+              Cambiar a «Llega desde un anuncio»
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
   if (needs === "forms")
     return <ListInput label="Solo estos formularios (vacío = cualquiera)" placeholder="Formulario de verano" value={t.config.forms} onChange={(forms) => setConfig({ forms })} />;
   if (needs === "hours")

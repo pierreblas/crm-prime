@@ -1,6 +1,6 @@
-import { flowTriggerConfigSchema, flowTriggerSchema, maskPhone, type FlowRunDto, type FlowRunStatus, type FlowStats, type FlowTrigger, type FlowTriggerConfig } from "@crm/shared";
+import { flowTriggerConfigSchema, flowTriggerSchema, maskPhone, type FlowAdRef, type FlowRunDto, type FlowRunStatus, type FlowStats, type FlowTrigger, type FlowTriggerConfig } from "@crm/shared";
 import { Injectable, NotFoundException } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type {
   CreateFlowInput,
   FlowChannelRef,
@@ -89,6 +89,33 @@ export class FlowService {
       bots,
       agents,
     };
+  }
+
+  /**
+   * Los anuncios de Meta que trajeron chats en los últimos 6 meses, del más
+   * reciente al más antiguo: para elegir uno en la condición «El anuncio por
+   * el que llegó» sin copiar ids.
+   */
+  async ads(): Promise<FlowAdRef[]> {
+    const rows = await this.prisma.conversation.findMany({
+      where: { referral: { not: Prisma.AnyNull }, createdAt: { gte: new Date(Date.now() - 183 * 86_400_000) } },
+      orderBy: { createdAt: "desc" },
+      take: 5000,
+      select: { referral: true, createdAt: true },
+    });
+    const byId = new Map<string, FlowAdRef>();
+    for (const row of rows) {
+      const r = (row.referral ?? {}) as { sourceId?: string | null; headline?: string | null; body?: string | null };
+      if (!r.sourceId) continue;
+      const seen = byId.get(r.sourceId);
+      if (seen) {
+        seen.chats += 1;
+        continue;
+      }
+      const headline = r.headline?.trim() || (r.body?.trim() ? r.body.trim().slice(0, 60) : `Anuncio ${r.sourceId}`);
+      byId.set(r.sourceId, { id: r.sourceId, headline, chats: 1, lastAt: row.createdAt.toISOString() });
+    }
+    return [...byId.values()];
   }
 
   /** Los últimos arranques del flujo: quién entró, cómo terminó y dónde se quedó. */

@@ -15,6 +15,7 @@ export const conditionFields = [
   "country", // país del contacto por el prefijo de su teléfono (value = código ISO: PE, MX…)
   "contact_field", // campo personalizado (key = clave del campo)
   "utm", // UTM con que llegó (key = utm_source | utm_medium | utm_campaign | utm_term | utm_content)
+  "ad", // el anuncio de Meta por el que llegó (value = id del anuncio; «contiene» mira su título y su texto)
   "tag", // el contacto tiene la etiqueta (value = nombre)
   "source", // fuente del contacto (value = id; "" = sin fuente)
   "channel", // número de WhatsApp (value = id)

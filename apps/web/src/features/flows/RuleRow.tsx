@@ -11,8 +11,10 @@ import {
   type SourceDto,
   type TagDto,
 } from "@crm/shared";
+import { useQuery } from "@tanstack/react-query";
 import { NavIcon } from "@/components/NavIcons";
-import { AI_MODE_LABEL, CONDITION_FIELDS, CONDITION_FIELD_BY, CONDITION_GROUPS, OPS_BY_KIND, OP_LABEL, STATUS_LABEL } from "./flowShared";
+import { fetchFlowAds } from "@/lib/bff";
+import { AI_MODE_LABEL, CONDITION_FIELDS, CONDITION_FIELD_BY, CONDITION_GROUPS, OPS_BY_KIND, STATUS_LABEL, opLabel } from "./flowShared";
 
 /** Catálogos para elegir valores (etapas, fuentes, números…) en una condición. */
 export interface RuleLookups {
@@ -52,6 +54,13 @@ export function RuleRow({
     const m = CONDITION_FIELD_BY[field]!;
     const op = OPS_BY_KIND[m.kind].includes(rule.op) ? rule.op : OPS_BY_KIND[m.kind][0]!;
     onChange({ field, op, key: undefined, value: field === "is_new" ? "yes" : "" });
+  }
+
+  function setOp(op: FlowRule["op"]) {
+    // El anuncio elegido guarda su título en `key`; al pasar a «su texto contiene» ya no vale.
+    const wasPick = rule.op === "is" || rule.op === "is_not";
+    const isPick = op === "is" || op === "is_not";
+    onChange(rule.field === "ad" && wasPick !== isPick ? { op, key: undefined, value: "" } : { op });
   }
 
   const valueControl = (() => {
@@ -154,6 +163,9 @@ export function RuleRow({
             </datalist>
           </>
         );
+      case "ad":
+        if (rule.op === "is" || rule.op === "is_not") return <AdPicker rule={rule} style={small} onChange={onChange} />;
+        return <input style={small} value={rule.value ?? ""} placeholder="MUNA VITAL, prueba gratis" onChange={(e) => onChange({ value: e.target.value })} aria-label="Valor" />;
       case "messages_count":
         return <input style={small} type="number" min={0} value={rule.value ?? ""} onChange={(e) => onChange({ value: e.target.value })} aria-label="Valor" />;
       default:
@@ -217,17 +229,60 @@ export function RuleRow({
           ))}
         </select>
       )}
-      <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-        <select style={{ ...small, flex: needsValue ? "0 0 46%" : 1 }} value={rule.op} onChange={(e) => onChange({ op: e.target.value as FlowRule["op"] })} aria-label="Cómo se compara">
+      {/* El anuncio va en su propia línea: su título no cabe al lado de la comparación. */}
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: rule.field === "ad" ? "wrap" : "nowrap" }}>
+        <select style={{ ...small, flex: rule.field === "ad" ? "1 1 100%" : needsValue ? "0 0 46%" : 1 }} value={rule.op} onChange={(e) => setOp(e.target.value as FlowRule["op"])} aria-label="Cómo se compara">
           {ops.map((o) => (
             <option key={o} value={o}>
-              {OP_LABEL[o]}
+              {opLabel(rule.field, o)}
             </option>
           ))}
         </select>
-        {valueControl && <div style={{ flex: 1, minWidth: 0, display: "flex" }}>{valueControl}</div>}
+        {valueControl && <div style={{ flex: rule.field === "ad" ? "1 1 100%" : 1, minWidth: 0, display: "flex" }}>{valueControl}</div>}
       </div>
     </div>
+  );
+}
+
+/**
+ * Elegir un anuncio de los que ya trajeron chats. Guarda su id (lo que compara
+ * el motor) y su título en `key` (para leerlo en el lienzo aunque el anuncio ya
+ * no salga en la lista). Sin anuncios todavía, se puede pegar el id de Meta.
+ */
+function AdPicker({ rule, style, onChange }: { rule: FlowRule; style: React.CSSProperties; onChange: (p: Partial<FlowRule>) => void }) {
+  const { data: ads = [], isPending, isError } = useQuery({ queryKey: ["flow-ads"], queryFn: fetchFlowAds, staleTime: 60_000 });
+  const value = rule.value ?? "";
+  if (!isPending && (isError || ads.length === 0)) {
+    return (
+      <input
+        style={style}
+        value={value}
+        placeholder="ID del anuncio en Meta"
+        title="Aún no llegó ningún chat desde un anuncio. Cuando llegue, lo eliges de una lista; mientras, puedes pegar el ID del anuncio (Administrador de anuncios de Meta)."
+        onChange={(e) => onChange({ value: e.target.value.trim(), key: undefined })}
+        aria-label="ID del anuncio"
+      />
+    );
+  }
+  const known = ads.some((a) => a.id === value);
+  return (
+    <select
+      style={style}
+      value={value}
+      onChange={(e) => {
+        const ad = ads.find((a) => a.id === e.target.value);
+        onChange({ value: e.target.value, key: ad?.headline });
+      }}
+      aria-label="Anuncio"
+    >
+      <option value="">{isPending ? "Cargando anuncios…" : "Elige el anuncio…"}</option>
+      {value && !known && <option value={value}>{rule.key ?? `Anuncio ${value}`}</option>}
+      {ads.map((a) => (
+        <option key={a.id} value={a.id}>
+          {a.headline} · {a.chats} {a.chats === 1 ? "chat" : "chats"}
+        </option>
+      ))}
+    </select>
   );
 }
 

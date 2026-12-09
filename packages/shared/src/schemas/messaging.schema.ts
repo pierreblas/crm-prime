@@ -101,6 +101,15 @@ export const simulateInboundSchema = z
     text: z.string().optional(),
     /** Imagen adjunta: URL http(s) o data:image/...;base64,… (como si el cliente la mandara). */
     image: z.string().max(5_000_000).optional(),
+    /** Como si viniera de un anuncio Click to WhatsApp (los campos de Meta, en su forma). */
+    referral: z
+      .object({
+        source_id: z.string().max(64),
+        headline: z.string().max(300).optional(),
+        body: z.string().max(1000).optional(),
+        source_url: z.string().max(1000).optional(),
+      })
+      .optional(),
   })
   .refine((b) => (b.text ?? "").trim() || b.image, { message: "Indica text o image" });
 export type SimulateInboundInput = z.infer<typeof simulateInboundSchema>;

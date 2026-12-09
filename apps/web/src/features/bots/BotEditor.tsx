@@ -34,7 +34,7 @@ import type { PromptAssistantTarget } from "@crm/shared";
 import Link from "next/link";
 import { createBot, fetchAgents, fetchCustomFields, fetchProductFields, fetchSources, fetchStages, fetchTags, fetchWhatsappChannels, updateBot } from "@/lib/bff";
 import { RuleRow, newRule, type RuleLookups } from "@/features/flows/RuleRow";
-import { CONDITION_FIELD_BY, OP_LABEL } from "@/features/flows/flowShared";
+import { CONDITION_FIELD_BY, OP_LABEL, ruleSummary } from "@/features/flows/flowShared";
 import { field, input, label as lbl, primaryBtn, ghostBtn } from "./styles";
 import { smBtn } from "@/components/ui";
 import { PromptAssistant } from "./PromptAssistant";
@@ -1598,6 +1598,7 @@ const PREFERRED_COUNTRIES = ["PE", "MX", "CO", "CL", "AR", "EC", "BO", "ES", "US
 
 /** Una condición en una frase corta, para el título de la versión. */
 function describeRule(r: FlowRule, lookups: RuleLookups): string {
+  if (r.field === "ad") return ruleSummary(r);
   const field = CONDITION_FIELD_BY[r.field]?.label ?? r.field;
   const op = OP_LABEL[r.op] ?? r.op;
   let value = r.value ?? "";

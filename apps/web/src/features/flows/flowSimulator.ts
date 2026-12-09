@@ -357,11 +357,21 @@ function walk(g: SimGraph, s: SimState, startId: string | null, lk: SimLookups, 
   return s;
 }
 
+/** Qué decir de un flujo que arranca desde un anuncio (y desde cuáles), o null si no tiene ese disparador. */
+function adStartLine(triggers: SimGraph["triggers"]): string | null {
+  const ad = triggers.filter((t) => t.type === "ad_click");
+  if (!ad.length) return null;
+  const names = ad.flatMap((t) => t.conditions.rules.filter((r) => r.field === "ad" && r.op === "is").map((r) => `«${r.key || r.value || "?"}»`));
+  const which = names.length ? ` (solo ${names.join(", ")})` : "";
+  return `El flujo arranca cuando el cliente llega desde un anuncio${which}, escriba lo que escriba: la prueba empieza como si hubiera llegado por él.`;
+}
+
 /** Empieza la prueba como si el cliente escribiera `firstMessage`: dice si eso arrancaría el flujo y lo recorre. */
 export function simStart(g: SimGraph, contact: SimContact, firstMessage: string, lk: SimLookups = {}, now = new Date()): SimState {
   const s: SimState = { lines: [], vars: {}, contact: { ...contact, fields: {} }, wait: null, done: false, retries: 0, lastText: firstMessage };
   if (firstMessage.trim()) s.lines.push({ from: "customer", text: firstMessage });
   const kw = g.triggers.filter((t) => t.type === "keyword");
+  const fromAd = adStartLine(g.triggers);
   if (kw.length) {
     const hitWord = kw.flatMap((t) => t.keywords.map((k) => ({ t, k }))).find(({ k }) => containsLoosely(firstMessage, k));
     if (hitWord) {
@@ -370,10 +380,14 @@ export function simStart(g: SimGraph, contact: SimContact, firstMessage: string,
       if (hours && !withinHours(hours as FlowNodeData["hours"], now)) {
         info(s, "⚠ Ahora está fuera del horario de ese disparador: en un chat real no arrancaría hasta que estés en horario.", "warn");
       }
+    } else if (fromAd) {
+      info(s, `Ese mensaje no coincide con ninguna palabra clave, pero ${fromAd.charAt(0).toLowerCase()}${fromAd.slice(1)}`, "muted");
     } else {
       const words = kw.flatMap((t) => t.keywords).map((k) => `«${k}»`).join(", ");
       info(s, `⚠ Ese mensaje no coincide con ninguna palabra clave del flujo (${words}): en un chat real no arrancaría por palabra clave. Sigo la prueba igual.`, "warn");
     }
+  } else if (fromAd) {
+    info(s, fromAd, "muted");
   } else if (g.triggers.length) {
     info(s, "El flujo arranca por otros disparadores (no por palabra clave): la prueba empieza como si hubiera arrancado.", "muted");
   } else {

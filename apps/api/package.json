@@ -67,6 +67,7 @@
     "test:flowruns": "tsx --test test/flow-runs.test.ts",
     "test:flowstats": "tsx --test test/flow-stats.test.ts",
     "test:flowbooking": "tsx --test test/flow-booking.test.ts",
+    "test:flowad": "tsx --test test/flow-ad-condition.test.ts",
     "test:convhistory": "tsx --test test/conversation-history.test.ts",
     "test:correction": "tsx --test test/agent-correction.test.ts",
     "test:chatreview": "tsx --test test/chat-review.test.ts",

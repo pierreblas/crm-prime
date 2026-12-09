@@ -17,6 +17,7 @@
     "test:flowhints": "tsx --test test/flow-hints.test.ts",
     "test:flowtransfer": "tsx --test test/flow-transfer.test.ts",
     "test:flowsim": "tsx --test test/flow-simulator.test.ts",
+    "test:flowad": "tsx --test test/flow-ad.test.ts",
     "test:tutorials": "tsx --test test/tutorials.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",
     "test:attach": "tsx --test test/inbox-attach.test.ts",

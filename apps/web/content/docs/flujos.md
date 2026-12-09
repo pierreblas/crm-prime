@@ -10,15 +10,15 @@ Cada disparador tiene cuatro partes:
 
 1. **El evento** y su filtro propio (las palabras, las etiquetas, las etapas, los formularios o las horas).
 2. **Cuándo** (en los de embudo, etiquetas, cierre, leads y llamadas): *al momento*, *a los 5 o 10 min*, *a la 1 h*, *al día siguiente* u otro tiempo. Al vencer se comprueba otra vez que sigue valiendo: que la oportunidad siga en la etapa, que siga teniendo (o no) la etiqueta, el mismo responsable, y las condiciones.
-3. **Condiciones** que también tienen que cumplirse, *todas* o *alguna*: tiene o no tiene una etiqueta, está en una etapa, el responsable de su oportunidad, el valor de su oportunidad, la fuente, los UTM con que llegó (los de la última vez), el país, un campo del contacto, el número de WhatsApp… Por ejemplo: «Cambia de etapa a Propuesta», solo si tiene la etiqueta *VIP* y su oportunidad vale más de 500.
+3. **Condiciones** que también tienen que cumplirse, *todas* o *alguna*: tiene o no tiene una etiqueta, está en una etapa, el responsable de su oportunidad, el valor de su oportunidad, la fuente, los UTM con que llegó (los de la última vez), **el anuncio por el que llegó**, el país, un campo del contacto, el número de WhatsApp… Por ejemplo: «Cambia de etapa a Propuesta», solo si tiene la etiqueta *VIP* y su oportunidad vale más de 500.
 4. **Horario activo**: si lo marcas, fuera de esos días y horas el disparador no arranca nada.
 
 | Disparador | Cuándo | Filtro |
 |---|---|---|
 | **Al iniciar un chat** | Empieza una conversación nueva: el primer mensaje de un contacto, o el primero después de cerrar su chat anterior. No se dispara con cada mensaje de un chat abierto: para eso, «Por palabra clave». Si ese primer mensaje trae una palabra clave de otro flujo, arranca ese. | — |
-| **Por palabra clave** | Un mensaje del contacto contiene alguna de las palabras, sin importar tildes, mayúsculas ni signos: «informacion» vale por «Información» y «Hola, deseo información» por «¡Hola! Deseo información». Para la frase de un anuncio, mejor una palabra corta y única («MUNA VITAL») que la frase entera: si la persona la edita, una palabra suelta sigue coincidiendo. Tiene prioridad sobre «Al iniciar un chat». | Palabras separadas por comas. |
+| **Por palabra clave** | Un mensaje del contacto contiene alguna de las palabras, sin importar tildes, mayúsculas ni signos: «informacion» vale por «Información» y «Hola, deseo información» por «¡Hola! Deseo información». Pensado para palabras que la persona escribe («precio», «menú») o el texto de un enlace wa.me o un QR. Para quien viene de un anuncio de Meta, mejor «Llega desde un anuncio»: el texto del anuncio se puede editar antes de enviarlo. Si pones una frase entera, el editor te lo sugiere y te deja cambiarlo con un clic. Tiene prioridad sobre «Al iniciar un chat». | Palabras separadas por comas. |
 | **Llega un mensaje del cliente** | Con cada mensaje que escribe (sin palabras concretas), como mucho una vez cada cierto tiempo por conversación. Pensado para usar con condiciones. | Pausa entre disparos (por defecto, 1 día). |
-| **Llega desde un anuncio** | La conversación nace de un anuncio Click to WhatsApp de Meta. Tiene prioridad sobre «Al iniciar un chat». | — |
+| **Llega desde un anuncio** | El cliente escribe tras tocar un anuncio Click to WhatsApp de Meta, escriba lo que escriba (al abrir el chat, o si vuelve por otro anuncio con el chat abierto). Si tienes varios anuncios, añade la condición **«Un anuncio en concreto»** y cada uno irá a su flujo. Tiene prioridad sobre «Al iniciar un chat». | Con la condición del anuncio, cuál. |
 | **Nuevo lead de Meta Ads (formulario)** | Entra un lead de un formulario de Meta Lead Ads ([Meta Ads](/docs/meta-ads)). | Nombres de formulario; vacío = todos. |
 | **Nuevo lead por API o formulario web** | Entra un lead por el [webhook de leads](/docs/webhooks) o la API (tu web, n8n, Zapier). | — |
 | **Se le pone una etiqueta** | Alguien, la IA u otro flujo etiqueta al contacto. | Etiquetas; vacío = cualquiera. |
@@ -28,6 +28,8 @@ Cada disparador tiene cuatro partes:
 | **Se cierra la conversación** | Tu equipo cierra la conversación. Útil para una encuesta o una despedida. | — |
 | **El cliente no responde** | Pasan X horas sin que el cliente conteste a tu último mensaje (de una persona, de la IA o de un flujo). Se dispara una vez por silencio: no se repite hasta que el cliente vuelva a escribir. | Horas (1 a 720). |
 | **Llamada perdida** | Alguien llama al número de la empresa ([Twilio](/docs/llamadas)) y nadie contesta. Como el cliente quizá no te ha escrito, usa «Enviar plantilla». | — |
+
+**Un flujo por anuncio.** En el disparador «Llega desde un anuncio», **Añadir condición → Un anuncio en concreto** y elige el anuncio de la lista: salen los que ya trajeron chats en los últimos 6 meses, con su título y cuántos chats trajeron (el mismo título que ves en la bandeja, «Desde un anuncio de Meta»). Si el anuncio todavía no trajo ninguno, pega su ID del Administrador de anuncios de Meta. También puedes usar **su texto contiene** (por ejemplo, «MUNA VITAL»), que mira el título y el texto del anuncio, y sirve para varios anuncios del mismo producto. La misma condición existe en el bloque **Condición**, en las automatizaciones y en las etapas del embudo.
 
 Un flujo **sin disparadores** no arranca solo: lo ejecutan las [automatizaciones de una etapa](/docs/embudos) (al entrar, al escribir el cliente, por webhook o tras un silencio) o el bloque «Ir a otro flujo».
 

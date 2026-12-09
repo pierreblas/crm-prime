@@ -108,6 +108,8 @@ interface CondCtx {
   inboundCount: number;
   /** País por el prefijo del teléfono (código ISO), o null si no se reconoce. */
   country: string | null;
+  /** El anuncio de Meta por el que llegó a esta conversación, o null. */
+  ad: { id: string | null; text: string } | null;
 }
 
 // Qué decir cuando la respuesta no pasa la validación: FLOW_RETRY_TEXT (compartido con el simulador).
@@ -1623,6 +1625,7 @@ export class FlowEngineService {
       dealOwnerId: deal?.ownerId ?? null,
       inboundCount: 0,
       country: contact ? (countryFromPhone(contact.phone)?.code ?? null) : null,
+      ad: null,
     };
   }
 
@@ -1641,6 +1644,7 @@ export class FlowEngineService {
       dealOwnerId: null,
       inboundCount: 0,
       country: null,
+      ad: null,
     };
     if (!convo) return empty;
     const [deal, inboundCount] = await Promise.all([
@@ -1676,6 +1680,7 @@ export class FlowEngineService {
       dealOwnerId: deal?.ownerId ?? null,
       inboundCount,
       country: countryFromPhone(convo.contact.phone)?.code ?? null,
+      ad: adOf(convo.referral),
     };
   }
 
@@ -1697,6 +1702,18 @@ export class FlowEngineService {
     const expectedRaw = this.interpolate(r.value ?? "", ctx.vars).trim();
     // Sin tildes ni mayúsculas: «informacion» cumple «contiene información».
     const expected = fold(expectedRaw);
+    // El anuncio: «es» compara su id; «contiene», su título y su texto; vacío = no llegó por un anuncio.
+    if (r.field === "ad") {
+      const ad = ctx.ad;
+      const terms = expectedRaw.split(",").map((x) => x.trim()).filter(Boolean);
+      if (r.op === "is" || r.op === "equals") return !!ad?.id && terms.includes(ad.id);
+      if (r.op === "is_not" || r.op === "not_equals") return !ad?.id || !terms.includes(ad.id);
+      if (r.op === "contains") return !!ad && terms.some((k) => containsLoosely(ad.text, k));
+      if (r.op === "not_contains") return !ad || !terms.some((k) => containsLoosely(ad.text, k));
+      if (r.op === "empty") return !ad;
+      if (r.op === "not_empty") return !!ad;
+      return false;
+    }
     // La etiqueta se pregunta como "¿la tiene?", no como un valor.
     if (r.field === "tag") {
       const has = ctx.contact.tags.some((t) => fold(t) === expected);
@@ -2037,6 +2054,13 @@ export class FlowEngineService {
 }
 
 type Hit = { flow: FlowRow; trigger: FlowTrigger };
+
+/** El anuncio guardado en la conversación (Conversation.referral), para las condiciones. */
+function adOf(referral: unknown): CondCtx["ad"] {
+  if (!referral || typeof referral !== "object") return null;
+  const r = referral as { sourceId?: string | null; headline?: string | null; body?: string | null };
+  return { id: r.sourceId ?? null, text: [r.headline, r.body].filter(Boolean).join(" ") };
+}
 
 /** Un horario ofrecido en «Agendar cita» (se guarda en la sesión para reconocer el elegido). */
 interface OfferedSlot {

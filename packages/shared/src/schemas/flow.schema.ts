@@ -421,6 +421,15 @@ export type FlowStats = z.infer<typeof flowStatsSchema>;
 export const flowRunStatuses = ["running", "waiting", "completed", "silent", "handed_off", "stopped"] as const;
 export type FlowRunStatus = (typeof flowRunStatuses)[number];
 
+/** Un anuncio de Meta que trajo chats: para elegirlo en la condición «El anuncio por el que llegó». */
+export interface FlowAdRef {
+  id: string;
+  /** Su título (o, sin título, el comienzo de su texto). */
+  headline: string;
+  chats: number;
+  lastAt: string;
+}
+
 /** Un arranque del flujo, para su registro. */
 export const flowRunDtoSchema = z.object({
   id: z.string(),

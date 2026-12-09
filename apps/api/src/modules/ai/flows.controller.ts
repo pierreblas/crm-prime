@@ -48,6 +48,12 @@ export class FlowsController {
     return this.assistant.run(body);
   }
 
+  // Los anuncios de Meta que trajeron chats (antes de «:id», que si no se lo come).
+  @Get("ads")
+  ads() {
+    return this.flows.ads();
+  }
+
   @Get(":id")
   get(@Param("id") id: string) {
     return this.flows.getById(id);

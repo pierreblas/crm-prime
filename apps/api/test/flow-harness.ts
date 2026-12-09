@@ -17,7 +17,7 @@ const USERS = [
   { id: "carla", name: "Carla Vega", role: "AGENT", isActive: true },
 ];
 
-export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: string | null; sendError?: string; bookings?: Row } = {}) {
+export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: string | null; sendError?: string; bookings?: Row; referral?: Row | null } = {}) {
   const FLOWS = flows.map((f) => ({ isActive: true, channelId: null, updatedAt: new Date(), ...f }));
   const messages: Row[] = [];
   const sessions = new Map<string, Row>();
@@ -29,7 +29,7 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
   const interactive: Row[] = [];
   let seq = 0;
   const contact = { id: "ct1", orgId: "org1", phone: "+51999999999", name: "Ana", optIn: true, sourceId: null, metadata: null, tags: [], ...opts.contact };
-  const convo = { id: CONV, orgId: "org1", contactId: contact.id, channelId: null, status: "OPEN", referral: null, assignedAgentId: opts.assignedAgentId ?? null, aiMode: "OFF", updatedAt: new Date() };
+  const convo = { id: CONV, orgId: "org1", contactId: contact.id, channelId: null, status: "OPEN", referral: opts.referral ?? null, assignedAgentId: opts.assignedAgentId ?? null, aiMode: "OFF", updatedAt: new Date() };
   const lastOf = (where: Row) => messages.filter((m) => m.conversationId === where.conversationId && (!where.direction || m.direction === where.direction)).at(-1) ?? null;
   const prisma = {
     conversation: { findUnique: async () => ({ ...convo, contact }), findFirst: async () => ({ id: convo.id, channelId: null }) },
@@ -95,5 +95,7 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
     return id;
   };
   const says = async (content: string, payload: string | null = null) => engine.onInbound(CONV, push(content, payload));
-  return { engine, prisma, contact, convo, says, push, sent, notes, jobs, events, runs, interactive, session: () => sessions.get(CONV) ?? null };
+  /** El primer mensaje de una conversación nueva (como la abre el webhook). */
+  const firstMessage = async (content: string) => engine.onCreated(CONV, push(content));
+  return { engine, prisma, contact, convo, says, firstMessage, push, sent, notes, jobs, events, runs, interactive, session: () => sessions.get(CONV) ?? null };
 }

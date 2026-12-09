@@ -117,6 +117,7 @@ import type {
   UpdateBotInput,
   FlowsResponse,
   FlowDto,
+  FlowAdRef,
   FlowRunDto,
   CreateFlowInput,
   UpdateFlowInput,
@@ -815,6 +816,13 @@ export async function fetchFlow(id: string): Promise<FlowDto> {
 }
 
 /** Registro del flujo: sus últimos arranques y cómo terminaron. */
+/** Los anuncios de Meta que trajeron chats (últimos 6 meses), del más reciente al más antiguo. */
+export async function fetchFlowAds(): Promise<FlowAdRef[]> {
+  const res = await bffFetch("/api/bff/flows/ads");
+  if (!res.ok) throw new Error("No se pudieron cargar los anuncios");
+  return res.json();
+}
+
 export async function fetchFlowRuns(id: string): Promise<FlowRunDto[]> {
   const res = await bffFetch(`/api/bff/flows/${id}/runs`);
   if (!res.ok) throw new Error("No se pudo cargar el registro del flujo");

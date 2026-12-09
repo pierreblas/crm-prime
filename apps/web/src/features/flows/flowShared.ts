@@ -1,5 +1,5 @@
 import { createContext } from "react";
-import { EMPTY_TRIGGER_CONFIG, type FlowBranch, type FlowNodeData, type FlowNodeType, type FlowRule, type FlowTrigger, type FlowTriggerType } from "@crm/shared";
+import { EMPTY_TRIGGER_CONFIG, foldWords, type FlowBranch, type FlowNodeData, type FlowNodeType, type FlowRule, type FlowTrigger, type FlowTriggerType } from "@crm/shared";
 import type { IconName } from "@/components/NavIcons";
 
 export interface NodeMeta {
@@ -174,7 +174,7 @@ export const VALIDATION_LABEL: Record<string, string> = {
 };
 
 // ── Condición: campos y operadores ─────────────────────────────
-export type RuleKind = "text" | "number" | "enum" | "bool";
+export type RuleKind = "text" | "number" | "enum" | "bool" | "ad";
 export interface ConditionFieldMeta {
   field: FlowRule["field"];
   label: string;
@@ -182,6 +182,8 @@ export interface ConditionFieldMeta {
   kind: RuleKind;
   /** Pide una clave extra: nombre de variable, clave de campo o qué UTM. */
   needsKey?: "variable" | "field" | "utm";
+  /** Cómo se leen sus comparaciones, cuando no valen las de siempre. */
+  opLabels?: Partial<Record<FlowRule["op"], string>>;
 }
 export const CONDITION_FIELDS: ConditionFieldMeta[] = [
   { field: "message", label: "El mensaje del cliente", group: "Mensaje del cliente", kind: "text" },
@@ -197,6 +199,13 @@ export const CONDITION_FIELDS: ConditionFieldMeta[] = [
   { field: "assigned", label: "Asignada a", group: "Conversación", kind: "enum" },
   { field: "ai_mode", label: "Modo de la IA", group: "Conversación", kind: "enum" },
   { field: "channel", label: "Número de WhatsApp", group: "Conversación", kind: "enum" },
+  {
+    field: "ad",
+    label: "El anuncio por el que llegó",
+    group: "Conversación",
+    kind: "ad",
+    opLabels: { contains: "su texto contiene", not_contains: "su texto no contiene", not_empty: "llegó por algún anuncio", empty: "no llegó por ningún anuncio" },
+  },
   { field: "is_new", label: "Es su primer mensaje", group: "Conversación", kind: "bool" },
   { field: "messages_count", label: "Mensajes que ha enviado", group: "Conversación", kind: "number" },
   { field: "stage", label: "Etapa de su oportunidad", group: "Embudo", kind: "enum" },
@@ -225,7 +234,13 @@ export const OPS_BY_KIND: Record<RuleKind, FlowRule["op"][]> = {
   number: ["equals", "gt", "lt"],
   enum: ["is", "is_not"],
   bool: ["is"],
+  ad: ["is", "is_not", "contains", "not_contains", "not_empty", "empty"],
 };
+
+/** El texto de una comparación para un campo (algunos campos la dicen a su manera). */
+export function opLabel(field: FlowRule["field"], op: FlowRule["op"]): string {
+  return CONDITION_FIELD_BY[field]?.opLabels?.[op] ?? OP_LABEL[op];
+}
 export const AI_MODE_LABEL: Record<string, string> = { OFF: "Apagada", COPILOT: "Copilot", AUTOPILOT: "Autopilot" };
 
 /** Reglas efectivas de una rama (las palabras clave antiguas valen como «mensaje contiene»). */
@@ -237,12 +252,35 @@ export function rulesOf(b: FlowBranch): FlowRule[] {
 
 /** Resumen corto de una regla, para el lienzo y las conexiones. */
 export function ruleSummary(r: FlowRule, names?: (field: FlowRule["field"], value: string) => string | undefined): string {
+  // El anuncio se nombra por su título (guardado en `key` al elegirlo), no por su id.
+  if (r.field === "ad") {
+    if (r.op === "empty" || r.op === "not_empty") return opLabel(r.field, r.op);
+    if (r.op === "is" || r.op === "is_not") return `el anuncio ${r.op === "is" ? "es" : "no es"} ${r.key ? `«${r.key}»` : (r.value ?? "")}`.trim();
+    return `el texto del anuncio ${OP_LABEL[r.op]} ${r.value ?? ""}`.trim();
+  }
   const f = CONDITION_FIELD_BY[r.field]?.label.toLowerCase() ?? r.field;
   const key = r.key ? ` ${r.key}` : "";
   if (r.op === "empty" || r.op === "not_empty") return `${f}${key} ${OP_LABEL[r.op]}`;
   if (r.field === "is_new") return r.value === "no" ? "no es su primer mensaje" : "es su primer mensaje";
   const v = names?.(r.field, r.value ?? "") ?? r.value ?? "";
   return `${f}${key} ${OP_LABEL[r.op]} ${v}`.trim();
+}
+
+/**
+ * Aviso para una palabra clave que es una frase entera (5 palabras o más): suele
+ * ser el texto que trae un anuncio, y basta que la persona lo cambie para que el
+ * flujo no arranque. null si no hay nada que decir.
+ */
+export function keywordAdvice(keywords: string[]): string | null {
+  const long = keywords.find((k) => foldWords(k).split(" ").filter(Boolean).length >= 5);
+  if (!long) return null;
+  // Lo que está en mayúsculas suele ser la marca o el producto: lo esencial.
+  const caps = long.match(/(?<![\p{L}\p{N}])[\p{Lu}\p{N}]{2,}(?:\s+[\p{Lu}\p{N}]{2,})*(?![\p{L}\p{N}])/gu)?.[0];
+  const essential = caps ? ` (por ejemplo, «${caps}»)` : "";
+  return (
+    `«${long}» es una frase entera. Si es el texto que trae un anuncio, la persona puede cambiarlo antes de enviarlo y el flujo no arranca: ` +
+    `para anuncios es mejor el disparador «Llega desde un anuncio». Si es una palabra clave, deja solo lo esencial${essential}.`
+  );
 }
 
 export function branchTitle(b: FlowBranch): string {

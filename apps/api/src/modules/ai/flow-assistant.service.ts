@@ -181,7 +181,10 @@ Escribes siempre en español, con textos de mensaje cortos y naturales para What
   Campos (field): "message" (último mensaje), "variable" (key = nombre), "contact_name", "contact_phone",
   "contact_field" (key = clave), "tag" (op is/is_not, value = nombre de etiqueta), "source" (value = id de fuente),
   "channel" (id), "status" (OPEN|PENDING|CLOSED), "ai_mode" (OFF|COPILOT|AUTOPILOT), "assigned" (id de agente o "none"),
-  "stage" (id de etapa), "is_new" (yes|no), "messages_count" (número).
+  "stage" (id de etapa), "is_new" (yes|no), "messages_count" (número),
+  "ad" (el anuncio de Meta por el que llegó: op is/is_not con value = id del anuncio; contains/not_contains mira
+  su título y su texto, p. ej. "MUNA VITAL"; empty = no llegó por anuncio). Para quien viene de anuncios, usa el
+  disparador "ad_click" (con una condición "ad" si hay varios) y no una palabra clave con la frase del anuncio.
   Operadores (op): contains, not_contains, equals, not_equals, starts_with, regex, empty, not_empty, gt, lt, is, is_not.
   En "contains"/"equals" el value admite varias opciones separadas por comas. Gana la primera rama que cumple, en orden.
   Cada rama es una salida cuyo sourceHandle es el id de la rama. Existe además la

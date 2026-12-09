@@ -57,6 +57,7 @@ export class DevController {
       type: mediaUrl ? MessageType.IMAGE : MessageType.TEXT,
       text: body.text?.trim() || undefined,
       mediaUrl,
+      referral: body.referral ? { ...body.referral, source_type: "ad" } : undefined,
     };
     await this.inbound.add("message", job);
     return { queued: true, waMessageId: job.waMessageId };
