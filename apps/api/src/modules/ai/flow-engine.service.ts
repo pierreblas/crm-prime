@@ -868,7 +868,7 @@ export class FlowEngineService {
       }
 
       if (node.type === "action") {
-        const stop = await this.execAction(node, conversationId, vars);
+        const stop = await this.execAction(flow, node, conversationId, vars);
         if (stop) {
           await this.persist(conversationId, null, vars, "stopped");
           return;
@@ -1040,11 +1040,20 @@ export class FlowEngineService {
   // ── Acciones del nodo "action" ──────────────────────────────
   // Devuelve true si el flujo debe detenerse tras la acción.
   private async execAction(
+    flow: FlowRow,
     node: FlowNode,
     conversationId: string,
     vars: Vars,
   ): Promise<boolean> {
     const action = node.data.action;
+    if (action === "notify") {
+      await this.notifyTeam(flow, conversationId, node, vars);
+      return false;
+    }
+    if (action === "opt_out" || action === "opt_in") {
+      await this.setOptIn(conversationId, action === "opt_in");
+      return false;
+    }
     if (action === "ai") {
       await this.messaging.setAiMode(conversationId, AiMode.AUTOPILOT);
       // Persistir antes de delegar para no pisar el estado.
@@ -1073,6 +1082,42 @@ export class FlowEngineService {
       return false;
     }
     return false;
+  }
+
+  /**
+   * Avisa a alguien del equipo: una persona concreta o el responsable del chat
+   * (sin responsable, los administradores). Queda una nota en el chat y el
+   * aviso le llega en la web y en el celular (ver PushService y el gateway).
+   */
+  private async notifyTeam(flow: FlowRow, conversationId: string, node: FlowNode, vars: Vars): Promise<void> {
+    const convo = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { orgId: true, assignedAgentId: true, contact: { select: { name: true, phone: true } } },
+    });
+    if (!convo) return;
+    const who = node.data.notifyUserId || "assigned";
+    const wanted = who === "assigned" ? convo.assignedAgentId : who;
+    let users = wanted
+      ? await this.prisma.user.findMany({ where: { id: { in: [wanted] }, isActive: true }, select: { id: true, name: true, email: true } })
+      : [];
+    if (!users.length) {
+      users = await this.prisma.user.findMany({ where: { orgId: convo.orgId, role: "ADMIN", isActive: true }, select: { id: true, name: true, email: true } });
+    }
+    if (!users.length) return;
+    const text = this.interpolate(node.data.notifyText, vars).trim() || "Un flujo te pide revisar este chat";
+    const contactName = convo.contact.name ?? convo.contact.phone;
+    for (const u of users) {
+      this.events.emit("flow.notice", { orgId: convo.orgId, userId: u.id, conversationId, contactName, text });
+    }
+    const names = users.map((u) => u.name ?? u.email ?? "el equipo").join(", ");
+    await this.addNote(flow, conversationId, `avisó a ${names}: ${text}`);
+  }
+
+  /** Dar de baja o volver a suscribir: si se le pueden mandar difusiones y flujos programados. */
+  private async setOptIn(conversationId: string, optIn: boolean): Promise<void> {
+    const convo = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { contactId: true } });
+    if (!convo) return;
+    await this.prisma.contact.update({ where: { id: convo.contactId }, data: { optIn } });
   }
 
   private async removeTag(conversationId: string, name: string): Promise<void> {

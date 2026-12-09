@@ -104,6 +104,13 @@ export class RealtimeGateway implements OnGatewayConnection {
     this.emitir("pipeline.changed", payload.orgId, payload);
   }
 
+  // Un flujo avisa a una persona del equipo (bloque «Acción › Avisar»). Va a la
+  // sala de la empresa y cada navegador lo enseña solo si es para su usuario.
+  @OnEvent("flow.notice")
+  onFlowNotice(payload: { orgId?: string; userId: string; conversationId: string; contactName: string; text: string }): void {
+    this.emitir("flow.notice", payload.orgId, payload);
+  }
+
   // La agenda cambió (cita reservada, movida, cancelada; servicio u horario editado).
   @OnEvent("bookings.changed")
   onBookingsChanged(payload: { bookingId: string; orgId?: string }): void {

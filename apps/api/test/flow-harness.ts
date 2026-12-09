@@ -12,16 +12,22 @@ const trigger = (type: string, extra: Row = {}) => ({ id: "t1", type, keywords: 
 export const keyword = (...keywords: string[]) => [trigger("keyword", { keywords })];
 export const tagged = () => [trigger("tag_added", { config: { tags: [] } })];
 
-export function setup(flows: Row[], opts: { contact?: Row } = {}) {
+const USERS = [
+  { id: "admin1", name: "Andrea", role: "ADMIN", isActive: true },
+  { id: "carla", name: "Carla Vega", role: "AGENT", isActive: true },
+];
+
+export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: string | null } = {}) {
   const FLOWS = flows.map((f) => ({ isActive: true, channelId: null, updatedAt: new Date(), ...f }));
   const messages: Row[] = [];
   const sessions = new Map<string, Row>();
   const sent: string[] = [];
   const notes: string[] = [];
   const jobs: Array<{ name: string; data: Row; opts: Row }> = [];
+  const events: Array<{ name: string; payload: Row }> = [];
   let seq = 0;
   const contact = { id: "ct1", orgId: "org1", phone: "+51999999999", name: "Ana", optIn: true, sourceId: null, metadata: null, tags: [], ...opts.contact };
-  const convo = { id: CONV, orgId: "org1", contactId: contact.id, channelId: null, status: "OPEN", referral: null, assignedAgentId: null, aiMode: "OFF", updatedAt: new Date() };
+  const convo = { id: CONV, orgId: "org1", contactId: contact.id, channelId: null, status: "OPEN", referral: null, assignedAgentId: opts.assignedAgentId ?? null, aiMode: "OFF", updatedAt: new Date() };
   const lastOf = (where: Row) => messages.filter((m) => m.conversationId === where.conversationId && (!where.direction || m.direction === where.direction)).at(-1) ?? null;
   const prisma = {
     conversation: { findUnique: async () => ({ ...convo, contact }), findFirst: async () => ({ id: convo.id, channelId: null }) },
@@ -30,7 +36,10 @@ export function setup(flows: Row[], opts: { contact?: Row } = {}) {
       update: async ({ data }: Row) => Object.assign(contact, data),
     },
     deal: { findFirst: async () => null },
-    user: { findFirst: async () => ({ id: "admin1" }), findMany: async () => [{ id: "admin1" }] },
+    user: {
+      findFirst: async ({ where }: Row = {}) => (where?.id ? (USERS.find((u) => u.id === where.id && u.isActive) ?? null) : USERS[0]),
+      findMany: async ({ where }: Row = {}) => USERS.filter((u) => u.isActive && (!where?.role || u.role === where.role) && (!where?.id?.in || where.id.in.includes(u.id))),
+    },
     message: {
       findFirst: async ({ where }: Row) => (where.id ? (messages.find((m) => m.id === where.id) ?? null) : lastOf(where)),
       count: async ({ where }: Row) => messages.filter((m) => m.conversationId === where.conversationId && (!where.direction || m.direction === where.direction)).length,
@@ -62,12 +71,13 @@ export function setup(flows: Row[], opts: { contact?: Row } = {}) {
     addNote: async (_c: string, _u: string, text: string) => void notes.push(text),
   };
   const queue = { add: async (name: string, data: Row, o: Row = {}) => void jobs.push({ name, data, opts: o }) };
-  const engine = new FlowEngineService(prisma as never, {} as never, messaging as never, {} as never, queue as never, { emit: () => true } as never, {} as never);
+  const bus = { emit: (name: string, payload: Row) => (events.push({ name, payload }), true) };
+  const engine = new FlowEngineService(prisma as never, {} as never, messaging as never, {} as never, queue as never, bus as never, {} as never);
   const push = (content: string, payload: string | null = null) => {
     const id = `m${++seq}`;
     messages.push({ id, conversationId: CONV, direction: "INBOUND", type: "TEXT", content, transcript: null, buttonPayload: payload, referral: null, createdAt: new Date() });
     return id;
   };
   const says = async (content: string, payload: string | null = null) => engine.onInbound(CONV, push(content, payload));
-  return { engine, prisma, contact, says, push, sent, notes, jobs, session: () => sessions.get(CONV) ?? null };
+  return { engine, prisma, contact, convo, says, push, sent, notes, jobs, events, session: () => sessions.get(CONV) ?? null };
 }

@@ -99,7 +99,7 @@ export function delayLabel(value: number, unit: DelayUnit | undefined): string {
 }
 
 // Acciones del nodo "action".
-export const flowActionTypes = ["ai", "handoff", "tag", "untag", "move_deal", "create_deal"] as const;
+export const flowActionTypes = ["ai", "handoff", "tag", "untag", "move_deal", "create_deal", "notify", "opt_out", "opt_in"] as const;
 export type FlowActionType = (typeof flowActionTypes)[number];
 
 // Validación de la respuesta en "askQuestion".
@@ -166,6 +166,9 @@ export const flowNodeDataSchema = z.object({
   botId: z.string().nullable().optional(),
   tag: z.string().optional(),
   stageId: z.string().optional(),
+  // action «notify»: a quién («assigned» = el responsable del chat) y qué le dice.
+  notifyUserId: z.string().optional(),
+  notifyText: z.string().max(500).optional(),
   // delay: esperar antes de continuar
   delayValue: z.number().optional(),
   delayUnit: z.enum(delayUnits).optional(),

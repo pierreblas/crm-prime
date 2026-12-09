@@ -153,6 +153,9 @@ export const ACTION_LABEL: Record<string, string> = {
   untag: "Quitar etiqueta",
   move_deal: "Mover en el embudo",
   create_deal: "Crear oportunidad",
+  notify: "Avisar a alguien del equipo",
+  opt_out: "Dar de baja",
+  opt_in: "Volver a suscribir",
 };
 
 export const STATUS_LABEL: Record<string, string> = {

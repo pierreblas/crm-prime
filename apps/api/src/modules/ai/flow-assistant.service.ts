@@ -190,6 +190,9 @@ Escribes siempre en español, con textos de mensaje cortos y naturales para What
     "ai"        → pasa la conversación a un bot de IA. data: { "action":"ai", "botId":"<id o null>" }
     "handoff"   → pasa a un humano y DETIENE el flujo (no conectes nada después)
     "tag"       → pone una etiqueta. data: { "action":"tag", "tag":"<nombre>" }
+    "notify"    → avisa a alguien del equipo (nota en el chat y aviso en la web y el celular). data: { "action":"notify", "notifyUserId":"assigned" (el responsable) o "<id>", "notifyText":"texto, admite {{variables}}" }
+    "opt_out"   → da de baja al contacto (no recibe difusiones ni flujos programados). data: { "action":"opt_out" }
+    "opt_in"    → lo vuelve a suscribir. data: { "action":"opt_in" }
     "move_deal" → mueve la oportunidad de etapa. data: { "action":"move_deal", "stageId":"<id>" }
   Una salida (salvo "handoff", que termina).
 - "delay": pausa antes de seguir. data: { "delayValue": 10, "delayUnit": "seconds"|"minutes"|"hours"|"days" }. Usa "seconds" solo para pausas cortas entre dos mensajes seguidos. Para esperar hasta una hora del día: { "delayMode":"until", "untilTime":"09:00", "timezone":"America/Lima", "untilWeekdays": true|false }. Una salida.

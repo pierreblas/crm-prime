@@ -524,6 +524,43 @@ export function NodeInspector({
               del equipo.
             </p>
           )}
+          {data.action === "notify" && (
+            <>
+              <Field label="A quién">
+                <select style={input} value={data.notifyUserId || "assigned"} onChange={(e) => patch({ notifyUserId: e.target.value })}>
+                  <option value="assigned">Al responsable del chat (si no hay, a los administradores)</option>
+                  {agents.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name ?? a.email}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Mensaje del aviso">
+                <input
+                  style={input}
+                  value={data.notifyText ?? ""}
+                  maxLength={500}
+                  placeholder="{{nombre}} pidió una cotización"
+                  onChange={(e) => patch({ notifyText: e.target.value })}
+                />
+                <VarChips variables={textVars} onPick={(v) => patch({ notifyText: `${data.notifyText ?? ""}{{${v}}}` })} />
+              </Field>
+              <p style={hint}>
+                Le llega en la web y en el celular (si tiene la app), y queda una nota en el chat. El flujo sigue: el
+                cliente no ve el aviso.
+              </p>
+            </>
+          )}
+          {data.action === "opt_out" && (
+            <p style={hint}>
+              El contacto deja de recibir difusiones y flujos programados (como si escribiera «BAJA»). Si te escribe, se
+              le sigue respondiendo. El flujo sigue: suele ir un mensaje de confirmación después.
+            </p>
+          )}
+          {data.action === "opt_in" && (
+            <p style={hint}>Vuelve a poder recibir difusiones y flujos programados.</p>
+          )}
           {(data.action === "tag" || data.action === "untag") && (
             <Field label={data.action === "tag" ? "Etiqueta a poner" : "Etiqueta a quitar"}>
               <input

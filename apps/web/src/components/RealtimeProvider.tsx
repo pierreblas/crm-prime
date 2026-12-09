@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRealtime } from "@/hooks/useRealtime";
 import { setAiTyping } from "@/features/inbox/aiTyping";
-import { fetchUnreadCount } from "@/lib/bff";
+import { fetchMe, fetchUnreadCount } from "@/lib/bff";
 import { toast } from "@/lib/toast";
 import { useT } from "@/i18n/I18nProvider";
 
@@ -79,6 +79,10 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Quién soy: los avisos de un flujo («Acción › Avisar») son para una persona.
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
+  const meRef = useRef(me?.id);
+  meRef.current = me?.id;
   const { data: unreadData } = useQuery({
     queryKey: ["unread-count"],
     queryFn: fetchUnreadCount,
@@ -127,6 +131,11 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     "ai.typing": (payload) => {
       const { conversationId, on } = payload as { conversationId: string; on: boolean };
       setAiTyping(conversationId, on);
+    },
+    "flow.notice": (payload) => {
+      const p = payload as { userId: string; conversationId: string; contactName: string; text: string };
+      if (p.userId !== meRef.current) return;
+      toast.info(`${p.contactName}: ${p.text}`, { href: `/?c=${p.conversationId}`, ms: 12000 });
     },
     "pipeline.changed": () => {
       queryClient.invalidateQueries({ queryKey: ["pipeline"] });

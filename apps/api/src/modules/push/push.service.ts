@@ -138,6 +138,28 @@ export class PushService {
     }
   }
 
+  /** Un flujo pide avisar a una persona concreta: le llega aunque tenga los avisos de chats apagados. */
+  @OnEvent("flow.notice")
+  onFlowNotice(payload: { orgId?: string; userId: string; conversationId: string; contactName: string; text: string }): void {
+    if (!this.sender.ready) return;
+    void (async () => {
+      try {
+        await runJobInOrg("Aviso de un flujo", payload.orgId, async () => {
+          const devices = await this.prisma.device.findMany({ where: { userId: payload.userId, ...receiving() }, select: { id: true, pushToken: true, locale: true } });
+          const message: PushMessage = {
+            title: payload.contactName.slice(0, 80) || "Driony",
+            body: payload.text.slice(0, 180),
+            data: { kind: "flow", conversationId: payload.conversationId, path: `/?c=${payload.conversationId}` },
+            tag: `flow-${payload.conversationId}`,
+          };
+          if (devices.length) await this.sendAll(devices.map((d) => ({ ...d, message })));
+        });
+      } catch (e) {
+        this.logError(`Aviso de flujo en ${payload.conversationId}: ${(e as Error).message}`);
+      }
+    })();
+  }
+
   /** Nunca lanza: lo llama un evento, y un aviso fallido no es un error de quien lo emitió. */
   private async notify(orgId: string | undefined, input: NoticeInput, waitMs: number): Promise<void> {
     try {
