@@ -1,5 +1,5 @@
 /**
- * El paso «Esperar» de los flujos: segundos, minutos u horas. Sin base de datos.
+ * El paso «Esperar» de los flujos: segundos, minutos, horas o días. Sin base de datos.
  *
  * Los segundos son para pausas cortas entre dos mensajes seguidos (que no
  * lleguen pegados). Un flujo guardado antes de que existieran, sin unidad,
@@ -12,10 +12,10 @@ import assert from "node:assert/strict";
 import { DELAY_UNIT_LABELS, delayLabel, delayToMs, delayUnits, flowNodeDataSchema } from "@crm/shared";
 import { FlowEngineService } from "../src/modules/ai/flow-engine.service";
 
-test("la espera se mide en segundos, minutos u horas", () => {
-  assert.deepEqual([...delayUnits], ["seconds", "minutes", "hours"]);
+test("la espera se mide en segundos, minutos, horas o días", () => {
+  assert.deepEqual([...delayUnits], ["seconds", "minutes", "hours", "days"]);
   assert.equal(flowNodeDataSchema.safeParse({ delayValue: 5, delayUnit: "seconds" }).success, true);
-  assert.equal(flowNodeDataSchema.safeParse({ delayValue: 5, delayUnit: "days" }).success, false);
+  assert.equal(flowNodeDataSchema.safeParse({ delayValue: 5, delayUnit: "weeks" }).success, false);
 });
 
 test("cada unidad en milisegundos; sin unidad son minutos, como en los flujos de antes", () => {
@@ -43,6 +43,6 @@ test("la etiqueta del paso dice la unidad: «5 s», «10 min», «2 h»", () => 
   assert.equal(delayLabel(10, "minutes"), "10 min");
   assert.equal(delayLabel(2, "hours"), "2 h");
   assert.equal(delayLabel(7, undefined), "7 min");
-  assert.deepEqual(Object.keys(DELAY_UNIT_LABELS), ["seconds", "minutes", "hours"]);
+  assert.deepEqual(Object.keys(DELAY_UNIT_LABELS), ["seconds", "minutes", "hours", "days"]);
   assert.equal(DELAY_UNIT_LABELS.seconds.name, "segundos");
 });

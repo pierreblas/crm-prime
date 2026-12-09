@@ -579,6 +579,47 @@ export function NodeInspector({
 
       {node.type === "delay" && (
         <>
+          <div className="seg seg-sm" role="group" aria-label="Cómo esperar" style={{ alignSelf: "flex-start" }}>
+            {(
+              [
+                ["for", "Un tiempo"],
+                ["until", "Hasta una hora"],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={(data.delayMode ?? "for") === mode}
+                className={(data.delayMode ?? "for") === mode ? "is-active" : ""}
+                onClick={() => patch(mode === "until" ? { delayMode: "until", untilTime: data.untilTime ?? "09:00", timezone: data.timezone ?? "America/Lima" } : { delayMode: "for" })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {data.delayMode === "until" ? (
+            <>
+              <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
+                <div style={{ flex: 1 }}>
+                  <div style={lbl}>Hasta las</div>
+                  <input type="time" style={input} value={data.untilTime ?? "09:00"} onChange={(e) => patch({ untilTime: e.target.value })} />
+                </div>
+                <div style={{ flex: 1.4 }}>
+                  <div style={lbl}>Zona horaria</div>
+                  <input style={input} value={data.timezone ?? "America/Lima"} placeholder="America/Lima" onChange={(e) => patch({ timezone: e.target.value })} />
+                </div>
+              </div>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                <input type="checkbox" checked={!!data.untilWeekdays} onChange={(e) => patch({ untilWeekdays: e.target.checked })} />
+                Solo de lunes a viernes (si cae en fin de semana, espera al lunes)
+              </label>
+              <p style={hint}>
+                Sigue la próxima vez que sean esas horas: hoy si aún no llegan, si no mañana. Sirve para escribirle a
+                primera hora a quien escribió de noche.
+              </p>
+            </>
+          ) : (
+          <>
           <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
             <div style={{ flex: 1 }}>
               <div style={lbl}>Esperar</div>
@@ -606,6 +647,8 @@ export function NodeInspector({
             Si el contacto escribe durante la espera, el flujo sigue con su
             mensaje. Los segundos sirven para separar dos mensajes seguidos.
           </p>
+          </>
+          )}
         </>
       )}
 

@@ -10,6 +10,7 @@ import {
   contactCurrency,
   countryFromPhone,
   delayToMs,
+  nextLocalTime,
   type FlowBranch,
   type FlowEdge,
   type FlowNode,
@@ -54,6 +55,11 @@ type Vars = Record<string, string>;
  * frescas de la ficha en cada tramo.
  */
 const CONTACT_VARS = Symbol("contactVars");
+
+/** Salidas que solo se toman en su caso: nunca hacen de salida normal. */
+const SPECIAL_EXITS = new Set(["invalid", "error", "timeout"]);
+/** Lo que se espera a una Petición HTTP antes de darla por fallida (no deja al motor colgado). */
+const HTTP_TIMEOUT_MS = 15_000;
 type WithContact = Vars & { [CONTACT_VARS]?: Vars };
 
 type SessionState = { status: string; currentNodeId: string | null; updatedAt: Date };
@@ -894,8 +900,13 @@ export class FlowEngineService {
       }
 
       if (node.type === "http") {
-        await this.execHttp(node, vars);
-        current = this.nextNodeId(flow.edges, node.id);
+        const res = await this.execHttp(node, vars);
+        const onError = res.ok ? undefined : flow.edges.find((e) => e.source === node.id && e.sourceHandle === "error");
+        // Sin «si falla» conectada sigue por la normal, como siempre, pero que se sepa.
+        if (!res.ok && !onError) {
+          await this.addNote(flow, conversationId, `la petición HTTP falló: ${res.reason}. Siguió por la salida normal.`).catch(() => undefined);
+        }
+        current = onError ? onError.target : this.nextNodeId(flow.edges, node.id);
         continue;
       }
 
@@ -992,13 +1003,18 @@ export class FlowEngineService {
   }
 
   private delayMs(node: FlowNode): number {
-    return delayToMs(node.data.delayValue, node.data.delayUnit);
+    const d = node.data;
+    if (d.delayMode === "until" && d.untilTime) {
+      return Math.max(0, nextLocalTime(d.untilTime, d.timezone || "America/Lima", !!d.untilWeekdays).getTime() - Date.now());
+    }
+    return delayToMs(d.delayValue, d.delayUnit);
   }
 
-  // Petición HTTP a una API/webhook externa (p. ej. n8n).
-  private async execHttp(node: FlowNode, vars: Vars): Promise<void> {
+  // Petición HTTP a una API/webhook externa (p. ej. n8n). Dice si funcionó:
+  // una respuesta 2xx. Un error de red, un 4xx/5xx o pasar el tiempo máximo, no.
+  private async execHttp(node: FlowNode, vars: Vars): Promise<{ ok: boolean; reason?: string }> {
     const url = this.interpolate(node.data.url, vars);
-    if (!url) return;
+    if (!url) return { ok: true };
     try {
       let headers: Record<string, string> = { "Content-Type": "application/json" };
       if (node.data.headers?.trim()) {
@@ -1009,12 +1025,15 @@ export class FlowEngineService {
         method === "GET" || method === "DELETE"
           ? undefined
           : this.interpolate(node.data.httpBody, vars) || JSON.stringify(vars);
-      const res = await fetch(url, { method, headers, body });
+      const res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
       const responseText = (await res.text()).slice(0, 2000);
       if (node.data.saveAs) vars[node.data.saveAs] = responseText;
+      return res.ok ? { ok: true } : { ok: false, reason: `respondió ${res.status}` };
     } catch (e) {
-      this.logger.warn(`HTTP del flujo falló: ${(e as Error).message}`);
+      const err = e as Error;
+      this.logger.warn(`HTTP del flujo falló: ${err.message}`);
       if (node.data.saveAs) vars[node.data.saveAs] = "";
+      return { ok: false, reason: err.name === "TimeoutError" ? `no respondió en ${HTTP_TIMEOUT_MS / 1000} s` : err.message };
     }
   }
 
@@ -1342,7 +1361,12 @@ export class FlowEngineService {
       );
       return fallback?.target ?? null;
     }
-    return outgoing[0]?.target ?? null;
+    // La salida normal es la conexión sin handle. Antes se tomaba la primera,
+    // y en «Preguntar y guardar» con «no válida» conectada antes, una respuesta
+    // válida se iba por «no válida».
+    const plain = outgoing.find((e) => !e.sourceHandle);
+    if (plain) return plain.target;
+    return outgoing.find((e) => !SPECIAL_EXITS.has(e.sourceHandle ?? ""))?.target ?? null;
   }
 
   private evalCondition(node: FlowNode, ctx: CondCtx): string {

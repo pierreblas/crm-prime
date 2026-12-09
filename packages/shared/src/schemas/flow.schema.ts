@@ -33,15 +33,59 @@ export type HttpMethod = (typeof httpMethods)[number];
 
 // Unidades del paso «Esperar». Los segundos son para pausas cortas entre dos
 // mensajes seguidos (que no lleguen pegados); las esperas largas van en horas.
-export const delayUnits = ["seconds", "minutes", "hours"] as const;
+export const delayUnits = ["seconds", "minutes", "hours", "days"] as const;
 export type DelayUnit = (typeof delayUnits)[number];
 /** Cómo se dice cada unidad: entera en el selector, corta en el lienzo. */
 export const DELAY_UNIT_LABELS: Record<DelayUnit, { name: string; short: string }> = {
   seconds: { name: "segundos", short: "s" },
   minutes: { name: "minutos", short: "min" },
   hours: { name: "horas", short: "h" },
+  days: { name: "días", short: "d" },
 };
-const DELAY_UNIT_MS: Record<DelayUnit, number> = { seconds: 1_000, minutes: 60_000, hours: 3_600_000 };
+const DELAY_UNIT_MS: Record<DelayUnit, number> = { seconds: 1_000, minutes: 60_000, hours: 3_600_000, days: 86_400_000 };
+
+/** «Esperar» un tiempo («for») o hasta una hora del día («until»). */
+export const delayModes = ["for", "until"] as const;
+export type DelayMode = (typeof delayModes)[number];
+
+/** Día de la semana (0 = domingo) y minutos desde medianoche en esa zona horaria, o null si no la conoce. */
+function localParts(tz: string, at: Date): { weekday: number; minutes: number } | null {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    return { weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(get("weekday")), minutes: Number(get("hour")) * 60 + Number(get("minute")) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * La próxima vez que sean las `time` («09:00») en esa zona horaria: hoy si aún
+ * no llegó, si no mañana. Con `weekdaysOnly`, salta el sábado y el domingo.
+ */
+export function nextLocalTime(time: string, timezone: string, weekdaysOnly: boolean, now: Date = new Date()): Date {
+  const tz = localParts(timezone, now) ? timezone : "America/Lima";
+  const [h, m] = time.split(":").map(Number);
+  const target = (h || 0) * 60 + (m || 0);
+  const base = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
+  let diff = target - localParts(tz, base)!.minutes;
+  if (diff <= 0) diff += 1440;
+  let at = new Date(base.getTime() + diff * 60_000);
+  // Si en medio hay un cambio de hora (verano), se corrige para caer en la hora pedida.
+  const drift = target - localParts(tz, at)!.minutes;
+  if (drift !== 0 && Math.abs(drift) <= 120) at = new Date(at.getTime() + drift * 60_000);
+  for (let i = 0; weekdaysOnly && i < 7; i++) {
+    const day = localParts(tz, at)!.weekday;
+    if (day !== 0 && day !== 6) break;
+    at = new Date(at.getTime() + 86_400_000);
+  }
+  return at;
+}
+
+/** «hasta las 09:00» o «hasta las 09:00 (lun–vie)»: cómo se lee en el lienzo. */
+export function untilLabel(time: string, weekdaysOnly: boolean): string {
+  return `hasta las ${time}${weekdaysOnly ? " (lun–vie)" : ""}`;
+}
 
 /** Milisegundos de una espera. Sin unidad son minutos: así los guardaban los flujos de antes. */
 export function delayToMs(value: number | undefined, unit: DelayUnit | undefined): number {
@@ -125,6 +169,11 @@ export const flowNodeDataSchema = z.object({
   // delay: esperar antes de continuar
   delayValue: z.number().optional(),
   delayUnit: z.enum(delayUnits).optional(),
+  // delay «hasta una hora»: la hora («09:00»), la zona horaria y si salta el fin de semana.
+  delayMode: z.enum(delayModes).optional(),
+  untilTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  untilWeekdays: z.boolean().optional(),
+  timezone: z.string().max(60).optional(),
   // http: petición a una API/webhook externa
   method: z.enum(httpMethods).optional(),
   url: z.string().optional(),

@@ -360,6 +360,11 @@ export function outputsOf(type: string | undefined, data: FlowNodeData | undefin
             { id: "invalid", label: "no válida" },
           ]
         : [{ id: null, label: "" }];
+    case "http":
+      return [
+        { id: null, label: "si funciona" },
+        { id: "error", label: "si falla" },
+      ];
     case "jumpToFlow":
       return [];
     default:

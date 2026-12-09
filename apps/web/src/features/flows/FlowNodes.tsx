@@ -9,7 +9,7 @@ import {
   useUpdateNodeInternals,
   type NodeProps,
 } from "@xyflow/react";
-import { delayLabel, type FlowBranch, type FlowButton, type FlowNodeData } from "@crm/shared";
+import { delayLabel, untilLabel, type FlowBranch, type FlowButton, type FlowNodeData } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { mediaSrc, uploadMedia } from "@/lib/bff";
 import { toast } from "@/lib/toast";
@@ -394,7 +394,13 @@ export function DelayNode({ id, data, selected }: NodeProps) {
     <Shell id={id} type="delay" selected={selected}>
       <InputHandle />
       <Head type="delay" />
-      <div style={body}>{d.delayValue ? delayLabel(d.delayValue, d.delayUnit) : <i style={placeholder}>Sin tiempo…</i>}</div>
+      <div style={body}>
+        {d.delayMode === "until" && d.untilTime
+          ? untilLabel(d.untilTime, !!d.untilWeekdays)
+          : d.delayValue
+            ? delayLabel(d.delayValue, d.delayUnit)
+            : <i style={placeholder}>Sin tiempo…</i>}
+      </div>
       <OutputHandle nodeId={id} />
     </Shell>
   );
@@ -409,6 +415,13 @@ export function HttpNode({ id, data, selected }: NodeProps) {
       <div style={body}>
         <strong>{d.method ?? "POST"}</strong>{" "}
         {d.url ? <Clamp>{d.url}</Clamp> : <i style={placeholder}>Sin URL…</i>}
+      </div>
+      {/* «si falla»: error de red, una respuesta 4xx/5xx o más de 15 s sin responder. Opcional. */}
+      <div style={{ padding: "0 10px 6px", borderTop: "1px solid rgb(var(--mist-rgb) / 0.07)", paddingTop: 4 }}>
+        <Row>
+          <span style={{ ...branchText, color: "var(--warning)" }}>si falla</span>
+          <OutputHandle nodeId={id} handleId="error" position={Position.Right} color="var(--warning)" top={ROW_H / 2} />
+        </Row>
       </div>
       <OutputHandle nodeId={id} />
     </Shell>

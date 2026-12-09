@@ -266,7 +266,9 @@ export function computeIssues(nodes: Node[], edges: Edge[]): Map<string, string[
         if (!d.flowId) add(n.id, "Falta el flujo de destino");
         break;
       case "delay":
-        if (!d.delayValue || d.delayValue < 1) add(n.id, "El tiempo de espera debe ser mayor que 0");
+        if (d.delayMode === "until") {
+          if (!/^\d{2}:\d{2}$/.test(d.untilTime ?? "")) add(n.id, "Elige hasta qué hora esperar");
+        } else if (!d.delayValue || d.delayValue < 1) add(n.id, "El tiempo de espera debe ser mayor que 0");
         break;
     }
   }

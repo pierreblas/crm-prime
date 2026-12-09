@@ -192,10 +192,10 @@ Escribes siempre en español, con textos de mensaje cortos y naturales para What
     "tag"       → pone una etiqueta. data: { "action":"tag", "tag":"<nombre>" }
     "move_deal" → mueve la oportunidad de etapa. data: { "action":"move_deal", "stageId":"<id>" }
   Una salida (salvo "handoff", que termina).
-- "delay": pausa antes de seguir. data: { "delayValue": 10, "delayUnit": "seconds"|"minutes"|"hours" }. Usa "seconds" solo para pausas cortas entre dos mensajes seguidos. Una salida.
+- "delay": pausa antes de seguir. data: { "delayValue": 10, "delayUnit": "seconds"|"minutes"|"hours"|"days" }. Usa "seconds" solo para pausas cortas entre dos mensajes seguidos. Para esperar hasta una hora del día: { "delayMode":"until", "untilTime":"09:00", "timezone":"America/Lima", "untilWeekdays": true|false }. Una salida.
 - "http": llama a una API externa.
   data: { "method":"POST", "url":"https://…", "headers":"{\\"Authorization\\":\\"...\\"}",
-          "httpBody":"{...}", "saveAs":"variable_respuesta" }. Una salida.
+          "httpBody":"{...}", "saveAs":"variable_respuesta" }. Salida normal (sin sourceHandle) y, opcional, sourceHandle "error" si la API falla o no responde.
 - "assign": asigna la conversación a un agente humano. data: { "agentId":"<id>", "agentName":"<nombre>" }. Una salida.
 - "jumpToFlow": continúa en otro flujo. data: { "flowId":"<id>", "flowName":"<nombre>" }. SIN salida (es terminal).
 - "buttons": mensaje con hasta 3 botones de respuesta (títulos de máx. 20 caracteres) y ESPERA.
