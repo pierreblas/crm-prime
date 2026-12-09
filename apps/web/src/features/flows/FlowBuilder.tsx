@@ -653,7 +653,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
           data-flow-runs-toggle
         >
           <NavIcon name="rows" size={15} />
-          Registro
+          <span className="flow-tb-label">Registro</span>
         </button>
         <button
           onClick={() => {
@@ -665,7 +665,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
           title="Armar el flujo con IA"
         >
           <NavIcon name="bot" size={15} />
-          Asistente
+          <span className="flow-tb-label">Asistente</span>
         </button>
         <button
           onClick={trySave}
@@ -1017,8 +1017,8 @@ function assistantBtn(active: boolean): React.CSSProperties {
   return {
     display: "flex",
     alignItems: "center",
-    gap: 7,
-    padding: "7px 12px",
+    gap: 6,
+    padding: "7px 10px",
     borderRadius: "var(--r-sm)",
     border: `1px solid ${active ? "var(--accent-edge)" : "var(--border)"}`,
     background: active ? "rgba(11, 108, 216, 0.16)" : "transparent",

@@ -16,7 +16,9 @@ export function FlowSimulator({ graph, lookups, onFocusNode, onClose }: { graph:
   const [state, setState] = useState<SimState | null>(null);
   const [draft, setDraft] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
-  useEffect(() => endRef.current?.scrollIntoView({ block: "end" }), [state?.lines.length]);
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [state?.lines.length]);
 
   const contact = { name: contactName.trim(), phone: "+51 999 000 000" };
   const start = (text: string) => setState(simStart(graph, contact, text, lookups));
