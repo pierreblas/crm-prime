@@ -10,7 +10,10 @@ import {
   contactCurrency,
   countryFromPhone,
   delayToMs,
+  FLOW_RETRY_TEXT,
+  interpolateVars,
   nextLocalTime,
+  validateFlowAnswer,
   type FlowBranch,
   type FlowEdge,
   type FlowNode,
@@ -105,14 +108,8 @@ interface CondCtx {
   country: string | null;
 }
 
-// Qué decir cuando la respuesta no pasa la validación (si el bloque no trae texto propio).
-const RETRY_TEXT: Record<string, string> = {
-  phone: "No reconocí un número de teléfono. ¿Me lo escribes con código de país? (ej. +51 999 999 999)",
-  email: "Ese correo no parece válido. ¿Me lo escribes de nuevo?",
-  number: "Necesito un número. ¿Me lo escribes en cifras?",
-  regex: "No entendí tu respuesta. ¿Me la repites?",
-  any: "No entendí tu respuesta. ¿Me la repites?",
-};
+// Qué decir cuando la respuesta no pasa la validación: FLOW_RETRY_TEXT (compartido con el simulador).
+const RETRY_TEXT = FLOW_RETRY_TEXT;
 
 /**
  * Motor de ejecución de flujos visuales. Recorre el grafo (nodos + aristas)
@@ -670,32 +667,9 @@ export class FlowEngineService {
     await this.addNote(flow, conversationId, `se detuvo: ${reason}`).catch(() => undefined);
   }
 
-  /** ¿La respuesta pasa la validación del bloque? Devuelve el valor normalizado. */
+  /** ¿La respuesta pasa la validación del bloque? Devuelve el valor normalizado (misma regla que el simulador). */
   private validateAnswer(node: FlowNode, text: string): { ok: boolean; value: string } {
-    const kind = node.data.validate ?? "any";
-    const t = text.trim();
-    if (kind === "any") return { ok: true, value: t };
-    if (!t) return { ok: false, value: t };
-    if (kind === "phone") {
-      const digits = t.replace(/[^\d+]/g, "");
-      return { ok: digits.replace(/\D/g, "").length >= 7, value: digits };
-    }
-    if (kind === "email") {
-      const m = t.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/);
-      return { ok: !!m, value: m ? m[0].toLowerCase() : t };
-    }
-    if (kind === "number") {
-      const m = t.replace(/\s/g, "").replace(",", ".").match(/-?\d+(\.\d+)?/);
-      return { ok: !!m, value: m ? m[0] : t };
-    }
-    if (kind === "regex") {
-      try {
-        return { ok: new RegExp(node.data.pattern ?? "", "i").test(t), value: t };
-      } catch {
-        return { ok: true, value: t };
-      }
-    }
-    return { ok: true, value: t };
+    return validateFlowAnswer(node.data.validate, node.data.pattern, text);
   }
 
   /**
@@ -1720,8 +1694,7 @@ export class FlowEngineService {
 
   private interpolate(text: string | undefined, vars: Vars): string {
     if (!text) return "";
-    const contact = (vars as WithContact)[CONTACT_VARS];
-    return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => vars[k] ?? contact?.[k] ?? "");
+    return interpolateVars(text, vars, (vars as WithContact)[CONTACT_VARS] ?? {});
   }
 
   /**

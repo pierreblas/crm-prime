@@ -46,6 +46,7 @@ import { edgeTypes } from "./FlowEdges";
 import { NodeInspector } from "./NodeInspector";
 import { FlowAssistant } from "./FlowAssistant";
 import { FlowRuns } from "./FlowRuns";
+import { FlowSimulator } from "./SimulatorPanel";
 import {
   DRAG_MIME,
   FlowActionsContext,
@@ -124,6 +125,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [runsOpen, setRunsOpen] = useState(false);
+  const [simOpen, setSimOpen] = useState(false);
   const [addMenu, setAddMenu] = useState<AddRequest | null>(null);
   const [issuesOpen, setIssuesOpen] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -629,7 +631,21 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
 
         <button
           onClick={() => {
+            setSimOpen((v) => !v);
+            setRunsOpen(false);
+            setAssistantOpen(false);
+          }}
+          style={simOpen ? assistantBtnOn : assistantBtnOff}
+          title="Escribir como el cliente y ver qué haría el flujo, sin mandar nada"
+          data-flow-sim-toggle
+        >
+          <NavIcon name="play" size={15} />
+          Probar
+        </button>
+        <button
+          onClick={() => {
             setRunsOpen((v) => !v);
+            setSimOpen(false);
             setAssistantOpen(false);
           }}
           style={runsOpen ? assistantBtnOn : assistantBtnOff}
@@ -643,6 +659,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
           onClick={() => {
             setAssistantOpen((v) => !v);
             setRunsOpen(false);
+            setSimOpen(false);
           }}
           style={assistantOpen ? assistantBtnOn : assistantBtnOff}
           title="Armar el flujo con IA"
@@ -798,6 +815,21 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
               onTriggersChange={setTriggers}
             />
           </aside>
+        )}
+
+        {/* Probar: escribir como el cliente, con lo que hay en el lienzo */}
+        {simOpen && (
+          <FlowSimulator
+            graph={{ name, nodes, edges, triggers }}
+            lookups={{
+              stageName,
+              agentName: (id) => agents.find((a) => a.id === id)?.name ?? agents.find((a) => a.id === id)?.email,
+              templateName: (id) => approvedTemplates.find((t) => t.id === id)?.name,
+              flowName: (id) => flows.find((f) => f.id === id)?.name,
+            }}
+            onFocusNode={focusNode}
+            onClose={() => setSimOpen(false)}
+          />
         )}
 
         {/* Registro: quién entró, cómo terminó y dónde se quedó */}

@@ -86,6 +86,16 @@ Además, en cualquier texto están siempre las del **contacto**: `{{nombre}}`, `
 - **Avisos**: cada bloque marca lo que le falta (texto, variable, URL…); el botón de avisos lista todos y te lleva al bloque. Con avisos, el flujo no se puede activar.
 - **Sugerencias** (la «i» en el bloque): una salida sin conectar por la que el flujo terminaría sin responder, como «En otro caso» de una Condición o un botón sin bloque detrás. No impiden activar el flujo, porque a veces es a propósito.
 
+## Probar el flujo
+
+El botón **Probar** del editor abre un chat de prueba: escribes como si fueras el cliente y ves qué haría el flujo con lo que hay en el lienzo, **también sin guardar**. No se manda nada por WhatsApp ni se toca ningún dato: las acciones (etiquetas, embudo, avisos, peticiones HTTP) solo se cuentan, y las esperas siguen al momento.
+
+- Te dice si ese primer mensaje **arrancaría el flujo** (con qué palabra clave coincide, o que no coincide con ninguna) y si el disparador está fuera de su horario.
+- Los botones, las listas y las tarjetas se pulsan; las preguntas validan la respuesta igual que en un chat real. `{{nombre}}` usa el nombre del cliente de prueba.
+- Si una Condición mira datos que la prueba no tiene (una etiqueta, la etapa, la fuente), te pregunta qué rama seguir.
+- Con **Si no responde** puesto, un botón simula que el cliente no contesta.
+- Si el flujo termina sin responderle al cliente, lo dice en ámbar y por qué salida. Al pulsar un mensaje o un aviso, el editor te lleva a su bloque.
+
 ## Registro y números de cada flujo
 
 En la lista de flujos, debajo de cada uno, ves sus números de los **últimos 7 días**: cuántos entraron, cuántos terminaron, cuántos pasaron a una persona o a la IA, cuántos siguen esperando, y en ámbar los que **terminaron sin responder** al cliente o **se detuvieron** por un error.
