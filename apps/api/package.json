@@ -60,6 +60,7 @@
     "test:flowdelay": "tsx --test test/flow-delay.test.ts",
     "test:flowmedia": "tsx --test test/flow-media-only.test.ts",
     "test:flowkeywords": "tsx --test test/flow-keywords-dead-ends.test.ts",
+    "test:flowvars": "tsx --test test/flow-variables.test.ts",
     "test:convhistory": "tsx --test test/conversation-history.test.ts",
     "test:correction": "tsx --test test/agent-correction.test.ts",
     "test:chatreview": "tsx --test test/chat-review.test.ts",

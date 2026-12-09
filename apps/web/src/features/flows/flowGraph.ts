@@ -134,6 +134,7 @@ export function collectVariables(nodes: Node[]): string[] {
     const d = n.data as FlowNodeData;
     if ((n.type === "askQuestion" || n.type === "buttons") && d.variable) out.add(d.variable);
     if (n.type === "http" && d.saveAs) out.add(d.saveAs);
+    if (n.type === "setVar" && d.variable) out.add(d.variable);
   }
   return [...out];
 }
@@ -212,6 +213,10 @@ export function computeIssues(nodes: Node[], edges: Edge[]): Map<string, string[
       }
       case "setField":
         if (!d.fieldKey?.trim()) add(n.id, "Elige el campo a guardar");
+        break;
+      case "setVar":
+        if (!d.variable?.trim()) add(n.id, "Falta el nombre de la variable");
+        else if (!/^\w+$/.test(d.variable)) add(n.id, "El nombre de la variable solo puede llevar letras, números y _");
         break;
       case "addNote":
         if (!d.text?.trim()) add(n.id, "Falta el texto de la nota");

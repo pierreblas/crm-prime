@@ -679,6 +679,26 @@ function MediaSlot({ nodeId, data, selected, accept, label }: { nodeId: string; 
   );
 }
 
+export function SetVarNode({ id, data, selected }: NodeProps) {
+  const d = data as FlowNodeData;
+  return (
+    <Shell id={id} type="setVar" selected={selected}>
+      <InputHandle />
+      <Head type="setVar" />
+      <div style={body}>
+        {d.variable ? (
+          <>
+            <span style={{ color: "var(--accent-text)" }}>{`{{${d.variable}}}`}</span> = {d.value || <i style={placeholder}>vacío</i>}
+          </>
+        ) : (
+          <i style={placeholder}>Nombre de la variable…</i>
+        )}
+      </div>
+      <OutputHandle nodeId={id} />
+    </Shell>
+  );
+}
+
 export function SetFieldNode({ id, data, selected }: NodeProps) {
   const d = data as FlowNodeData;
   return (
@@ -765,6 +785,7 @@ export const nodeTypes = {
   list: ListNode,
   carousel: CarouselNode,
   setField: SetFieldNode,
+  setVar: SetVarNode,
   addNote: AddNoteNode,
   setStatus: SetStatusNode,
   split: SplitNode,

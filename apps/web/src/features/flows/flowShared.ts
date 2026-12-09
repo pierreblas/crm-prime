@@ -130,6 +130,7 @@ export const NODE_PALETTE: NodeMeta[] = [
   { type: "delay", label: "Esperar", icon: "hourglass", hint: "Pausa antes de seguir", color: "#7a6f4a", accent: "light-dark(#4b442d, #e8d79a)", group: "Lógica" },
   { type: "action", label: "Acción", icon: "bolt", hint: "IA, humano, etiquetas, oportunidad", color: "#3f8c6e", accent: "light-dark(#275644, #8fe6c0)", group: "CRM" },
   { type: "setField", label: "Guardar en el contacto", icon: "pencil", hint: "Nombre o un campo personalizado", color: "#3f7a8c", accent: "light-dark(#274b56, #8fd6e6)", group: "CRM" },
+  { type: "setVar", label: "Guardar variable", icon: "key", hint: "Un valor en una variable del flujo", color: "#4a5f8c", accent: "light-dark(#2d3a56, #b6c8f0)", group: "Lógica" },
   { type: "addNote", label: "Nota interna", icon: "note", hint: "Para el equipo; el cliente no la ve", color: "#6f6f3f", accent: "light-dark(#444427, #e6e68f)", group: "CRM" },
   { type: "setStatus", label: "Estado del chat", icon: "inbox-check", hint: "Abierto, pendiente o cerrado", color: "#5a6b85", accent: "light-dark(#374252, #c3d0e6)", group: "CRM" },
   { type: "assign", label: "Asignar a agente", icon: "user", hint: "Reparte la conversación", color: "#6a4a7a", accent: "light-dark(#412d4b, #d6b6e8)", group: "CRM" },
@@ -291,6 +292,8 @@ export function defaultNodeData(type: FlowNodeType): FlowNodeData {
       return { agentId: null };
     case "setField":
       return { fieldKey: "name", value: "" };
+    case "setVar":
+      return { variable: "", value: "" };
     case "addNote":
       return { text: "" };
     case "setStatus":

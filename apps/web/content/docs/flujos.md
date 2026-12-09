@@ -50,6 +50,7 @@ Cada flujo puede aplicar a **un número** o a todos, y hay que marcarlo **Activo
 | **Lista de opciones** | Un mensaje con un botón («Ver opciones») que abre hasta **10 opciones**, cada una con título (24 caracteres) y descripción (72). Cada opción es una salida, como en Botones. Fuera de la ventana de 24 h va como texto numerado. |
 | **Carrusel** | De **2 a 10 tarjetas** deslizables, cada una con una **imagen o un video**, un texto corto (160 caracteres) y un botón. Con botón de *respuesta*, cada tarjeta es una salida del bloque (vale también escribir su número); con botón de *enlace*, abre tu web y el flujo sigue. Solo dentro de la ventana de 24 h; fuera de ella va como texto. |
 | **Enviar plantilla** | Una plantilla aprobada por Meta. Es la única forma de escribirle a quien no te ha escrito o lleva más de 24 h sin hacerlo. En el panel eliges el valor de cada variable (`{{1}}` o `{{nombre}}`): el nombre o el teléfono del contacto, o un texto, que puede llevar variables del flujo. Sin tocarla, la primera es el nombre del contacto. |
+| **Enviar correo** | Un correo con una de tus [plantillas de correo](/docs/correo), desde uno de los buzones de la empresa, al correo del contacto. Admite las variables del flujo. Si el contacto no tiene correo o el envío falla, queda una nota interna en el chat con el motivo y el flujo sigue. |
 | **Preguntar y guardar** | Envía una pregunta, espera la respuesta y la guarda en una variable. Puede exigir que sea un teléfono, un correo, un número o un patrón; si no lo es, repite la pregunta hasta N intentos y luego sigue por la salida *si no es válida*. |
 | **Condición** | Ramifica por reglas. Cada rama es una salida con una o varias condiciones (todas o alguna) sobre: el **mensaje** del cliente (contiene, es igual, empieza por, regex, vacío…; sin mirar tildes, mayúsculas ni signos), una **variable**, el **contacto** (nombre, teléfono, campos personalizados, etiqueta, fuente), la **conversación** (estado, asignada a, modo de IA, número de WhatsApp, si es su primer mensaje, cuántos mensajes lleva) o la **etapa** de su oportunidad. *En otro caso* es la salida por defecto. Gana la primera rama que se cumple, en orden. |
 | **Acción** | Pasar al agente de IA, pasar a humano, poner o quitar una etiqueta, mover en el embudo o crear una oportunidad en una etapa (si ya tiene una abierta en ese embudo, no se duplica). |
@@ -57,6 +58,7 @@ Cada flujo puede aplicar a **un número** o a todos, y hay que marcarlo **Activo
 | **Dividir al azar** | Reparte a cada contacto entre varias variantes según su peso (A/B de mensajes, reparto entre vendedores). |
 | **Esperar** | Pausa de segundos, minutos u horas (los segundos, para separar dos mensajes seguidos). Lo que escriba el contacto durante la pausa no lo contesta nadie (tampoco la IA) hasta que el flujo siga, y las condiciones de después miran su último mensaje. Si escribe una palabra clave, arranca ese flujo y la pausa se cancela. |
 | **Guardar en el contacto** | Escribe un valor (o una variable) en el nombre del contacto o en uno de sus campos personalizados. |
+| **Guardar variable** | Guarda un valor (un texto, que puede llevar otras variables) en una variable del flujo, sin preguntar nada. Sirve para recordar qué eligió el cliente y usarlo más adelante. |
 | **Nota interna** | Deja una nota en la conversación, visible solo para el equipo. |
 | **Estado del chat** | Deja la conversación abierta, pendiente (esperando a una persona) o cerrada. |
 | **Petición HTTP** | Llama a una API o a n8n (GET/POST…), con cabeceras y cuerpo; puede guardar la respuesta en una variable. |
@@ -71,7 +73,9 @@ Los textos de **Enviar mensaje**, **Preguntar**, **Botones** y **Nota** se escri
 
 ## Variables
 
-Las crean los bloques **Preguntar y guardar** y **Petición HTTP** (*guardar respuesta en*). Se usan en cualquier texto como `{{nombre_de_la_variable}}`. En el panel de cada bloque de texto aparecen las variables del flujo para insertarlas con un clic.
+Las crean los bloques **Preguntar y guardar**, **Guardar variable** y **Petición HTTP** (*guardar respuesta en*). Se usan en cualquier texto como `{{nombre_de_la_variable}}`.
+
+Además, en cualquier texto están siempre las del **contacto**: `{{nombre}}`, `{{telefono}}` y cada campo personalizado por su clave (por ejemplo `{{empresa}}`). Se leen de su ficha al enviar, así que si el nombre cambia a mitad del flujo, sale el nuevo. Si el contacto no tiene nombre, `{{nombre}}` queda vacío. Una variable del flujo con el mismo nombre (por ejemplo, la respuesta a «¿Cómo te llamas?» guardada en `nombre`) manda sobre la del contacto. En el panel de cada bloque de texto aparecen las variables del flujo para insertarlas con un clic.
 
 ## El editor
 

@@ -47,6 +47,15 @@ const WAIT_TTL_MS = 24 * 60 * 60 * 1000;
 
 type Vars = Record<string, string>;
 
+/**
+ * Las variables del contacto ({{nombre}}, {{telefono}} y sus campos) van en
+ * una propiedad oculta de las variables del recorrido: los textos las leen,
+ * pero no se guardan en la sesión (JSON solo copia lo visible) y se leen
+ * frescas de la ficha en cada tramo.
+ */
+const CONTACT_VARS = Symbol("contactVars");
+type WithContact = Vars & { [CONTACT_VARS]?: Vars };
+
 type SessionState = { status: string; currentNodeId: string | null; updatedAt: Date };
 /** Espera la respuesta del cliente (pregunta, botones, lista o carrusel). */
 const waitsAnswer = (s: SessionState) => s.status === "running" && !!s.currentNodeId;
@@ -738,6 +747,7 @@ export class FlowEngineService {
     // dónde (antes no quedaba rastro y no se sabía por qué «no mandaba»).
     let sent = opts.alreadySent ?? false;
     let deadEnd: string | null = startId ? null : (opts.deadEnd ?? null);
+    if (current) await this.attachContactVars(conversationId, vars);
 
     while (current && steps < MAX_STEPS) {
       steps++;
@@ -783,6 +793,12 @@ export class FlowEngineService {
 
       if (node.type === "setField") {
         await this.setField(conversationId, node, vars);
+        current = this.nextNodeId(flow.edges, node.id);
+        continue;
+      }
+
+      if (node.type === "setVar") {
+        if (node.data.variable) vars[node.data.variable] = this.interpolate(node.data.value, vars);
         current = this.nextNodeId(flow.edges, node.id);
         continue;
       }
@@ -1524,7 +1540,8 @@ export class FlowEngineService {
       case "message":
         return ctx.text;
       case "variable":
-        return ctx.vars[r.key ?? ""] ?? "";
+        // Una variable del flujo o, si no la hay, una del contacto ({{nombre}}, un campo).
+        return ctx.vars[r.key ?? ""] ?? (ctx.vars as WithContact)[CONTACT_VARS]?.[r.key ?? ""] ?? "";
       case "contact_name":
         return ctx.contact.name ?? "";
       case "contact_phone":
@@ -1564,7 +1581,27 @@ export class FlowEngineService {
 
   private interpolate(text: string | undefined, vars: Vars): string {
     if (!text) return "";
-    return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => vars[k] ?? "");
+    const contact = (vars as WithContact)[CONTACT_VARS];
+    return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => vars[k] ?? contact?.[k] ?? "");
+  }
+
+  /**
+   * {{nombre}}, {{telefono}} y cada campo del contacto por su clave, para los
+   * textos de este tramo. Una variable del flujo con el mismo nombre manda.
+   */
+  private async attachContactVars(conversationId: string, vars: Vars): Promise<void> {
+    const convo = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: { contact: { select: { name: true, phone: true, metadata: true } } },
+    });
+    const c = convo?.contact;
+    const map: Vars = {};
+    for (const [k, v] of Object.entries((c?.metadata as Record<string, unknown> | null) ?? {})) {
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") map[k] = String(v);
+    }
+    map.nombre = c?.name ?? "";
+    map.telefono = c?.phone ?? "";
+    Object.defineProperty(vars, CONTACT_VARS, { value: map, enumerable: false, configurable: true });
   }
 
   /**

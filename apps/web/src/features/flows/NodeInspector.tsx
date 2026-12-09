@@ -125,6 +125,9 @@ export function NodeInspector({
   const data = node.data as FlowNodeData;
   const patch = (p: Partial<FlowNodeData>) => onChange({ ...data, ...p });
   const meta = NODE_META[node.type ?? ""];
+  // Para insertar en los textos: las del flujo y, siempre, las del contacto
+  // ({{nombre}}, {{telefono}} y cada campo por su clave).
+  const textVars = [...new Set([...variables, "nombre", "telefono", ...fields.map((f) => f.key)])];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -196,7 +199,7 @@ export function NodeInspector({
               placeholder="Elige el servicio que te interesa"
               onChange={(e) => patch({ text: e.target.value })}
             />
-            <VarChips variables={variables} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
+            <VarChips variables={textVars} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
           </Field>
           <Field label="Botón que abre la lista">
             <input style={input} value={data.listButton ?? ""} maxLength={20} placeholder="Ver opciones" onChange={(e) => patch({ listButton: e.target.value })} />
@@ -220,7 +223,7 @@ export function NodeInspector({
         </>
       )}
 
-      {node.type === "carousel" && <CarouselFields data={data} variables={variables} onChange={patch} />}
+      {node.type === "carousel" && <CarouselFields data={data} variables={textVars} onChange={patch} />}
 
       {node.type === "sendMessage" && (
         <Field label="Mensaje a enviar">
@@ -239,7 +242,7 @@ export function NodeInspector({
             onChange={(e) => patch({ text: e.target.value })}
           />
           <Counter value={data.text ?? ""} />
-          <VarChips variables={variables} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
+          <VarChips variables={textVars} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
           <Attachment data={data} onChange={patch} />
         </Field>
       )}
@@ -254,7 +257,7 @@ export function NodeInspector({
               placeholder="¿Qué te interesa?"
               onChange={(e) => patch({ text: e.target.value })}
             />
-            <VarChips variables={variables} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
+            <VarChips variables={textVars} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
           </Field>
           <Attachment data={data} onChange={patch} kind="header" />
           <ButtonsFields buttons={data.buttons ?? []} onChange={(buttons) => patch({ buttons })} />
@@ -295,11 +298,38 @@ export function NodeInspector({
               placeholder="{{nombre}}"
               onChange={(e) => patch({ value: e.target.value })}
             />
-            <VarChips variables={variables} onPick={(v) => patch({ value: `${data.value ?? ""}{{${v}}}` })} />
+            <VarChips variables={textVars} onPick={(v) => patch({ value: `${data.value ?? ""}{{${v}}}` })} />
           </Field>
           <p style={hint}>
             Lo típico: preguntar el nombre con «Preguntar y guardar» y guardarlo aquí en el contacto. Los campos
             personalizados se crean en Contactos.
+          </p>
+        </>
+      )}
+
+      {node.type === "setVar" && (
+        <>
+          <Field label="Nombre de la variable">
+            <input
+              style={input}
+              value={data.variable ?? ""}
+              placeholder="producto"
+              onChange={(e) => patch({ variable: e.target.value.replace(/[^\w]/g, "_") })}
+            />
+          </Field>
+          <Field label="Valor">
+            <input
+              style={input}
+              value={data.value ?? ""}
+              placeholder="Plan Pro o {{otra_variable}}"
+              onChange={(e) => patch({ value: e.target.value })}
+            />
+            <VarChips variables={textVars} onPick={(v) => patch({ value: `${data.value ?? ""}{{${v}}}` })} />
+          </Field>
+          <p style={hint}>
+            Después se usa en cualquier texto como {"{{"}
+            {data.variable || "nombre"}
+            {"}}"}. Por ejemplo, para recordar qué eligió el cliente en un menú y usarlo más adelante.
           </p>
         </>
       )}
@@ -313,7 +343,7 @@ export function NodeInspector({
             placeholder="Pidió presupuesto para {{producto}}"
             onChange={(e) => patch({ text: e.target.value })}
           />
-          <VarChips variables={variables} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
+          <VarChips variables={textVars} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
           <p style={hint}>Queda en las notas internas de la conversación; el cliente no la ve.</p>
         </Field>
       )}
@@ -362,7 +392,7 @@ export function NodeInspector({
           <TemplateVarsEditor
             template={templates.find((t) => t.id === data.templateId) ?? null}
             value={data.templateVars ?? []}
-            variables={variables}
+            variables={textVars}
             onChange={(templateVars) => patch({ templateVars })}
           />
           <p style={hint}>
@@ -383,7 +413,7 @@ export function NodeInspector({
               placeholder="¿Cuál es tu nombre?"
               onChange={(e) => patch({ text: e.target.value })}
             />
-            <VarChips variables={variables} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
+            <VarChips variables={textVars} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
           </Field>
           <Field label="Guardar la respuesta en la variable">
             <input
@@ -523,7 +553,7 @@ export function NodeInspector({
                   placeholder="Oportunidad: {{nombre}}"
                   onChange={(e) => patch({ dealTitle: e.target.value })}
                 />
-                <VarChips variables={variables} onPick={(v) => patch({ dealTitle: `${data.dealTitle ?? ""}{{${v}}}` })} />
+                <VarChips variables={textVars} onPick={(v) => patch({ dealTitle: `${data.dealTitle ?? ""}{{${v}}}` })} />
               </Field>
               <p style={hint}>Si el contacto ya tiene una oportunidad abierta en ese embudo, no se duplica.</p>
             </>
@@ -621,7 +651,7 @@ export function NodeInspector({
               placeholder={'{ "telefono": "{{telefono}}" }'}
               onChange={(e) => patch({ httpBody: e.target.value })}
             />
-            <VarChips variables={variables} onPick={(v) => patch({ httpBody: `${data.httpBody ?? ""}{{${v}}}` })} />
+            <VarChips variables={textVars} onPick={(v) => patch({ httpBody: `${data.httpBody ?? ""}{{${v}}}` })} />
           </Field>
           <Field label="Guardar la respuesta en la variable (opcional)">
             <input
@@ -996,7 +1026,7 @@ function VarChips({ variables, onPick }: { variables: string[]; onPick: (v: stri
   if (!variables.length) {
     return (
       <p style={hint}>
-        Las respuestas guardadas con «Preguntar y guardar» aparecerán aquí para
+        Las variables del flujo y las del contacto aparecerán aquí para
         insertarlas.
       </p>
     );

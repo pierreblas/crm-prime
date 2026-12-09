@@ -24,6 +24,7 @@ export const flowNodeTypes = [
   "list", // lista de opciones de WhatsApp (hasta 10); cada opción es una salida
   "carousel", // carrusel de 2 a 10 tarjetas con imagen o video
   "sendEmail", // correo con una plantilla, desde un buzón de la empresa
+  "setVar", // guardar un valor en una variable del flujo (sin preguntar)
 ] as const;
 export type FlowNodeType = (typeof flowNodeTypes)[number];
 

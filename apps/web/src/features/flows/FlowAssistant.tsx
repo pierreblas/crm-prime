@@ -40,6 +40,7 @@ const BLOCK_LABEL: Record<string, string> = {
   http: "Petición HTTP",
   assign: "Asignar a agente",
   jumpToFlow: "Ir a otro flujo",
+  setVar: "Guardar variable",
 };
 
 export function FlowAssistant({
