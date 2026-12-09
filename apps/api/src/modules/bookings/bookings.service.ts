@@ -661,6 +661,20 @@ export class BookingsService {
   }
 
   /**
+   * Las horas libres que se le ofrecen al cliente en un flujo («Agendar
+   * cita»): con las reglas de cliente (intervalo, antelación mínima, días por
+   * delante), las mismas con que luego se reserva. Con las del equipo se
+   * ofrecían horas que la reserva rechazaba.
+   */
+  async flowSlots(q: { serviceId: string; userId?: string; days: number }): Promise<SlotDto[]> {
+    const service = await this.activeService(q.serviceId);
+    const settings = await this.settings();
+    const staff = await this.staffFor(service.id, q.userId);
+    const from = utcToZoned(new Date(), settings.timezone).date;
+    return this.freeSlots(settings, service, staff, from, q.days, "client");
+  }
+
+  /**
    * Reserva desde un flujo (bloque «Agendar cita»): el cliente eligió uno de
    * los horarios que se le ofrecieron. Lanza si esa hora ya no está libre.
    */

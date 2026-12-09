@@ -684,7 +684,8 @@ export class FlowEngineService {
     try {
       vars.cita = await this.bookings.flowBook(convo.contactId, conversationId, node.data.serviceId, slot.staffId, slot.start);
     } catch (e) {
-      this.logger.warn(`Cita no reservada en ${conversationId}: ${(e as Error).message}`);
+      const err = e as Error & { response?: unknown };
+      this.logger.warn(`Cita no reservada en ${conversationId}: ${err.name} ${err.message || JSON.stringify(err.response ?? "")}`);
       await this.send(conversationId, "Ese horario ya no está libre. Te paso los que quedan:");
       await this.walk(flow, conversationId, node.id, inbound.text, vars, { fromCustomer: true, alreadySent: true });
       return;
@@ -772,9 +773,9 @@ export class FlowEngineService {
   private async offerSlots(flow: FlowRow, conversationId: string, node: FlowNode, vars: Vars): Promise<boolean> {
     const d = node.data;
     if (!d.serviceId || !this.bookings) return false;
-    let slots: Awaited<ReturnType<BookingsService["slots"]>> = [];
+    let slots: Awaited<ReturnType<BookingsService["flowSlots"]>> = [];
     try {
-      slots = await this.bookings.slots({ serviceId: d.serviceId, userId: d.staffId || undefined, days: d.bookingDays ?? 7 });
+      slots = await this.bookings.flowSlots({ serviceId: d.serviceId, userId: d.staffId || undefined, days: d.bookingDays ?? 7 });
     } catch (e) {
       await this.addNote(flow, conversationId, `no pudo consultar la agenda: ${(e as Error).message}`).catch(() => undefined);
       return false;

@@ -17,7 +17,7 @@ function agenda(slots = SLOTS, failFirst = false) {
   let failed = false;
   return {
     calls,
-    slots: async (q: Row) => (calls.push({ slots: q }), slots),
+    flowSlots: async (q: Row) => (calls.push({ slots: q }), slots),
     flowBook: async (contactId: string, conversationId: string, serviceId: string, userId: string | null, start: string) => {
       calls.push({ book: { contactId, conversationId, serviceId, userId, start } });
       if (failFirst && !failed) {
