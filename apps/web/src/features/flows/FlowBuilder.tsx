@@ -41,7 +41,7 @@ import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { nodeTypes } from "./FlowNodes";
 import { outputsOf, PALETTE_GROUPS } from "./flowShared";
-import { fetchCustomFields, fetchSources, fetchTags, fetchTemplates } from "@/lib/bff";
+import { fetchBookingServices, fetchCustomFields, fetchSources, fetchTags, fetchTemplates } from "@/lib/bff";
 import { edgeTypes } from "./FlowEdges";
 import { NodeInspector } from "./NodeInspector";
 import { FlowAssistant } from "./FlowAssistant";
@@ -114,6 +114,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
   // Para los selectores del disparador y del bloque «Enviar plantilla».
   const { data: tagList = [] } = useQuery({ queryKey: ["tags"], queryFn: fetchTags });
   const { data: templateList = [] } = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates });
+  const { data: bookingServices = [] } = useQuery({ queryKey: ["bookings", "services"], queryFn: fetchBookingServices });
   const { data: customFields = [] } = useQuery({ queryKey: ["custom-fields"], queryFn: fetchCustomFields, select: contactFieldsOnly });
   const { data: sourceList = [] } = useQuery({ queryKey: ["sources"], queryFn: fetchSources });
   const approvedTemplates = templateList.filter(isSendableTemplate);
@@ -826,6 +827,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
               agentName: (id) => agents.find((a) => a.id === id)?.name ?? agents.find((a) => a.id === id)?.email,
               templateName: (id) => approvedTemplates.find((t) => t.id === id)?.name,
               flowName: (id) => flows.find((f) => f.id === id)?.name,
+              serviceName: (id) => bookingServices.find((x) => x.id === id)?.name,
             }}
             onFocusNode={focusNode}
             onClose={() => setSimOpen(false)}

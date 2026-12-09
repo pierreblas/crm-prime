@@ -17,7 +17,7 @@ const USERS = [
   { id: "carla", name: "Carla Vega", role: "AGENT", isActive: true },
 ];
 
-export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: string | null; sendError?: string } = {}) {
+export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: string | null; sendError?: string; bookings?: Row } = {}) {
   const FLOWS = flows.map((f) => ({ isActive: true, channelId: null, updatedAt: new Date(), ...f }));
   const messages: Row[] = [];
   const sessions = new Map<string, Row>();
@@ -26,6 +26,7 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
   const jobs: Array<{ name: string; data: Row; opts: Row }> = [];
   const events: Array<{ name: string; payload: Row }> = [];
   const runs: Row[] = [];
+  const interactive: Row[] = [];
   let seq = 0;
   const contact = { id: "ct1", orgId: "org1", phone: "+51999999999", name: "Ana", optIn: true, sourceId: null, metadata: null, tags: [], ...opts.contact };
   const convo = { id: CONV, orgId: "org1", contactId: contact.id, channelId: null, status: "OPEN", referral: null, assignedAgentId: opts.assignedAgentId ?? null, aiMode: "OFF", updatedAt: new Date() };
@@ -77,19 +78,22 @@ export function setup(flows: Row[], opts: { contact?: Row; assignedAgentId?: str
       if (opts.sendError) throw new Error(opts.sendError);
       sent.push(d.text ?? d.caption ?? `[${d.type}]`);
     },
-    queueInteractive: async (d: Row) => void sent.push(d.body),
+    queueInteractive: async (d: Row) => {
+      sent.push(d.body);
+      interactive.push(d);
+    },
     setStatus: async () => undefined,
     setAiMode: async () => undefined,
     addNote: async (_c: string, _u: string, text: string) => void notes.push(text),
   };
   const queue = { add: async (name: string, data: Row, o: Row = {}) => void jobs.push({ name, data, opts: o }) };
   const bus = { emit: (name: string, payload: Row) => (events.push({ name, payload }), true) };
-  const engine = new FlowEngineService(prisma as never, {} as never, messaging as never, {} as never, queue as never, bus as never, {} as never);
+  const engine = new FlowEngineService(prisma as never, {} as never, messaging as never, {} as never, queue as never, bus as never, {} as never, (opts.bookings ?? {}) as never);
   const push = (content: string, payload: string | null = null) => {
     const id = `m${++seq}`;
     messages.push({ id, conversationId: CONV, direction: "INBOUND", type: "TEXT", content, transcript: null, buttonPayload: payload, referral: null, createdAt: new Date() });
     return id;
   };
   const says = async (content: string, payload: string | null = null) => engine.onInbound(CONV, push(content, payload));
-  return { engine, prisma, contact, convo, says, push, sent, notes, jobs, events, runs, session: () => sessions.get(CONV) ?? null };
+  return { engine, prisma, contact, convo, says, push, sent, notes, jobs, events, runs, interactive, session: () => sessions.get(CONV) ?? null };
 }

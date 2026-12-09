@@ -714,6 +714,35 @@ function MediaSlot({ nodeId, data, selected, accept, label }: { nodeId: string; 
   );
 }
 
+/** «Agendar cita»: el texto, las salidas especiales en filas y «reservó» abajo. */
+export function BookingNode({ id, data, selected }: NodeProps) {
+  const d = data as FlowNodeData;
+  return (
+    <Shell id={id} type="booking" selected={selected}>
+      <InputHandle />
+      <Head type="booking" />
+      <div style={{ ...body, paddingBottom: 2 }}>
+        <InlineText nodeId={id} value={d.text ?? ""} placeholder="¿Qué horario te queda mejor?" selected={selected} maxLength={1024} />
+        <div style={{ marginTop: 5, fontSize: 11, color: "var(--muted)" }}>
+          {d.serviceId ? `Hasta ${d.bookingSlots ?? 6} horarios de los próximos ${d.bookingDays ?? 7} días · abajo: si reservó` : "Elige el servicio en el panel"}
+        </div>
+      </div>
+      <div style={{ padding: "0 10px 6px" }}>
+        <Row>
+          <span style={{ ...branchText, color: "var(--warning)" }}>sin horarios</span>
+          <OutputHandle nodeId={id} handleId="none" position={Position.Right} color="var(--warning)" top={ROW_H / 2} />
+        </Row>
+        <Row>
+          <span style={{ ...branchText, color: "var(--muted)" }}>otra respuesta</span>
+          <OutputHandle nodeId={id} handleId="else" position={Position.Right} color="var(--muted)" top={ROW_H / 2} />
+        </Row>
+      </div>
+      <NoReplyRow id={id} data={d} />
+      <OutputHandle nodeId={id} />
+    </Shell>
+  );
+}
+
 export function SetVarNode({ id, data, selected }: NodeProps) {
   const d = data as FlowNodeData;
   return (
@@ -821,6 +850,7 @@ export const nodeTypes = {
   carousel: CarouselNode,
   setField: SetFieldNode,
   setVar: SetVarNode,
+  booking: BookingNode,
   addNote: AddNoteNode,
   setStatus: SetStatusNode,
   split: SplitNode,

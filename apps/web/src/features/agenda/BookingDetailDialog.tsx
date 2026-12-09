@@ -16,6 +16,7 @@ const SOURCE_LABEL: Record<BookingDto["source"], string> = {
   manual: "La reservó el equipo",
   api: "Llegó por la API",
   link: "La reservó el cliente con el enlace",
+  flow: "La reservó el cliente en un flujo",
 };
 
 /** Una cita: cuándo, con quién, de dónde vino, y lo que se puede hacer con ella. */

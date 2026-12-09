@@ -63,9 +63,17 @@ export interface SimLookups {
   agentName?: (id: string) => string | undefined;
   templateName?: (id: string) => string | undefined;
   flowName?: (id: string) => string | undefined;
+  serviceName?: (id: string) => string | undefined;
 }
 
-const SPECIAL_EXITS = new Set(["invalid", "error", "timeout"]);
+/** «Agendar cita» en la prueba: la agenda real no se mira, van horarios de ejemplo. */
+const SAMPLE_SLOTS: SimOption[] = [
+  { id: "slot_1", title: "mañana · 10:00", description: "Horario de ejemplo" },
+  { id: "slot_2", title: "mañana · 11:30", description: "Horario de ejemplo" },
+  { id: "slot_3", title: "pasado mañana · 9:00", description: "Horario de ejemplo" },
+];
+
+const SPECIAL_EXITS = new Set(["invalid", "error", "timeout", "none", "else"]);
 const MAX_STEPS = 50;
 
 /** La siguiente conexión, con la misma regla que el motor. */
@@ -223,6 +231,12 @@ function walk(g: SimGraph, s: SimState, startId: string | null, lk: SimLookups, 
         s.wait = { nodeId: n.id, kind: "choice", noReply: noReplyOf(g, n) };
         return s;
       }
+      case "booking":
+        info(s, `📅 Ofrecería los próximos horarios libres de «${(d.serviceId && lk.serviceName?.(d.serviceId)) || "el servicio elegido"}» (en la prueba son de ejemplo; no se mira la agenda).`, "muted", n.id);
+        s.lines.push({ from: "bot", nodeId: n.id, text: fill(s, d.text) || "¿Qué horario te queda mejor?", options: SAMPLE_SLOTS });
+        sent = true;
+        s.wait = { nodeId: n.id, kind: "choice", noReply: noReplyOf(g, n) };
+        return s;
       case "sendTemplate":
         s.lines.push({ from: "bot", nodeId: n.id, text: `📄 Plantilla «${(d.templateId && lk.templateName?.(d.templateId)) || "sin elegir"}»` });
         sent = true;
@@ -401,6 +415,24 @@ export function simReply(g: SimGraph, prev: SimState, text: string, payload: str
     }
     s.retries = 0;
     if (d.variable) s.vars[d.variable] = check.value;
+    s.wait = null;
+    return walk(g, s, nextNodeId(g.edges, n.id), lk);
+  }
+  // «Agendar cita»: elegir un horario de ejemplo «reserva» y sigue por «reservó».
+  if (n.type === "booking") {
+    const num = Number.parseInt(text.trim(), 10);
+    const slot = (payload && SAMPLE_SLOTS.find((o) => o.id === payload)) || SAMPLE_SLOTS.find((o) => equalsLoosely(text, o.title)) || (num >= 1 ? SAMPLE_SLOTS[num - 1] : undefined);
+    if (!slot) {
+      const other = g.edges.find((e) => e.source === n.id && e.sourceHandle === "else")?.target ?? null;
+      if (!other) {
+        info(s, `«${text}» no es uno de los horarios y «otra respuesta» no está conectada: en un chat real lo contestaría la IA (si está activa).`, "warn", n.id);
+        return s;
+      }
+      s.wait = null;
+      return walk(g, s, other, lk);
+    }
+    s.vars.cita = `${slot.title} (de ejemplo)`;
+    info(s, `📅 Reservaría «${slot.title}» en la Agenda.`, "ok", n.id);
     s.wait = null;
     return walk(g, s, nextNodeId(g.edges, n.id), lk);
   }

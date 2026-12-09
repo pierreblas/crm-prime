@@ -131,6 +131,7 @@ export const NODE_PALETTE: NodeMeta[] = [
   { type: "action", label: "Acción", icon: "bolt", hint: "IA, humano, etiquetas, oportunidad", color: "#3f8c6e", accent: "light-dark(#275644, #8fe6c0)", group: "CRM" },
   { type: "setField", label: "Guardar en el contacto", icon: "pencil", hint: "Nombre o un campo personalizado", color: "#3f7a8c", accent: "light-dark(#274b56, #8fd6e6)", group: "CRM" },
   { type: "setVar", label: "Guardar variable", icon: "key", hint: "Un valor en una variable del flujo", color: "#4a5f8c", accent: "light-dark(#2d3a56, #b6c8f0)", group: "Lógica" },
+  { type: "booking", label: "Agendar cita", icon: "calendar", hint: "Ofrece horarios libres y reserva", color: "#3f6f8c", accent: "light-dark(#274456, #9fd0f0)", group: "CRM" },
   { type: "addNote", label: "Nota interna", icon: "note", hint: "Para el equipo; el cliente no la ve", color: "#6f6f3f", accent: "light-dark(#444427, #e6e68f)", group: "CRM" },
   { type: "setStatus", label: "Estado del chat", icon: "inbox-check", hint: "Abierto, pendiente o cerrado", color: "#5a6b85", accent: "light-dark(#374252, #c3d0e6)", group: "CRM" },
   { type: "assign", label: "Asignar a agente", icon: "user", hint: "Reparte la conversación", color: "#6a4a7a", accent: "light-dark(#412d4b, #d6b6e8)", group: "CRM" },
@@ -297,6 +298,8 @@ export function defaultNodeData(type: FlowNodeType): FlowNodeData {
       return { fieldKey: "name", value: "" };
     case "setVar":
       return { variable: "", value: "" };
+    case "booking":
+      return { serviceId: "", text: "¿Qué horario te queda mejor?", bookingDays: 7, bookingSlots: 6 };
     case "addNote":
       return { text: "" };
     case "setStatus":
@@ -328,7 +331,7 @@ export function outputsOf(type: string | undefined, data: FlowNodeData | undefin
   const d = data ?? {};
   const base = baseOutputsOf(type, d);
   // «si no responde»: en los bloques que esperan respuesta, si tienen un tiempo puesto.
-  const waits = type === "askQuestion" || type === "buttons" || type === "list" || (type === "carousel" && (d.cardMode ?? "reply") === "reply");
+  const waits = type === "askQuestion" || type === "buttons" || type === "list" || type === "booking" || (type === "carousel" && (d.cardMode ?? "reply") === "reply");
   return waits && d.noReplyValue && d.noReplyValue > 0 ? [...base, { id: "timeout", label: "si no responde" }] : base;
 }
 
@@ -374,6 +377,12 @@ function baseOutputsOf(type: string | undefined, d: FlowNodeData): NodeOutput[] 
       return [
         { id: null, label: "si funciona" },
         { id: "error", label: "si falla" },
+      ];
+    case "booking":
+      return [
+        { id: null, label: "reservó" },
+        { id: "none", label: "sin horarios" },
+        { id: "else", label: "otra respuesta" },
       ];
     case "jumpToFlow":
       return [];

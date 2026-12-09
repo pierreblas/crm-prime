@@ -47,7 +47,7 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
   COMPLETED: "Asistió",
   NO_SHOW: "No asistió",
 };
-export const bookingSources = ["ai", "manual", "api", "link"] as const;
+export const bookingSources = ["ai", "manual", "api", "link", "flow"] as const;
 export type BookingSource = (typeof bookingSources)[number];
 
 // ── Avisos al cliente ───────────────────────────────────────

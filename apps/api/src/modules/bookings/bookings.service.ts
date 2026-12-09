@@ -660,6 +660,16 @@ export class BookingsService {
     return `Cita reservada: ${row.serviceName}, ${formatBookingAt(new Date(row.startAt), settings.timezone)}${row.staff ? ` con ${row.staff.name}` : ""}.`;
   }
 
+  /**
+   * Reserva desde un flujo (bloque «Agendar cita»): el cliente eligió uno de
+   * los horarios que se le ofrecieron. Lanza si esa hora ya no está libre.
+   */
+  async flowBook(contactId: string, conversationId: string | null, serviceId: string, userId: string | null, startAt: string): Promise<string> {
+    const settings = await this.settings();
+    const row = await this.create({ contactId, serviceId, userId, startAt, note: null, conversationId }, "flow", null, "client");
+    return `${row.serviceName}, ${formatBookingAt(new Date(row.startAt), settings.timezone)}${row.staff ? ` con ${row.staff.name}` : ""}`;
+  }
+
   async agentReschedule(contactId: string, input: Record<string, unknown>): Promise<string> {
     const settings = await this.settings();
     const booking = await this.nextBooking(contactId, String(input.service ?? "").trim() || undefined);

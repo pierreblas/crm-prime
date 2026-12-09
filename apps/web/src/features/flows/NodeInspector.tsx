@@ -28,6 +28,7 @@ import {
   type VariableValue,
 } from "@crm/shared";
 import { TriggersEditor } from "./TriggersEditor";
+import { FlowBookingFields } from "./FlowBookingFields";
 import { FlowEmailFields } from "@/features/email/FlowEmailFields";
 import { NavIcon } from "@/components/NavIcons";
 import { uploadMedia } from "@/lib/bff";
@@ -307,7 +308,23 @@ export function NodeInspector({
         </>
       )}
 
-      {(node.type === "askQuestion" || node.type === "buttons" || node.type === "list" || (node.type === "carousel" && (data.cardMode ?? "reply") === "reply")) && (
+      {node.type === "booking" && (
+        <>
+          <Field label="Mensaje con los horarios">
+            <textarea
+              style={{ ...input, minHeight: 70, resize: "vertical", fontFamily: "inherit" }}
+              value={data.text ?? ""}
+              maxLength={1024}
+              placeholder="¿Qué horario te queda mejor?"
+              onChange={(e) => patch({ text: e.target.value })}
+            />
+            <VarChips variables={textVars} onPick={(v) => patch({ text: `${data.text ?? ""}{{${v}}}` })} />
+          </Field>
+          <FlowBookingFields data={data} patch={patch} />
+        </>
+      )}
+
+      {(node.type === "askQuestion" || node.type === "buttons" || node.type === "list" || node.type === "booking" || (node.type === "carousel" && (data.cardMode ?? "reply") === "reply")) && (
         <Field label="Si no responde (opcional)">
           <div style={{ display: "flex", gap: 8 }}>
             <input

@@ -105,3 +105,17 @@ test("«si no responde»: un botón para simularlo, que sigue por esa salida", (
   assert.equal(s.wait?.noReply, "2 h");
   assert.equal(texts(simNoReply(g, s).lines, "bot").at(-1), "¿Sigues ahí?");
 });
+
+test("«Agendar cita»: horarios de ejemplo (la prueba no mira la agenda) y, al elegir, sigue por «reservó» con {{cita}}", () => {
+  const g = graph(
+    [node("b", "booking", { serviceId: "svc", text: "¿Qué horario te queda mejor?" }), node("ok", "sendMessage", { text: "Listo: {{cita}}" }), node("no", "sendMessage", { text: "Sin horarios" })],
+    [edge("start", "b"), edge("b", "ok"), edge("b", "no", "none")],
+  );
+  const s = simStart(g, contact, "hola", { serviceName: () => "Limpieza dental" });
+  assert.match(texts(s.lines, "info").join("\n"), /Ofrecería los próximos horarios libres de «Limpieza dental»/);
+  const menu = s.lines.at(-1) as { options?: { title: string }[] };
+  assert.equal(menu.options?.length, 3);
+  const after = simReply(g, s, "1");
+  assert.match(texts(after.lines, "info").join("\n"), /Reservaría/);
+  assert.match(texts(after.lines, "bot").at(-1)!, /^Listo: .*ejemplo/);
+});

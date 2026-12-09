@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { InjectQueue } from "@nestjs/bullmq";
 import { Queue } from "bullmq";
@@ -11,6 +11,7 @@ import {
   countryFromPhone,
   delayToMs,
   FLOW_RETRY_TEXT,
+  formatBookingDay,
   interpolateVars,
   nextLocalTime,
   validateFlowAnswer,
@@ -35,6 +36,7 @@ import { TenantService } from "../../infra/tenant/tenant.service";
 import { QUEUE_FLOW } from "../../infra/queue/queue.constants";
 import { MessagingService } from "../messaging/messaging.service";
 import { EmailService } from "../email/email.service";
+import { BookingsService } from "../bookings/bookings.service";
 import { AutopilotService } from "./autopilot.service";
 import { parseTriggers } from "./flow.service";
 import { MediaUnderstandingService } from "./media-understanding.service";
@@ -70,7 +72,7 @@ interface RunUpdate {
 }
 
 /** Salidas que solo se toman en su caso: nunca hacen de salida normal. */
-const SPECIAL_EXITS = new Set(["invalid", "error", "timeout"]);
+const SPECIAL_EXITS = new Set(["invalid", "error", "timeout", "none", "else"]);
 /** Lo que se espera a una Petición HTTP antes de darla por fallida (no deja al motor colgado). */
 const HTTP_TIMEOUT_MS = 15_000;
 type WithContact = Vars & { [CONTACT_VARS]?: Vars };
@@ -80,7 +82,7 @@ type SessionState = { status: string; currentNodeId: string | null; updatedAt: D
 const waitsAnswer = (s: SessionState) => s.status === "running" && !!s.currentNodeId;
 const waitIsFresh = (s: SessionState) => Date.now() - s.updatedAt.getTime() < WAIT_TTL_MS;
 /** Bloques que esperan que elija una opción. */
-const CHOICE_NODES = new Set(["buttons", "list", "carousel"]);
+const CHOICE_NODES = new Set(["buttons", "list", "carousel", "booking"]);
 
 /** Lo último que escribió el contacto: texto y, si pulsó un botón, su id. */
 interface Inbound {
@@ -130,6 +132,8 @@ export class FlowEngineService {
     @InjectQueue(QUEUE_FLOW) private readonly flowQueue: Queue,
     private readonly events: EventEmitter2,
     private readonly email: EmailService,
+    // Global (BookingsModule): consultar horarios y reservar desde «Agendar cita».
+    @Optional() private readonly bookings?: BookingsService,
   ) {}
 
   // ── Conversación nueva: ¿arranca un flujo "al iniciar"? ─────
@@ -507,7 +511,7 @@ export class FlowEngineService {
         const fresh = waitIsFresh(session);
         const choice = CHOICE_NODES.has(node.type);
         // Eligió una opción: es la respuesta, aunque el menú sea de hace días.
-        if (choice && this.pickedOption(node, inbound, fresh)) {
+        if (choice && this.pickedOption(node, inbound, fresh, vars)) {
           await this.resume(flow, conversationId, node.id, inbound, vars);
           return true;
         }
@@ -520,7 +524,9 @@ export class FlowEngineService {
           return true;
         }
         // Lo que no es una opción va por «otra respuesta», si está conectada.
-        if (fresh && (!choice || this.nextNodeId(flow.edges, node.id, "else"))) {
+        // En «Agendar cita» la salida normal es «reservó»: solo vale la «otra respuesta» conectada.
+        const elseLinked = node.type === "booking" ? flow.edges.some((e) => e.source === node.id && e.sourceHandle === "else") : !!this.nextNodeId(flow.edges, node.id, "else");
+        if (fresh && (!choice || elseLinked)) {
           await this.resume(flow, conversationId, node.id, inbound, vars);
           return true;
         }
@@ -646,6 +652,10 @@ export class FlowEngineService {
         delete vars.__retries;
         if (node.data.variable) vars[node.data.variable] = check.value;
       }
+      if (node?.type === "booking") {
+        await this.bookChosenSlot(flow, conversationId, node, inbound, vars);
+        return;
+      }
       if (node?.type === "buttons" || node?.type === "list" || node?.type === "carousel") {
         const handle = node.type === "carousel" ? this.matchCard(node, inbound) : this.matchButton(node, inbound);
         if (node.data.variable) vars[node.data.variable] = text;
@@ -658,6 +668,29 @@ export class FlowEngineService {
     } catch (e) {
       await this.stopped(flow, conversationId, vars, e);
     }
+  }
+
+  /** Reserva el horario elegido y sigue por «reservó»; si ya no está libre, lo dice y vuelve a ofrecer. */
+  private async bookChosenSlot(flow: FlowRow, conversationId: string, node: FlowNode, inbound: Inbound, vars: Vars): Promise<void> {
+    const slot = this.matchSlot(vars, inbound);
+    if (!slot) {
+      const other = flow.edges.find((e) => e.source === node.id && e.sourceHandle === "else")?.target ?? null;
+      delete vars.__slots;
+      await this.walk(flow, conversationId, other, inbound.text, vars, { fromCustomer: true, deadEnd: other ? undefined : "«otra respuesta» de «Agendar cita» no tiene nada conectado" });
+      return;
+    }
+    const convo = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { contactId: true } });
+    if (!convo || !this.bookings || !node.data.serviceId) return;
+    try {
+      vars.cita = await this.bookings.flowBook(convo.contactId, conversationId, node.data.serviceId, slot.staffId, slot.start);
+    } catch (e) {
+      this.logger.warn(`Cita no reservada en ${conversationId}: ${(e as Error).message}`);
+      await this.send(conversationId, "Ese horario ya no está libre. Te paso los que quedan:");
+      await this.walk(flow, conversationId, node.id, inbound.text, vars, { fromCustomer: true, alreadySent: true });
+      return;
+    }
+    delete vars.__slots;
+    await this.walk(flow, conversationId, this.nextNodeId(flow.edges, node.id), inbound.text, vars, { fromCustomer: true });
   }
 
   private async stopped(flow: FlowRow, conversationId: string, vars: Vars, e: unknown): Promise<void> {
@@ -708,9 +741,61 @@ export class FlowEngineService {
    * ¿El mensaje elige una opción de los botones, la lista o el carrusel? En
    * un menú de hace más de un día solo cuenta pulsarla o escribir su título.
    */
-  private pickedOption(node: FlowNode, inbound: Inbound, fresh: boolean): boolean {
+  private pickedOption(node: FlowNode, inbound: Inbound, fresh: boolean, vars: Vars = {}): boolean {
+    if (node.type === "booking") return this.matchSlot(vars, inbound, fresh) !== null;
     const handle = node.type === "carousel" ? this.matchCard(node, inbound, fresh) : this.matchButton(node, inbound, fresh);
     return handle !== "else";
+  }
+
+  /** El horario que eligió de los que se le ofrecieron: al pulsarlo, por su texto o por su número. */
+  private matchSlot(vars: Vars, inbound: Inbound, byNumber = true): OfferedSlot | null {
+    let slots: OfferedSlot[] = [];
+    try {
+      slots = JSON.parse(vars.__slots ?? "[]") as OfferedSlot[];
+    } catch {
+      return null;
+    }
+    if (inbound.payload) {
+      const byId = slots.find((x) => x.id === inbound.payload);
+      if (byId) return byId;
+    }
+    const byTitle = slots.find((x) => equalsLoosely(inbound.text, x.title));
+    if (byTitle) return byTitle;
+    const n = byNumber ? Number.parseInt(fold(inbound.text), 10) : NaN;
+    return n >= 1 && slots[n - 1] ? slots[n - 1]! : null;
+  }
+
+  /**
+   * Ofrece los próximos horarios libres del servicio como una lista y guarda
+   * cuáles ofreció (para reconocer el elegido). false si no hay ninguno.
+   */
+  private async offerSlots(flow: FlowRow, conversationId: string, node: FlowNode, vars: Vars): Promise<boolean> {
+    const d = node.data;
+    if (!d.serviceId || !this.bookings) return false;
+    let slots: Awaited<ReturnType<BookingsService["slots"]>> = [];
+    try {
+      slots = await this.bookings.slots({ serviceId: d.serviceId, userId: d.staffId || undefined, days: d.bookingDays ?? 7 });
+    } catch (e) {
+      await this.addNote(flow, conversationId, `no pudo consultar la agenda: ${(e as Error).message}`).catch(() => undefined);
+      return false;
+    }
+    const picked = slots.slice(0, Math.min(10, d.bookingSlots ?? 6));
+    if (!picked.length) return false;
+    const rows = picked.map((x, i) => ({
+      id: `slot_${i + 1}`,
+      title: slotTitle(x.date, x.time).slice(0, 24),
+      description: `${formatBookingDay(x.date)}${x.staff?.name ? ` · con ${x.staff.name}` : ""}`.slice(0, 72),
+    }));
+    const offered: OfferedSlot[] = picked.map((x, i) => ({ id: rows[i]!.id, start: x.start, staffId: x.staff?.id ?? null, title: rows[i]!.title }));
+    vars.__slots = JSON.stringify(offered);
+    const text = this.interpolate(d.text, vars).trim() || "¿Qué horario te queda mejor?";
+    try {
+      await this.messaging.queueInteractive({ conversationId, body: text, buttons: [], list: { button: "Ver horarios", rows } }, MessageAuthor.AI);
+    } catch (e) {
+      this.logger.warn(`Horarios no enviados como lista en ${conversationId} (${(e as Error).message}); van como texto`);
+      await this.send(conversationId, `${text}\n\n${rows.map((r, i) => `${i + 1}. ${r.title}`).join("\n")}`);
+    }
+    return true;
   }
 
   // ── Recorrido del grafo ─────────────────────────────────────
@@ -791,6 +876,18 @@ export class FlowEngineService {
       if (node.type === "setField") {
         await this.setField(conversationId, node, vars);
         current = this.nextNodeId(flow.edges, node.id);
+        continue;
+      }
+
+      if (node.type === "booking") {
+        if (await this.offerSlots(flow, conversationId, node, vars)) {
+          sent = true;
+          await this.waitForAnswer(flow, conversationId, node, vars);
+          return;
+        }
+        // Sin horarios libres: solo vale «sin horarios» (la normal es «reservó»).
+        current = flow.edges.find((e) => e.source === node.id && e.sourceHandle === "none")?.target ?? null;
+        if (!current) deadEnd = "no hay horarios libres para la cita y «sin horarios» no tiene nada conectado";
         continue;
       }
 
@@ -970,6 +1067,8 @@ export class FlowEngineService {
         const c = d.cards?.find((x) => x.id === handle);
         return c ? `la tarjeta «${c.buttonTitle || c.text || "sin título"}» no tiene nada conectado` : "«otra respuesta» no tiene nada conectado";
       }
+      case "booking":
+        return handle === "none" ? "«sin horarios» de «Agendar cita» no tiene nada conectado" : "«otra respuesta» de «Agendar cita» no tiene nada conectado";
       default:
         return "su salida no tiene nada conectado";
     }
@@ -1937,6 +2036,21 @@ export class FlowEngineService {
 }
 
 type Hit = { flow: FlowRow; trigger: FlowTrigger };
+
+/** Un horario ofrecido en «Agendar cita» (se guarda en la sesión para reconocer el elegido). */
+interface OfferedSlot {
+  id: string;
+  start: string;
+  staffId: string | null;
+  title: string;
+}
+
+/** «jue, 10 dic · 10:00»: un horario en una opción de lista (hasta 24 caracteres). */
+function slotTitle(date: string, time: string): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const day = new Intl.DateTimeFormat("es", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(y, m - 1, d, 12)));
+  return `${day.replace(/\./g, "")} · ${time}`;
+}
 
 /** «Si no responde»: qué bloque esperaba y desde cuándo (si cambió algo después, no vale). */
 export interface AnswerTimeoutJob {

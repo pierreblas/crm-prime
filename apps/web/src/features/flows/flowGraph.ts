@@ -135,6 +135,7 @@ export function collectVariables(nodes: Node[]): string[] {
     if ((n.type === "askQuestion" || n.type === "buttons") && d.variable) out.add(d.variable);
     if (n.type === "http" && d.saveAs) out.add(d.saveAs);
     if (n.type === "setVar" && d.variable) out.add(d.variable);
+    if (n.type === "booking") out.add("cita");
   }
   return [...out];
 }
@@ -213,6 +214,9 @@ export function computeIssues(nodes: Node[], edges: Edge[]): Map<string, string[
       }
       case "setField":
         if (!d.fieldKey?.trim()) add(n.id, "Elige el campo a guardar");
+        break;
+      case "booking":
+        if (!d.serviceId) add(n.id, "Elige el servicio de la cita");
         break;
       case "setVar":
         if (!d.variable?.trim()) add(n.id, "Falta el nombre de la variable");
@@ -325,7 +329,10 @@ export function computeHints(nodes: Node[], edges: Edge[]): Map<string, string[]
         add(n.id, `${quoted(loose)} ${loose.length === 1 ? "no tiene" : "no tienen"} nada conectado: si el cliente ${loose.length === 1 ? "lo elige" : "los elige"}, el flujo termina sin responder.`);
       }
     }
-    const waits = n.type === "askQuestion" || n.type === "buttons" || n.type === "list" || (n.type === "carousel" && (d.cardMode ?? "reply") === "reply");
+    if (n.type === "booking" && !linked("none")) {
+      add(n.id, "«Sin horarios» no tiene nada conectado: si no hay horarios libres, el flujo termina sin responder.");
+    }
+    const waits = n.type === "askQuestion" || n.type === "buttons" || n.type === "list" || n.type === "booking" || (n.type === "carousel" && (d.cardMode ?? "reply") === "reply");
     if (waits && d.noReplyValue && d.noReplyValue > 0 && !linked("timeout")) {
       add(n.id, "«Si no responde» no tiene nada conectado: conéctalo al bloque que va si el cliente no contesta, o borra el tiempo.");
     }

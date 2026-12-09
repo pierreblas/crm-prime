@@ -25,6 +25,7 @@ export const flowNodeTypes = [
   "carousel", // carrusel de 2 a 10 tarjetas con imagen o video
   "sendEmail", // correo con una plantilla, desde un buzón de la empresa
   "setVar", // guardar un valor en una variable del flujo (sin preguntar)
+  "booking", // ofrecer horarios libres de un servicio y reservar el elegido
 ] as const;
 export type FlowNodeType = (typeof flowNodeTypes)[number];
 
@@ -166,6 +167,11 @@ export const flowNodeDataSchema = z.object({
   botId: z.string().nullable().optional(),
   tag: z.string().optional(),
   stageId: z.string().optional(),
+  // booking: el servicio, la persona (vacío = cualquiera), cuántos días mirar y cuántos horarios ofrecer.
+  serviceId: z.string().optional(),
+  staffId: z.string().optional(),
+  bookingDays: z.number().int().min(1).max(31).optional(),
+  bookingSlots: z.number().int().min(1).max(10).optional(),
   // action «notify»: a quién («assigned» = el responsable del chat) y qué le dice.
   notifyUserId: z.string().optional(),
   notifyText: z.string().max(500).optional(),
