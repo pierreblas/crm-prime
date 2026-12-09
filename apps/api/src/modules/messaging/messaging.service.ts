@@ -99,6 +99,8 @@ const WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Cuántas conversaciones anteriores del cliente se enseñan, y cuántos mensajes de cada una. */
 const EARLIER_CONVERSATIONS = 5;
 export const EARLIER_MESSAGES = 60;
+/** Cuántos mensajes trae la ventana del chat al abrirlo. */
+export const CHAT_MESSAGES = 200;
 /**
  * Baja de los mensajes que enviamos por iniciativa propia (difusiones,
  * seguimientos, flujos programados). Escrita o con el botón de una plantilla
@@ -2054,11 +2056,18 @@ export class MessagingService {
     };
   }
 
+  /**
+   * Los mensajes del chat, del más antiguo al más reciente. Con tope: los
+   * ÚLTIMOS. Hasta el 2026-12-07 eran los primeros, y en un chat largo (o con
+   * el historial que trae la coexistencia, que entra con su fecha original) lo
+   * nuevo dejaba de verse al abrirlo.
+   */
   async getMessages(conversationId: string): Promise<MessageDto[]> {
-    const rows = await this.prisma.message.findMany({
+    const latest = await this.prisma.message.findMany({
       where: { conversationId },
-      orderBy: { createdAt: "asc" },
-      take: 200,
+      // Del más reciente hacia atrás para quedarse con los últimos; el id desempata fechas iguales.
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: CHAT_MESSAGES,
       // Lo justo para pintar la cita, como en WhatsApp.
       include: {
         replyTo: { select: { id: true, content: true, note: true, type: true, direction: true } },
@@ -2066,7 +2075,7 @@ export class MessagingService {
         template: { select: { header: true } },
       },
     });
-    return rows.map((m) => this.toMessageDto(m));
+    return latest.reverse().map((m) => this.toMessageDto(m));
   }
 
   /**

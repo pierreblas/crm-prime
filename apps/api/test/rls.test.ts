@@ -3580,3 +3580,64 @@ test("los leads de formularios de Meta: SQL crudo solo ve, borra y escribe los d
     await ctx.runUnscoped("prueba: limpiar páginas y leads", () => prisma.metaPage.deleteMany({ where: { pageId: { in: [`pg_a_${suf}`, `pg_b_${suf}`] } } }));
   }
 });
+
+test("tras cerrar un chat, lo que se responde desde el celular y lo que escribe el cliente se ve en la bandeja", async () => {
+  const { MessagingService } = await import("../src/modules/messaging/messaging.service");
+  const { createPrismaService } = await import("../src/infra/prisma/prisma.service");
+  // El cliente de la base tal como lo arma la aplicación, con todas sus capas.
+  const db = createPrismaService();
+  const suf = String(Date.now()).slice(-7);
+  const orgId = `o_cl_${suf}`;
+  await ctx.runUnscoped("prueba: empresa del chat cerrado", () =>
+    prisma.organization.create({ data: { id: orgId, slug: `cl-${suf}`, name: "Cerrados" } }),
+  );
+  let channel: { id: string; orgId: string; connectedAt: Date } | null = null;
+  const svc = new MessagingService(
+    db,
+    { orgId: () => orgId } as any,
+    {} as any,
+    {} as any,
+    { resolveChannel: async () => channel } as any,
+    {} as any,
+    { emit: () => true } as any,
+    { emit: async () => undefined } as any,
+    {} as any,
+    { intakeFromWhatsapp: async () => undefined } as any,
+    {} as any,
+  );
+  try {
+    await ctx.runInOrg(orgId, async () => {
+      const conn = await db.whatsappConnection.create({
+        data: { orgId, phoneNumberId: `pn-cl-${suf}`, accessToken: "x", connectedAt: new Date(Date.now() - 86_400_000) },
+      });
+      channel = { id: conn.id, orgId, connectedAt: conn.connectedAt };
+      const carla = await db.user.create({ data: { orgId, email: `carla-${suf}@cerrados.test`, passwordHash: "x", name: "Carla", role: "AGENT" } });
+      const phone = `+51981${suf}`;
+      const base = { type: "TEXT" as any, channelPhoneNumberId: `pn-cl-${suf}` };
+
+      // El cliente escribe, lo atiende Carla y el chat se cierra.
+      await svc.handleInbound({ ...base, from: phone, waMessageId: `cl1-${suf}`, text: "Hola", timestampMs: Date.now() - 60_000 });
+      const first = await db.conversation.findFirstOrThrow({ where: { contact: { phone } } });
+      await svc.assignConversation(first.id, carla.id);
+      await svc.setStatus(first.id, "CLOSED" as any);
+
+      // Después se le escribe desde el WhatsApp del celular…
+      await svc.handleEcho({ ...base, to: phone, waMessageId: `cl2-${suf}`, text: "Hola, ¿te sirvió?", timestampMs: Date.now() - 2_000 });
+      // …y el cliente responde.
+      await svc.handleInbound({ ...base, from: phone, waMessageId: `cl3-${suf}`, text: "Sí, gracias", timestampMs: Date.now() - 1_000 });
+
+      const list = await svc.listConversations(carla.id, { filter: "all", reply: "all" } as any, "ADMIN");
+      const row = list.find((c) => c.contact.phone === phone);
+      assert.ok(row, "el chat tiene que estar en la bandeja");
+      assert.notEqual(row!.id, first.id, "es una conversación nueva: la cerrada no se reabre");
+      assert.equal(row!.assignedAgent?.id, carla.id, "sigue con quien lo atendía");
+      assert.deepEqual(
+        (await svc.getMessages(row!.id)).map((m) => m.content),
+        ["Hola, ¿te sirvió?", "Sí, gracias"],
+        "los dos mensajes, en el chat que se ve",
+      );
+    });
+  } finally {
+    await db.$disconnect();
+  }
+});
