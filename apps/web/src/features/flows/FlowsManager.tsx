@@ -2,14 +2,15 @@
 
 import { readableInk } from "@/lib/readable-ink";
 import { NavIcon } from "@/components/NavIcons";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { triggersShort } from "./flowShared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirmDialog } from "@/lib/confirm";
 import type { FlowSummary } from "@crm/shared";
-import { deleteFlow, fetchFlows, fetchPipeline } from "@/lib/bff";
+import { createFlow, deleteFlow, fetchFlow, fetchFlows, fetchPipeline } from "@/lib/bff";
 import { FlowBuilder } from "./FlowBuilder";
+import { duplicateFlowInput, flowExportFile, parseFlowImport } from "./flowTransfer";
 
 type View = { kind: "list" } | { kind: "edit"; id: string | null };
 
@@ -33,6 +34,42 @@ export function FlowsManager() {
       queryClient.invalidateQueries({ queryKey: ["flows"] });
     },
   });
+
+  // Duplicar e importar crean un flujo nuevo, inactivo: dos flujos con la misma
+  // palabra clave competirían por los mismos mensajes.
+  const duplicate = useMutation({
+    mutationFn: async (id: string) => createFlow(duplicateFlowInput(await fetchFlow(id))),
+    onSuccess: (f) => {
+      toast.success(`Creada «${f.name}», inactiva. Edítala y actívala cuando esté lista.`);
+      queryClient.invalidateQueries({ queryKey: ["flows"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const exportFlow = useMutation({
+    mutationFn: async (id: string) => {
+      const file = flowExportFile(await fetchFlow(id));
+      const url = URL.createObjectURL(new Blob([file.content], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = file.fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const importFlow = useMutation({
+    mutationFn: async (file: File) => {
+      const parsed = parseFlowImport(await file.text());
+      if (!parsed.ok) throw new Error(parsed.error);
+      return createFlow(parsed.input);
+    },
+    onSuccess: (f) => {
+      toast.success(`Importado «${f.name}», inactivo y para cualquier número. Revísalo antes de activarlo.`);
+      queryClient.invalidateQueries({ queryKey: ["flows"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const importInput = useRef<HTMLInputElement>(null);
 
   if (view.kind === "edit") {
     return (
@@ -65,9 +102,25 @@ export function FlowsManager() {
             conéctalos y define qué responde el bot en cada paso.
           </p>
         </div>
-        <button onClick={() => setView({ kind: "edit", id: null })} style={primary}>
-          + Nuevo flujo
-        </button>
+        <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+          <button onClick={() => importInput.current?.click()} style={ghost} disabled={importFlow.isPending} title="Crear un flujo desde un archivo descargado con «Exportar»">
+            {importFlow.isPending ? "Importando…" : "Importar"}
+          </button>
+          <input
+            ref={importInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) importFlow.mutate(file);
+            }}
+          />
+          <button onClick={() => setView({ kind: "edit", id: null })} style={primary}>
+            + Nuevo flujo
+          </button>
+        </div>
       </div>
 
       {isPending && <p style={muted}>Cargando…</p>}
@@ -79,6 +132,9 @@ export function FlowsManager() {
             key={f.id}
             flow={f}
             onEdit={() => setView({ kind: "edit", id: f.id })}
+            onDuplicate={() => duplicate.mutate(f.id)}
+            onExport={() => exportFlow.mutate(f.id)}
+            busy={(duplicate.isPending && duplicate.variables === f.id) || (exportFlow.isPending && exportFlow.variables === f.id)}
             onDelete={() => {
               void confirmDialog({
                 message: `¿Eliminar el flujo "${f.name}"?`,
@@ -105,10 +161,16 @@ export function FlowsManager() {
 function FlowRow({
   flow,
   onEdit,
+  onDuplicate,
+  onExport,
+  busy,
   onDelete,
 }: {
   flow: FlowSummary;
   onEdit: () => void;
+  onDuplicate: () => void;
+  onExport: () => void;
+  busy: boolean;
   onDelete: () => void;
 }) {
   return (
@@ -143,6 +205,12 @@ function FlowRow({
       </div>
       <button onClick={onEdit} style={ghost}>
         Editar
+      </button>
+      <button onClick={onDuplicate} style={ghost} disabled={busy} title="Crear una copia inactiva para editarla aparte">
+        Duplicar
+      </button>
+      <button onClick={onExport} style={ghost} disabled={busy} title="Descargar el flujo en un archivo para importarlo en otra cuenta">
+        Exportar
       </button>
       <button
         onClick={onDelete}

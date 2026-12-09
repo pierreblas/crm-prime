@@ -86,6 +86,12 @@ Además, en cualquier texto están siempre las del **contacto**: `{{nombre}}`, `
 - **Avisos**: cada bloque marca lo que le falta (texto, variable, URL…); el botón de avisos lista todos y te lleva al bloque. Con avisos, el flujo no se puede activar.
 - **Sugerencias** (la «i» en el bloque): una salida sin conectar por la que el flujo terminaría sin responder, como «En otro caso» de una Condición o un botón sin bloque detrás. No impiden activar el flujo, porque a veces es a propósito.
 
+## Duplicar, exportar e importar
+
+En la lista de flujos, cada uno tiene **Duplicar** (una copia para editarla aparte) y **Exportar** (descarga un archivo `.json`). **Importar**, arriba, crea un flujo desde ese archivo: sirve para pasar un flujo a otra cuenta de Driony o guardar una versión.
+
+La copia y el flujo importado nacen **inactivos**, para que no compitan con el original por las mismas palabras clave. El importado vale para cualquier número (el número de WhatsApp es de cada cuenta). Si viene de otra cuenta, revisa los bloques que apuntan a cosas propias de ella (plantillas, etapas, agentes, otros flujos): el editor los marca con un aviso.
+
 ## Asistente
 
 El botón **Asistente** construye o modifica el flujo a partir de una descripción en lenguaje natural («un menú con tres opciones: precios, soporte y hablar con alguien»). Lo que propone se aplica al lienzo y se puede deshacer.
