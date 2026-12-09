@@ -56,7 +56,7 @@ import {
   type AddRequest,
   type FlowActions,
 } from "./flowShared";
-import { autoLayout, collectVariables, computeIssues, findFreeSpot, placeAfter } from "./flowGraph";
+import { autoLayout, collectVariables, computeHints, computeIssues, findFreeSpot, placeAfter } from "./flowGraph";
 import { useFlowHistory, type Snapshot } from "./useFlowHistory";
 import { useResolvedTheme } from "@/components/ThemeSwitcher";
 import { contactFieldsOnly } from "@/lib/custom-fields";
@@ -444,6 +444,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
     () => [...issues.entries()].flatMap(([id, msgs]) => msgs.map((m) => ({ id, m }))),
     [issues],
   );
+  const hints = useMemo(() => computeHints(nodes, edges), [nodes, edges]);
   const variables = useMemo(() => collectVariables(nodes), [nodes]);
 
   // El grafo en el formato compartido, que es lo que entiende el asistente.
@@ -486,11 +487,12 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
       duplicateNode,
       deleteNode,
       issuesFor: (id) => issues.get(id) ?? [],
+      hintsFor: (id) => hints.get(id) ?? [],
       patchNode,
       triggers,
       stageName,
     };
-  }, [edges, removeEdge, duplicateNode, deleteNode, issues, patchNode, triggers, stageName]);
+  }, [edges, removeEdge, duplicateNode, deleteNode, issues, hints, patchNode, triggers, stageName]);
 
   // ── Guardar / volver ───────────────────────────────────────────
   const save = useMutation({
@@ -771,6 +773,7 @@ function Builder({ flowId, channels, bots, stages, agents, flows, onBack }: Prop
               flows={flows.filter((f) => f.id !== flowId)}
               variables={variables}
               issues={issues.get(selectedNode.id) ?? []}
+              hints={hints.get(selectedNode.id) ?? []}
               onChange={updateNodeData}
               onDelete={() => deleteNode(selectedNode.id)}
               onDuplicate={() => duplicateNode(selectedNode.id)}

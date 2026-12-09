@@ -21,7 +21,7 @@ import {
   type UtmKey,
 } from "@crm/shared";
 import { isWithinHours } from "../../common/utils/business-hours";
-import { fold } from "../../common/utils/fold";
+import { containsLoosely, equalsLoosely, fold, startsLoosely } from "../../common/utils/fold";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { findOrOpenConversation, withContactLock } from "../../infra/prisma/contact-lock";
@@ -438,7 +438,7 @@ export class FlowEngineService {
       this.logger.log(`Flujo "${flow.name}" no arranca en ${conversationId}: hay otro flujo a medias`);
       return false;
     }
-    await this.startFlow(flow, conversationId, await this.lastInboundText(conversationId), vars);
+    await this.startFlow(flow, conversationId, await this.lastInboundText(conversationId), vars, "event");
     return true;
   }
 
@@ -550,6 +550,8 @@ export class FlowEngineService {
     conversationId: string,
     lastText: string,
     vars: Vars = {},
+    /** Lo arrancó un mensaje del cliente (espera respuesta) o un evento (etiqueta, etapa, lead…). */
+    origin: "customer" | "event" = "customer",
   ): Promise<void> {
     await this.prisma.flowSession.upsert({
       where: { conversationId },
@@ -574,7 +576,10 @@ export class FlowEngineService {
       : (flow.nodes[0]?.id ?? null);
     this.logger.log(`Flujo "${flow.name}" iniciado en ${conversationId}`);
     try {
-      await this.walk(flow, conversationId, firstId, lastText, { ...vars });
+      await this.walk(flow, conversationId, firstId, lastText, { ...vars }, {
+        fromCustomer: origin === "customer",
+        deadEnd: firstId ? undefined : "«Inicio» no está conectado a ningún bloque",
+      });
     } catch (e) {
       // Un bloque que falla (p. ej. un mensaje fuera de la ventana de 24 h)
       // no deja la sesión colgada en "running": queda parada, en el log y,
@@ -615,20 +620,15 @@ export class FlowEngineService {
         delete vars.__retries;
         if (node.data.variable) vars[node.data.variable] = check.value;
       }
-      if (node?.type === "buttons" || node?.type === "list") {
-        const handle = this.matchButton(node, inbound);
+      if (node?.type === "buttons" || node?.type === "list" || node?.type === "carousel") {
+        const handle = node.type === "carousel" ? this.matchCard(node, inbound) : this.matchButton(node, inbound);
         if (node.data.variable) vars[node.data.variable] = text;
-        await this.walk(flow, conversationId, this.nextNodeId(flow.edges, node.id, handle), text, vars);
-        return;
-      }
-      if (node?.type === "carousel") {
-        const handle = this.matchCard(node, inbound);
-        if (node.data.variable) vars[node.data.variable] = text;
-        await this.walk(flow, conversationId, this.nextNodeId(flow.edges, node.id, handle), text, vars);
+        const next = this.nextNodeId(flow.edges, node.id, handle);
+        await this.walk(flow, conversationId, next, text, vars, { fromCustomer: true, deadEnd: next ? undefined : this.exitLabel(node, handle) });
         return;
       }
       const nextId = node ? this.nextNodeId(flow.edges, node.id) : null;
-      await this.walk(flow, conversationId, nextId, text, vars);
+      await this.walk(flow, conversationId, nextId, text, vars, { fromCustomer: true });
     } catch (e) {
       await this.stopped(flow, conversationId, vars, e);
     }
@@ -680,7 +680,7 @@ export class FlowEngineService {
       if (byId) return byId.id;
     }
     const t = fold(inbound.text);
-    const byTitle = t ? buttons.find((b) => fold(b.title) === t) : undefined;
+    const byTitle = t ? buttons.find((b) => equalsLoosely(inbound.text, b.title)) : undefined;
     if (byTitle) return byTitle.id;
     const n = byNumber ? Number.parseInt(t, 10) : NaN;
     if (n >= 1 && buttons[n - 1]) return buttons[n - 1]!.id;
@@ -694,7 +694,7 @@ export class FlowEngineService {
       if (byId) return byId.id;
     }
     const t = fold(inbound.text);
-    const byTitle = t ? cards.find((c) => fold(c.buttonTitle ?? "") === t || fold(c.text ?? "") === t) : undefined;
+    const byTitle = t ? cards.find((c) => (c.buttonTitle && equalsLoosely(inbound.text, c.buttonTitle)) || (c.text && equalsLoosely(inbound.text, c.text))) : undefined;
     if (byTitle) return byTitle.id;
     const n = byNumber ? Number.parseInt(t, 10) : NaN;
     if (n >= 1 && cards[n - 1]) return cards[n - 1]!.id;
@@ -717,9 +717,10 @@ export class FlowEngineService {
     startId: string | null,
     lastText: string,
     vars: Vars,
+    opts: WalkOptions = {},
   ): Promise<void> {
     // Lo que cambie en las oportunidades queda firmado con este flujo.
-    return runAsActor(`flow:${flow.id}`, () => this.walkGraph(flow, conversationId, startId, lastText, vars));
+    return runAsActor(`flow:${flow.id}`, () => this.walkGraph(flow, conversationId, startId, lastText, vars, opts));
   }
 
   private async walkGraph(
@@ -728,9 +729,15 @@ export class FlowEngineService {
     startId: string | null,
     lastText: string,
     vars: Vars,
+    opts: WalkOptions = {},
   ): Promise<void> {
     let current = startId;
     let steps = 0;
+    // Si el cliente escribió y el flujo acaba en una salida sin conectar sin
+    // haberle dicho nada, el chat se queda en silencio: queda una nota que dice
+    // dónde (antes no quedaba rastro y no se sabía por qué «no mandaba»).
+    let sent = opts.alreadySent ?? false;
+    let deadEnd: string | null = startId ? null : (opts.deadEnd ?? null);
 
     while (current && steps < MAX_STEPS) {
       steps++;
@@ -744,6 +751,7 @@ export class FlowEngineService {
 
       if (node.type === "sendMessage") {
         await this.sendMessageNode(conversationId, node, vars);
+        sent = true;
         current = this.nextNodeId(flow.edges, node.id);
         continue;
       }
@@ -763,6 +771,7 @@ export class FlowEngineService {
 
       if (node.type === "carousel") {
         await this.sendCarousel(conversationId, node, vars);
+        sent = true;
         // Con enlaces no hay nada que esperar: sigue. Con respuestas, espera la elección.
         if ((node.data.cardMode ?? "reply") === "url") {
           current = this.nextNodeId(flow.edges, node.id);
@@ -795,18 +804,22 @@ export class FlowEngineService {
       }
 
       if (node.type === "split") {
-        current = this.nextNodeId(flow.edges, node.id, this.pickSplit(node));
+        const handle = this.pickSplit(node);
+        current = this.nextNodeId(flow.edges, node.id, handle);
+        if (!current) deadEnd = this.exitLabel(node, handle);
         continue;
       }
 
       if (node.type === "schedule") {
         const inside = node.data.hours ? isWithinHours(node.data.hours) : true;
         current = this.nextNodeId(flow.edges, node.id, inside ? "in" : "out");
+        if (!current) deadEnd = this.exitLabel(node, inside ? "in" : "out");
         continue;
       }
 
       if (node.type === "sendTemplate") {
         await this.sendTemplate(flow, conversationId, node, vars);
+        sent = true;
         current = this.nextNodeId(flow.edges, node.id);
         continue;
       }
@@ -828,6 +841,7 @@ export class FlowEngineService {
         const ctx = await this.condCtx(conversationId, lastText, vars);
         const handle = this.evalCondition(node, ctx);
         current = this.nextNodeId(flow.edges, node.id, handle);
+        if (!current) deadEnd = this.exitLabel(node, handle);
         continue;
       }
 
@@ -892,7 +906,7 @@ export class FlowEngineService {
         const firstId = start
           ? this.nextNodeId(target.edges, start.id)
           : (target.nodes[0]?.id ?? null);
-        await this.walk(target, conversationId, firstId, lastText, vars);
+        await this.walk(target, conversationId, firstId, lastText, vars, { ...opts, alreadySent: sent });
         return;
       }
 
@@ -901,6 +915,36 @@ export class FlowEngineService {
 
     // Fin del flujo (sin más nodos): completado.
     await this.persist(conversationId, null, vars, "completed");
+    if (opts.fromCustomer && !sent && deadEnd) {
+      await this.addNote(flow, conversationId, `terminó sin responder al cliente: ${deadEnd}.`).catch(() => undefined);
+    }
+  }
+
+  /** Cómo se llama una salida de un bloque, para decir en una nota dónde terminó el flujo. */
+  private exitLabel(node: FlowNode, handle: string): string {
+    const d = node.data;
+    switch (node.type) {
+      case "condition": {
+        if (handle === "else") return "«en otro caso» de la condición no tiene nada conectado";
+        const b = d.branches?.find((x) => x.id === handle);
+        return `la rama «${b?.label?.trim() || "sin nombre"}» de la condición no tiene nada conectado`;
+      }
+      case "split":
+        return `la variante «${d.splits?.find((x) => x.id === handle)?.label?.trim() || handle}» de «Dividir al azar» no tiene nada conectado`;
+      case "schedule":
+        return `la salida «${handle === "in" ? "en horario" : "fuera de horario"}» no tiene nada conectado`;
+      case "buttons":
+      case "list": {
+        const b = d.buttons?.find((x) => x.id === handle);
+        return b ? `la opción «${b.title}» no tiene nada conectado` : "«otra respuesta» no tiene nada conectado";
+      }
+      case "carousel": {
+        const c = d.cards?.find((x) => x.id === handle);
+        return c ? `la tarjeta «${c.buttonTitle || c.text || "sin título"}» no tiene nada conectado` : "«otra respuesta» no tiene nada conectado";
+      }
+      default:
+        return "su salida no tiene nada conectado";
+    }
   }
 
   // Reanuda un flujo tras vencer un bloque "Esperar". `run` es el arranque que
@@ -1432,6 +1476,16 @@ export class FlowEngineService {
     const actualRaw = this.fieldValue(r, ctx);
     const actual = fold(actualRaw);
     const options = expected.split(",").map((x) => x.trim()).filter(Boolean);
+    // El mensaje del cliente, además, sin signos: «¡Hola! ¿qué tal?» empieza
+    // por «hola» y «Sí!» es «sí». Las comas siguen separando opciones.
+    const looseOptions = expectedRaw.split(",").map((x) => x.trim()).filter(Boolean);
+    if (r.field === "message" && looseOptions.length) {
+      if (r.op === "contains") return looseOptions.some((k) => containsLoosely(actualRaw, k));
+      if (r.op === "not_contains") return !looseOptions.some((k) => containsLoosely(actualRaw, k));
+      if (r.op === "equals") return looseOptions.some((k) => equalsLoosely(actualRaw, k));
+      if (r.op === "not_equals") return !looseOptions.some((k) => equalsLoosely(actualRaw, k));
+      if (r.op === "starts_with") return looseOptions.some((k) => startsLoosely(actualRaw, k));
+    }
     const num = (s: string) => Number(s.replace(",", "."));
     switch (r.op) {
       case "contains":
@@ -1667,10 +1721,9 @@ export class FlowEngineService {
   private async keywordHit(channelId: string | null, text: string, ctx: () => Promise<CondCtx>): Promise<Hit | null> {
     const t = fold(text);
     if (!t) return null;
-    const said = (k: FlowTrigger) => k.keywords.some((w) => {
-      const f = fold(w);
-      return !!f && t.includes(f);
-    });
+    // Sin tildes, mayúsculas ni signos: la frase de un anuncio vale aunque el
+    // cliente la edite o la escriba sin «¡ !».
+    const said = (k: FlowTrigger) => k.keywords.some((w) => containsLoosely(text, w));
     return this.firstPassing(await this.candidates(channelId, "keyword", said), ctx);
   }
 
@@ -1697,6 +1750,16 @@ export class FlowEngineService {
 }
 
 type Hit = { flow: FlowRow; trigger: FlowTrigger };
+
+/** Cómo se recorre un tramo del flujo. */
+interface WalkOptions {
+  /** Lo pidió un mensaje del cliente: si termina sin decirle nada, queda nota. */
+  fromCustomer?: boolean;
+  /** Ya se le respondió algo en este arranque (al saltar a otro flujo). */
+  alreadySent?: boolean;
+  /** Por qué no hay bloque por el que empezar, si no lo hay. */
+  deadEnd?: string;
+}
 
 /** Lo que pasó, para comprobar al vencer la espera que sigue valiendo. */
 interface TriggerEvent {

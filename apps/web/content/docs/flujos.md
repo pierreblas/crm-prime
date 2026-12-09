@@ -16,7 +16,7 @@ Cada disparador tiene cuatro partes:
 | Disparador | Cuándo | Filtro |
 |---|---|---|
 | **Al iniciar un chat** | Empieza una conversación nueva: el primer mensaje de un contacto, o el primero después de cerrar su chat anterior. No se dispara con cada mensaje de un chat abierto: para eso, «Por palabra clave». Si ese primer mensaje trae una palabra clave de otro flujo, arranca ese. | — |
-| **Por palabra clave** | Un mensaje del contacto contiene alguna de las palabras, sin importar tildes ni mayúsculas: «informacion» vale por «Información». Tiene prioridad sobre «Al iniciar un chat». | Palabras separadas por comas. |
+| **Por palabra clave** | Un mensaje del contacto contiene alguna de las palabras, sin importar tildes, mayúsculas ni signos: «informacion» vale por «Información» y «Hola, deseo información» por «¡Hola! Deseo información». Para la frase de un anuncio, mejor una palabra corta y única («MUNA VITAL») que la frase entera: si la persona la edita, una palabra suelta sigue coincidiendo. Tiene prioridad sobre «Al iniciar un chat». | Palabras separadas por comas. |
 | **Llega un mensaje del cliente** | Con cada mensaje que escribe (sin palabras concretas), como mucho una vez cada cierto tiempo por conversación. Pensado para usar con condiciones. | Pausa entre disparos (por defecto, 1 día). |
 | **Llega desde un anuncio** | La conversación nace de un anuncio Click to WhatsApp de Meta. Tiene prioridad sobre «Al iniciar un chat». | — |
 | **Nuevo lead de Meta Ads (formulario)** | Entra un lead de un formulario de Meta Lead Ads ([Meta Ads](/docs/meta-ads)). | Nombres de formulario; vacío = todos. |
@@ -37,6 +37,7 @@ Cuatro cosas a tener en cuenta:
 - Si en esa conversación ya hay un flujo a medias (esperando una respuesta o un «Esperar»), un disparador por evento (etiqueta, etapa, lead…) no lo interrumpe: se registra en el log y no arranca. Una **palabra clave** sí: si el cliente escribe la de otro flujo en vez de contestar, arranca ese flujo. La de su mismo flujo, mientras contesta a su pregunta, cuenta como respuesta.
 - Una pregunta o un menú **sin contestar en 24 h** se da por abandonado: lo que escriba después el cliente ya no se toma como su respuesta y otros flujos pueden arrancar. Si pulsa un botón de ese menú, sigue valiendo.
 - **Si un flujo se detiene por un error** (un mensaje normal a alguien que lleva más de 24 h sin escribir, una plantilla que Meta rechaza), queda una **nota interna en el chat** con el motivo, para saber por qué no siguió.
+- **Si el cliente escribe y el flujo no le responde nada** porque termina en una salida sin conectar (la rama «En otro caso» de una Condición, un botón o una variante sin bloque detrás), queda una **nota interna en el chat** que dice cuál. El editor ya lo sugiere en el bloque.
 
 Cada flujo puede aplicar a **un número** o a todos, y hay que marcarlo **Activo** para que corra. Un flujo con avisos no se puede activar hasta corregirlos.
 
@@ -50,7 +51,7 @@ Cada flujo puede aplicar a **un número** o a todos, y hay que marcarlo **Activo
 | **Carrusel** | De **2 a 10 tarjetas** deslizables, cada una con una **imagen o un video**, un texto corto (160 caracteres) y un botón. Con botón de *respuesta*, cada tarjeta es una salida del bloque (vale también escribir su número); con botón de *enlace*, abre tu web y el flujo sigue. Solo dentro de la ventana de 24 h; fuera de ella va como texto. |
 | **Enviar plantilla** | Una plantilla aprobada por Meta. Es la única forma de escribirle a quien no te ha escrito o lleva más de 24 h sin hacerlo. En el panel eliges el valor de cada variable (`{{1}}` o `{{nombre}}`): el nombre o el teléfono del contacto, o un texto, que puede llevar variables del flujo. Sin tocarla, la primera es el nombre del contacto. |
 | **Preguntar y guardar** | Envía una pregunta, espera la respuesta y la guarda en una variable. Puede exigir que sea un teléfono, un correo, un número o un patrón; si no lo es, repite la pregunta hasta N intentos y luego sigue por la salida *si no es válida*. |
-| **Condición** | Ramifica por reglas. Cada rama es una salida con una o varias condiciones (todas o alguna) sobre: el **mensaje** del cliente (contiene, es igual, empieza por, regex, vacío…), una **variable**, el **contacto** (nombre, teléfono, campos personalizados, etiqueta, fuente), la **conversación** (estado, asignada a, modo de IA, número de WhatsApp, si es su primer mensaje, cuántos mensajes lleva) o la **etapa** de su oportunidad. *En otro caso* es la salida por defecto. Gana la primera rama que se cumple, en orden. |
+| **Condición** | Ramifica por reglas. Cada rama es una salida con una o varias condiciones (todas o alguna) sobre: el **mensaje** del cliente (contiene, es igual, empieza por, regex, vacío…; sin mirar tildes, mayúsculas ni signos), una **variable**, el **contacto** (nombre, teléfono, campos personalizados, etiqueta, fuente), la **conversación** (estado, asignada a, modo de IA, número de WhatsApp, si es su primer mensaje, cuántos mensajes lleva) o la **etapa** de su oportunidad. *En otro caso* es la salida por defecto. Gana la primera rama que se cumple, en orden. |
 | **Acción** | Pasar al agente de IA, pasar a humano, poner o quitar una etiqueta, mover en el embudo o crear una oportunidad en una etapa (si ya tiene una abierta en ese embudo, no se duplica). |
 | **Horario** | Dos salidas: *en horario* y *fuera de horario*, según los días y horas que marques (con su zona horaria). |
 | **Dividir al azar** | Reparte a cada contacto entre varias variantes según su peso (A/B de mensajes, reparto entre vendedores). |
@@ -78,7 +79,8 @@ Las crean los bloques **Preguntar y guardar** y **Petición HTTP** (*guardar res
 - **Paleta**: clic para añadir en el centro, o arrastra al lienzo.
 - **Conectar a mano**: arrastra desde el punto ● de una salida hasta la entrada de otro bloque. Una salida solo puede tener una conexión.
 - **Deshacer / rehacer** (Ctrl+Z / Ctrl+Shift+Z), **duplicar** (Ctrl+D), **eliminar** (Supr), **guardar** (Ctrl+S) y **Ordenar**, que recoloca todo por niveles.
-- **Avisos**: cada bloque marca lo que le falta (texto, variable, URL…); el botón de avisos lista todos y te lleva al bloque.
+- **Avisos**: cada bloque marca lo que le falta (texto, variable, URL…); el botón de avisos lista todos y te lleva al bloque. Con avisos, el flujo no se puede activar.
+- **Sugerencias** (la «i» en el bloque): una salida sin conectar por la que el flujo terminaría sin responder, como «En otro caso» de una Condición o un botón sin bloque detrás. No impiden activar el flujo, porque a veces es a propósito.
 
 ## Asistente
 

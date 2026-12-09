@@ -267,3 +267,61 @@ export function computeIssues(nodes: Node[], edges: Edge[]): Map<string, string[
   }
   return issues;
 }
+
+/** Los bloques a los que se llega desde Inicio. */
+function reachableFromStart(edges: Edge[]): Set<string> {
+  const out = new Map<string, string[]>();
+  for (const e of edges) out.set(e.source, [...(out.get(e.source) ?? []), e.target]);
+  const seen = new Set<string>();
+  const stack = ["start"];
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    for (const t of out.get(id) ?? []) stack.push(t);
+  }
+  return seen;
+}
+
+/** «A», «A» y «B», «A», «B» y «C». */
+function quoted(names: string[]): string {
+  const q = names.map((n) => `«${n}»`);
+  return q.length > 1 ? `${q.slice(0, -1).join(", ")} y ${q.at(-1)}` : (q[0] ?? "");
+}
+
+/**
+ * Sugerencias por bloque: salidas sin conectar por las que el flujo termina
+ * sin responder. No impiden activar el flujo (a veces es a propósito), pero
+ * se enseñan en el bloque. Mismo criterio que el motor: una salida sin
+ * conectar va por «en otro caso» / «otra respuesta» si esa sí lo está.
+ */
+export function computeHints(nodes: Node[], edges: Edge[]): Map<string, string[]> {
+  const hints = new Map<string, string[]>();
+  const reachable = reachableFromStart(edges);
+  const add = (id: string, msg: string) => hints.set(id, [...(hints.get(id) ?? []), msg]);
+  for (const n of nodes) {
+    if (!reachable.has(n.id)) continue;
+    const d = n.data as FlowNodeData;
+    const out = edges.filter((e) => e.source === n.id);
+    const linked = (handle: string) => out.some((e) => e.sourceHandle === handle);
+    // Lo que el motor usa cuando la salida pedida no está conectada.
+    const fallback = out.some((e) => e.sourceHandle === "else" || !e.sourceHandle);
+    if (n.type === "condition" && !fallback) {
+      add(n.id, "«En otro caso» no tiene nada conectado: si el mensaje no cumple ninguna rama, el flujo termina aquí sin responder.");
+    }
+    if ((n.type === "buttons" || n.type === "list" || (n.type === "carousel" && (d.cardMode ?? "reply") === "reply")) && !fallback) {
+      const loose =
+        n.type === "carousel"
+          ? (d.cards ?? []).filter((c) => !linked(c.id)).map((c, i) => c.buttonTitle?.trim() || c.text?.trim() || `tarjeta ${i + 1}`)
+          : (d.buttons ?? []).filter((b) => b.title.trim() && !linked(b.id)).map((b) => b.title.trim());
+      if (loose.length) {
+        add(n.id, `${quoted(loose)} ${loose.length === 1 ? "no tiene" : "no tienen"} nada conectado: si el cliente ${loose.length === 1 ? "lo elige" : "los elige"}, el flujo termina sin responder.`);
+      }
+    }
+    if (n.type === "split" && !fallback) {
+      const loose = (d.splits ?? []).filter((s) => s.weight > 0 && !linked(s.id)).map((s) => s.label?.trim() || s.id);
+      for (const name of loose) add(n.id, `La variante «${name}» no tiene nada conectado: a quien le toque, el flujo termina ahí.`);
+    }
+  }
+  return hints;
+}

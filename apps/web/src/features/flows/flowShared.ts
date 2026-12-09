@@ -400,6 +400,8 @@ export interface FlowActions {
   duplicateNode: (nodeId: string) => void;
   deleteNode: (nodeId: string) => void;
   issuesFor: (nodeId: string) => string[];
+  /** Sugerencias del bloque (no impiden activar): salidas sin conectar que terminan el flujo. */
+  hintsFor: (nodeId: string) => string[];
   /** Edición en el propio bloque (texto, botones…). */
   patchNode: (nodeId: string, patch: Partial<FlowNodeData>) => void;
   /** Disparadores del flujo: el bloque «Inicio» los enseña. */

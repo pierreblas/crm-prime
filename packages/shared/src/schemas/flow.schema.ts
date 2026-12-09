@@ -283,8 +283,8 @@ export const flowTriggerSchema = z.object({
   id: z.string().min(1).max(40),
   // «manual» no es un disparador: un flujo sin ninguno ya es «solo desde el embudo».
   type: z.enum(flowTriggerTypes).exclude(["manual"]),
-  /** keyword: palabras que lo disparan. */
-  keywords: z.array(z.string().trim().min(1).max(60)).max(30).default([]),
+  /** keyword: palabras que lo disparan. Hasta 200 caracteres: cabe la frase de un anuncio. */
+  keywords: z.array(z.string().trim().min(1).max(200)).max(30).default([]),
   config: flowTriggerConfigSchema.default(EMPTY_TRIGGER_CONFIG),
   /**
    * Condiciones que también tienen que cumplirse (etiquetas, etapa,

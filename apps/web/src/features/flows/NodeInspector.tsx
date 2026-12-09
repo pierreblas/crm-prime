@@ -89,6 +89,7 @@ export function NodeInspector({
   flows,
   variables,
   issues,
+  hints = [],
   onChange,
   onDelete,
   onDuplicate,
@@ -112,6 +113,8 @@ export function NodeInspector({
   variables: string[];
   /** Avisos de este bloque (lo que falta para que funcione). */
   issues: string[];
+  /** Sugerencias (no impiden activar): salidas sin conectar que terminan el flujo sin responder. */
+  hints?: string[];
   onChange: (data: FlowNodeData) => void;
   onDelete: () => void;
   onDuplicate: () => void;
@@ -145,6 +148,19 @@ export function NodeInspector({
           </>
         )}
       </div>
+
+      {hints.length > 0 && (
+        <div style={hintBox} data-hints>
+          {hints.map((h) => (
+            <div key={h} style={{ display: "flex", gap: 6, alignItems: "flex-start" }}>
+              <span style={{ flexShrink: 0, marginTop: 1 }}>
+                <NavIcon name="question" size={13} />
+              </span>
+              {h}
+            </div>
+          ))}
+        </div>
+      )}
 
       {issues.length > 0 && (
         <div style={issueBox}>
@@ -1171,6 +1187,18 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 const hint: React.CSSProperties = { color: "var(--muted)", fontSize: 12, margin: "6px 0 0", lineHeight: 1.45 };
+
+const hintBox: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 6,
+  padding: "8px 10px",
+  borderRadius: "var(--r-sm)",
+  border: "1px dashed var(--warning-border)",
+  color: "var(--ink-dim)",
+  fontSize: 12.5,
+  lineHeight: 1.4,
+};
 
 const issueBox: React.CSSProperties = {
   display: "flex",

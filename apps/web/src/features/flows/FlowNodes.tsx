@@ -146,6 +146,7 @@ function Shell({
   const actions = useContext(FlowActionsContext);
   const meta = NODE_META[type];
   const issues = actions?.issuesFor(id) ?? [];
+  const hints = actions?.hintsFor(id) ?? [];
   // Mientras se arrastra una conexión desde otro bloque, este entero es un
   // destino válido: basta soltar encima, sin apuntar al punto de entrada.
   const connection = useConnection();
@@ -181,6 +182,12 @@ function Shell({
       {issues.length > 0 && (
         <span style={issueDot} title={issues.join("\n")}>
           !
+        </span>
+      )}
+      {/* Sugerencia (no bloquea): una salida suelta por la que el flujo termina sin responder. */}
+      {issues.length === 0 && hints.length > 0 && (
+        <span style={hintDot} title={hints.join("\n")} data-hint>
+          i
         </span>
       )}
       {children}
@@ -868,4 +875,13 @@ const issueDot: React.CSSProperties = {
   boxShadow: "0 1px 4px rgb(var(--shadow-rgb) / 0.4)",
   cursor: "help",
   zIndex: 6,
+};
+
+const hintDot: React.CSSProperties = {
+  ...issueDot,
+  background: "var(--surface-2)",
+  color: "var(--warning)",
+  border: "1px solid var(--warning-border)",
+  fontStyle: "italic",
+  fontFamily: "Georgia, serif",
 };
