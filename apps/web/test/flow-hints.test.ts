@@ -52,3 +52,12 @@ test("una variante de «Dividir al azar» sin conectar también se sugiere", () 
 test("un bloque al que no se llega desde Inicio no suma sugerencias (ya tiene su aviso)", () => {
   assert.equal(computeHints([node("start", "start"), condition], []).has("c"), false);
 });
+
+test("«si no responde» con tiempo pero sin conectar: sugerencia; conectado, nada", () => {
+  const q = node("q", "askQuestion", { text: "¿Tu correo?", variable: "correo", noReplyValue: 2, noReplyUnit: "hours" });
+  const m = node("m", "sendMessage", { text: "Gracias" });
+  const loose = computeHints([node("start", "start"), q, m], [edge("start", "q"), edge("q", "m")]).get("q") ?? [];
+  assert.match(loose.join(" "), /«Si no responde» no tiene nada conectado/);
+  const n = node("n", "sendMessage", { text: "¿Sigues ahí?" });
+  assert.equal(computeHints([node("start", "start"), q, m, n], [edge("start", "q"), edge("q", "m"), edge("q", "n", "timeout")]).has("q"), false);
+});

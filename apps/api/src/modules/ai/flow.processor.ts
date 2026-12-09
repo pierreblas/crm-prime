@@ -4,7 +4,7 @@ import { QUEUE_FLOW } from "../../infra/queue/queue.constants";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { runUnscoped } from "../../infra/tenant/tenant.context";
 import { runJobInOrg } from "../../infra/tenant/job-org";
-import { FlowEngineService, type DelayedTriggerJob } from "./flow-engine.service";
+import { FlowEngineService, type AnswerTimeoutJob, type DelayedTriggerJob } from "./flow-engine.service";
 import { StageAutomationsService, type StageDelayedJob, type StageNoReplyJob } from "./stage-automations.service";
 
 interface FlowResumeJob {
@@ -52,6 +52,12 @@ export class FlowProcessor extends WorkerHost {
     if (job.name === "stage_enter_delay" || job.name === "stage_apply") {
       const data = job.data as StageDelayedJob;
       await runJobInOrg("automatización de etapa", data.orgId, () => this.stageAutomations.checkStillInStage(data));
+      return;
+    }
+    // «Si no responde» de una pregunta, unos botones, una lista o un carrusel.
+    if (job.name === "answer_timeout") {
+      const data = job.data as unknown as AnswerTimeoutJob;
+      await runJobInOrg("flujo sin respuesta", data.orgId, () => this.engine.answerTimeout(data));
       return;
     }
     const resume = job.data as FlowResumeJob;

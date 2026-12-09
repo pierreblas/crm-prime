@@ -326,6 +326,13 @@ export interface NodeOutput {
  */
 export function outputsOf(type: string | undefined, data: FlowNodeData | undefined): NodeOutput[] {
   const d = data ?? {};
+  const base = baseOutputsOf(type, d);
+  // «si no responde»: en los bloques que esperan respuesta, si tienen un tiempo puesto.
+  const waits = type === "askQuestion" || type === "buttons" || type === "list" || (type === "carousel" && (d.cardMode ?? "reply") === "reply");
+  return waits && d.noReplyValue && d.noReplyValue > 0 ? [...base, { id: "timeout", label: "si no responde" }] : base;
+}
+
+function baseOutputsOf(type: string | undefined, d: FlowNodeData): NodeOutput[] {
   switch (type) {
     case "condition":
       return [

@@ -307,6 +307,42 @@ export function NodeInspector({
         </>
       )}
 
+      {(node.type === "askQuestion" || node.type === "buttons" || node.type === "list" || (node.type === "carousel" && (data.cardMode ?? "reply") === "reply")) && (
+        <Field label="Si no responde (opcional)">
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              type="number"
+              min={1}
+              style={{ ...input, flex: 1 }}
+              value={data.noReplyValue ?? ""}
+              placeholder="Sin plazo"
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                patch({ noReplyValue: v > 0 ? Math.floor(v) : undefined, noReplyUnit: data.noReplyUnit ?? "hours" });
+              }}
+              aria-label="Tiempo sin responder"
+            />
+            <select
+              style={{ ...input, width: 120 }}
+              value={data.noReplyUnit ?? "hours"}
+              onChange={(e) => patch({ noReplyUnit: e.target.value as FlowNodeData["noReplyUnit"] })}
+              aria-label="Unidad"
+            >
+              {(["minutes", "hours", "days"] as const).map((u) => (
+                <option key={u} value={u}>
+                  {DELAY_UNIT_LABELS[u].name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <p style={hint}>
+            Con un tiempo aparece la salida «si no responde»: conéctala a lo que va si el cliente no contesta en ese
+            plazo (por ejemplo, «¿Sigues ahí?»). Si escribe otra cosa, ya no cuenta como sin respuesta. Pasadas 24 h,
+            WhatsApp solo deja escribirle con una plantilla.
+          </p>
+        </Field>
+      )}
+
       {node.type === "setVar" && (
         <>
           <Field label="Nombre de la variable">

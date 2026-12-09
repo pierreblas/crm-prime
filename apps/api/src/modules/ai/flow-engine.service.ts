@@ -624,7 +624,8 @@ export class FlowEngineService {
             vars.__retries = String(tries);
             const retry = node.data.retryText?.trim() || RETRY_TEXT[node.data.validate ?? "any"]!;
             await this.send(conversationId, this.interpolate(retry, vars));
-            await this.persist(conversationId, node.id, vars, "running");
+            // Contestó (mal): el plazo de «si no responde» vuelve a empezar.
+            await this.waitForAnswer(flow, conversationId, node, vars);
             return;
           }
           delete vars.__retries;
@@ -775,13 +776,13 @@ export class FlowEngineService {
       if (node.type === "buttons") {
         await this.sendButtons(conversationId, node, vars);
         // Esperar a que pulse (o escriba): persistir el nodo actual y parar.
-        await this.persist(conversationId, node.id, vars, "running");
+        await this.waitForAnswer(flow, conversationId, node, vars);
         return;
       }
 
       if (node.type === "list") {
         await this.sendList(conversationId, node, vars);
-        await this.persist(conversationId, node.id, vars, "running");
+        await this.waitForAnswer(flow, conversationId, node, vars);
         return;
       }
 
@@ -793,7 +794,7 @@ export class FlowEngineService {
           current = this.nextNodeId(flow.edges, node.id);
           continue;
         }
-        await this.persist(conversationId, node.id, vars, "running");
+        await this.waitForAnswer(flow, conversationId, node, vars);
         return;
       }
 
@@ -855,7 +856,7 @@ export class FlowEngineService {
       if (node.type === "askQuestion") {
         await this.send(conversationId, this.interpolate(node.data.text, vars));
         // Esperar la respuesta: persistir el nodo actual y parar.
-        await this.persist(conversationId, node.id, vars, "running");
+        await this.waitForAnswer(flow, conversationId, node, vars);
         return;
       }
 
@@ -1000,6 +1001,49 @@ export class FlowEngineService {
       text,
       { ...((session.variables as Vars | null) ?? {}) },
     );
+  }
+
+  /**
+   * Se pone a esperar la respuesta en este bloque. Si tiene «si no responde»
+   * con tiempo y conectada, programa ese aviso: al vencer, si sigue esperando
+   * aquí sin cambios, el flujo sigue por esa salida (answerTimeout).
+   */
+  private async waitForAnswer(flow: FlowRow, conversationId: string, node: FlowNode, vars: Vars): Promise<void> {
+    await this.persist(conversationId, node.id, vars, "running");
+    const ms = delayToMs(node.data.noReplyValue, node.data.noReplyUnit);
+    if (!ms || !flow.edges.some((e) => e.source === node.id && e.sourceHandle === "timeout")) return;
+    const s = await this.prisma.flowSession.findUnique({ where: { conversationId }, select: { startedAt: true, updatedAt: true } });
+    const job: AnswerTimeoutJob = {
+      conversationId,
+      orgId: currentOrgId() ?? undefined,
+      nodeId: node.id,
+      run: s?.startedAt?.toISOString(),
+      since: s?.updatedAt ? new Date(s.updatedAt).toISOString() : new Date().toISOString(),
+    };
+    await this.flowQueue.add("answer_timeout", job, { delay: ms });
+  }
+
+  /** Venció «si no responde»: sigue por esa salida si el cliente no contestó desde que se programó. */
+  async answerTimeout(job: AnswerTimeoutJob): Promise<void> {
+    const session = await this.prisma.flowSession.findUnique({ where: { conversationId: job.conversationId } });
+    if (!session || session.status !== "running" || session.currentNodeId !== job.nodeId) return;
+    if (job.run && session.startedAt?.toISOString() !== job.run) return;
+    // Algo pasó después (contestó, se repitió la pregunta): este aviso ya no vale.
+    if (new Date(session.updatedAt).getTime() > new Date(job.since).getTime()) return;
+    // Escribió algo que no era una respuesta (lo atendió la IA o una persona): ya no está «sin responder».
+    const last = await this.lastInbound(job.conversationId);
+    if (last.at && last.at.getTime() > new Date(job.since).getTime()) return;
+    const flow = await this.loadFlow(session.flowId);
+    const target = flow?.edges.find((e) => e.source === job.nodeId && e.sourceHandle === "timeout")?.target ?? null;
+    if (!flow || !target) return;
+    const vars = { ...((session.variables as Vars | null) ?? {}) };
+    delete vars.__retries;
+    await this.persist(job.conversationId, target, vars, "running");
+    try {
+      await this.walk(flow, job.conversationId, target, await this.lastInboundText(job.conversationId), vars);
+    } catch (e) {
+      await this.stopped(flow, job.conversationId, vars, e);
+    }
   }
 
   private delayMs(node: FlowNode): number {
@@ -1856,6 +1900,15 @@ export class FlowEngineService {
 }
 
 type Hit = { flow: FlowRow; trigger: FlowTrigger };
+
+/** «Si no responde»: qué bloque esperaba y desde cuándo (si cambió algo después, no vale). */
+export interface AnswerTimeoutJob {
+  conversationId: string;
+  orgId?: string;
+  nodeId: string;
+  run?: string;
+  since: string;
+}
 
 /** Cómo se recorre un tramo del flujo. */
 interface WalkOptions {

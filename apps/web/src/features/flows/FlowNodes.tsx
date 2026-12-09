@@ -335,6 +335,7 @@ export function AskQuestionNode({ id, data, selected }: NodeProps) {
           </Row>
         </div>
       )}
+      <NoReplyRow id={id} data={d} />
       <OutputHandle nodeId={id} />
     </Shell>
   );
@@ -560,6 +561,7 @@ export function ButtonsNode({ id, data, selected }: NodeProps) {
         <InlineText nodeId={id} value={d.text ?? ""} placeholder="Escribe el mensaje…" selected={selected} maxLength={1024} />
       </div>
       <ButtonRows id={id} buttons={d.buttons ?? []} selected={selected} />
+      <NoReplyRow id={id} data={d} />
     </Shell>
   );
 }
@@ -578,7 +580,26 @@ export function ListNode({ id, data, selected }: NodeProps) {
         </div>
       </div>
       <ButtonRows id={id} buttons={d.buttons ?? []} selected={selected} max={10} maxLength={24} noun="Opción" />
+      <NoReplyRow id={id} data={d} />
     </Shell>
+  );
+}
+
+/** Salida «si no responde», si el bloque tiene un tiempo puesto en el panel. */
+function NoReplyRow({ id, data }: { id: string; data: FlowNodeData }) {
+  const on = !!data.noReplyValue && data.noReplyValue > 0;
+  const updateInternals = useUpdateNodeInternals();
+  useEffect(() => {
+    updateInternals(id);
+  }, [on, id, updateInternals]);
+  if (!on) return null;
+  return (
+    <div style={{ padding: "0 10px 6px" }} data-no-reply>
+      <Row>
+        <span style={{ ...branchText, color: "var(--warning)" }}>si no responde · {delayLabel(data.noReplyValue!, data.noReplyUnit ?? "hours")}</span>
+        <OutputHandle nodeId={id} handleId="timeout" position={Position.Right} color="var(--warning)" top={ROW_H / 2} />
+      </Row>
+    </div>
   );
 }
 
@@ -627,6 +648,7 @@ export function CarouselNode({ id, data, selected }: NodeProps) {
           <div style={{ ...placeholder, fontSize: 11 }}>Botones con enlace: sigue sin esperar.</div>
         )}
       </div>
+      {reply && <NoReplyRow id={id} data={d} />}
       {!reply && <OutputHandle nodeId={id} />}
     </Shell>
   );

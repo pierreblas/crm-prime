@@ -172,6 +172,9 @@ export const flowNodeDataSchema = z.object({
   // delay: esperar antes de continuar
   delayValue: z.number().optional(),
   delayUnit: z.enum(delayUnits).optional(),
+  // askQuestion / buttons / list / carousel: salida «si no responde» tras este tiempo (opcional).
+  noReplyValue: z.number().int().min(1).max(10_000).optional(),
+  noReplyUnit: z.enum(delayUnits).optional(),
   // delay «hasta una hora»: la hora («09:00»), la zona horaria y si salta el fin de semana.
   delayMode: z.enum(delayModes).optional(),
   untilTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),

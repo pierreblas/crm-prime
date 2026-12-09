@@ -325,6 +325,10 @@ export function computeHints(nodes: Node[], edges: Edge[]): Map<string, string[]
         add(n.id, `${quoted(loose)} ${loose.length === 1 ? "no tiene" : "no tienen"} nada conectado: si el cliente ${loose.length === 1 ? "lo elige" : "los elige"}, el flujo termina sin responder.`);
       }
     }
+    const waits = n.type === "askQuestion" || n.type === "buttons" || n.type === "list" || (n.type === "carousel" && (d.cardMode ?? "reply") === "reply");
+    if (waits && d.noReplyValue && d.noReplyValue > 0 && !linked("timeout")) {
+      add(n.id, "«Si no responde» no tiene nada conectado: conéctalo al bloque que va si el cliente no contesta, o borra el tiempo.");
+    }
     if (n.type === "split" && !fallback) {
       const loose = (d.splits ?? []).filter((s) => s.weight > 0 && !linked(s.id)).map((s) => s.label?.trim() || s.id);
       for (const name of loose) add(n.id, `La variante «${name}» no tiene nada conectado: a quien le toque, el flujo termina ahí.`);

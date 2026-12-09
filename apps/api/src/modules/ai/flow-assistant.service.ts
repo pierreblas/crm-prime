@@ -205,6 +205,7 @@ Escribes siempre en español, con textos de mensaje cortos y naturales para What
   data: { "text":"...", "buttons":[{"id":"b1","title":"Sí"},{"id":"b2","title":"No"}], "variable":"opcional" }.
   Cada botón es una salida cuyo sourceHandle es su id; "else" = escribió otra cosa. Prefiérelo a
   "askQuestion"+"condition" cuando las opciones son pocas y fijas.
+- En "askQuestion", "buttons", "list" y "carousel" (con respuestas) puedes añadir "noReplyValue": 2, "noReplyUnit": "minutes"|"hours"|"days": aparece la salida sourceHandle "timeout" («si no responde»), que se toma si el cliente no contesta en ese plazo.
 - "setVar": guarda un valor en una variable del flujo, sin preguntar nada. data: { "variable":"nombre_sin_espacios", "value":"texto o {{otra_variable}}" }. Una salida.
 - "setField": guarda un valor en la ficha del contacto. data: { "fieldKey":"name"|"<clave_de_campo>", "value":"{{variable}} o texto" }. Una salida.
 - "addNote": nota interna para el equipo (el cliente no la ve). data: { "text":"..." }. Una salida.
