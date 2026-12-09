@@ -3254,7 +3254,7 @@ code {
 
 /* ── Consola de plataforma ─────────────────────────────────────── */
 .pc {
-  max-width: 1240px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 24px;
   display: flex;
@@ -3524,6 +3524,212 @@ code {
     margin: 0 -14px -14px;
     padding: 0 14px 14px;
   }
+}
+
+/* ── Consola: la tabla de empresas cabe ────────────────────────
+   Antes medía más que su caja a cualquier ancho y la última columna (el estado
+   y el botón «Ficha») quedaba fuera de la vista; la barra para desplazarla
+   estaba al final de la lista. Ahora cada columna tiene prioridad: según el
+   ancho del panel se quedan las que hacen falta para decidir, y el resto se
+   lee en la ficha. Mide el panel, no la ventana. */
+.pc-panel:has(> .pc-table-wrap > .pc-table--orgs) {
+  container: orgs / inline-size;
+}
+.pc-table--orgs {
+  min-width: 0;
+}
+/* La empresa se queda con el ancho que sobra, y sus líneas se recortan con puntos. */
+.pc-table--orgs .pc-org {
+  max-width: clamp(190px, 27cqi, 420px);
+}
+.pc-table--orgs .pc-org__meta {
+  white-space: nowrap;
+}
+/* El aviso de la prueba va debajo del plan, no al lado: ahí ensanchaba la columna. */
+.pc-table--orgs .pc-chip--trial {
+  display: block;
+  width: fit-content;
+}
+/* El detalle de una cifra («1 coex.», tokens de IA) baja de línea en vez de ensanchar. */
+.pc-table--orgs td.num small {
+  display: block;
+}
+.pc-table--orgs .pc-alerts {
+  max-width: 190px;
+}
+/* Si aun así hay que desplazar (un celular), la empresa se queda a la vista. */
+.pc-table--orgs th:first-child,
+.pc-table--orgs td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+@container orgs (max-width: 1239px) {
+  .pc-table--orgs .col-p1 {
+    display: none;
+  }
+}
+@container orgs (max-width: 1059px) {
+  .pc-table--orgs .col-p2 {
+    display: none;
+  }
+}
+@container orgs (max-width: 859px) {
+  .pc-table--orgs .col-p3 {
+    display: none;
+  }
+}
+@container orgs (max-width: 599px) {
+  .pc-table--orgs .col-p4 {
+    display: none;
+  }
+  .pc-table--orgs .pc-org {
+    max-width: 38cqi;
+  }
+  .pc-table--orgs th,
+  .pc-table--orgs td {
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+  .pc-table--orgs .pc-select {
+    padding-left: 6px;
+    padding-right: 4px;
+  }
+  .pc-table--orgs .pc-state {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+}
+/* Los celulares más angostos (360 px): la empresa cede un poco más de ancho. */
+@container orgs (max-width: 339px) {
+  .pc-table--orgs .pc-org {
+    max-width: 31cqi;
+  }
+}
+/* El nombre largo se recorta con puntos dentro de su columna (se lee entero en la ficha). */
+.pc-table--orgs .pc-org__name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* En un celular: las pestañas se desplazan dentro de su caja en vez de ensanchar la página,
+   y en la cabecera queda el nombre de la consola sin el correo de quien entró. */
+.pc-tabs > .seg {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.pc-tabs > .seg > * {
+  flex: 0 0 auto;
+}
+.topbar .pc-chip {
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .pc-shell__email {
+    display: none;
+  }
+}
+
+/* El WhatsApp que dejó en el alta: se lee como número y se pulsa para escribirle. */
+.pc-org__wa {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+.pc-org__wa svg {
+  color: var(--ch-whatsapp);
+  flex-shrink: 0;
+}
+.pc-org__wa:hover,
+.pc-org__wa:focus-visible {
+  text-decoration: underline;
+}
+.pc-drawer__title .pc-org__wa {
+  font-size: 13px;
+  width: fit-content;
+  margin-top: 2px;
+}
+.pc-org__wa-cta {
+  margin-left: 4px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+/* En la lista, con poco ancho: el enlace sin el número (cortado engañaría). */
+.pc-org__wa-short {
+  display: none;
+}
+@container orgs (max-width: 599px) {
+  .pc-table--orgs .pc-org__wa-num {
+    display: none;
+  }
+  .pc-table--orgs .pc-org__wa-short {
+    display: inline;
+  }
+}
+
+/* Primeros pasos en la ficha: hecho, pendiente u omitido, con su palabra además de la marca. */
+.pc-onb {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 2px 18px;
+}
+.pc-onb li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 6px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+.pc-onb__mark {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-pill);
+  border: 1.5px solid var(--field-border);
+  color: var(--muted);
+}
+.pc-onb li.is-done .pc-onb__mark {
+  border-color: var(--positive-border);
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+.pc-onb__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-onb li.is-pending .pc-onb__label {
+  font-weight: 600;
+}
+.pc-onb li.is-done .pc-onb__label,
+.pc-onb li.is-skipped .pc-onb__label {
+  color: var(--muted);
+}
+.pc-onb small {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.pc-onb li.is-pending small {
+  color: var(--warning);
 }
 
 /* ── Copiloto en el chat ───────────────────────────────────── */
@@ -5668,7 +5874,8 @@ code {
 }
 .pc-grid2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  /* min(…, 100%): en un celular la columna no puede ser más ancha que la pantalla. */
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   gap: 18px;
 }
 /* Consola › Feedback */

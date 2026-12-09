@@ -9,7 +9,7 @@ import { fetchPlatformAudit, fetchPlatformHealth, fetchPlatformOrgs, fetchPlatfo
 import { OrgDrawer } from "./OrgDrawer";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { ImplementationsPanel } from "./implementations/ImplementationsPanel";
-import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, relative, toCsv, trialTag } from "./platformFormat";
+import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, prettyPhone, relative, toCsv, trialTag, waLink } from "./platformFormat";
 
 type SortKey = "created" | "activity" | "messages" | "name" | "expiry";
 type Tab = "orgs" | "impl" | "health" | "audit" | "feedback";
@@ -162,6 +162,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
         ciudad: o.business?.city ?? "",
         que_vende: o.business?.description ?? "",
         administrador: o.adminEmail ?? "",
+        whatsapp: o.adminPhone ?? "",
         usuarios: o.users,
         numeros: o.numbers,
         contactos: o.contacts,
@@ -281,7 +282,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                   <input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Nombre, subdominio o correo"
+                    placeholder="Nombre, subdominio, correo o WhatsApp"
                     aria-label="Buscar empresas"
                   />
                 </label>
@@ -318,20 +319,22 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
             {orgs.isError && <p style={{ color: "var(--danger)" }}>No se pudieron cargar las empresas.</p>}
 
             <div className="pc-table-wrap">
-              <table className="pc-table" data-orgs-table>
+              {/* Las columnas llevan prioridad (col-p1 se esconde primero): con menos ancho se
+                  quedan las que hacen falta para decidir y el resto se lee en la ficha. */}
+              <table className="pc-table pc-table--orgs" data-orgs-table>
                 <thead>
                   <tr>
                     <Th onClick={() => setSort("name")} active={sort === "name"}>Empresa</Th>
                     <th>Plan</th>
-                    <Th onClick={() => setSort("expiry")} active={sort === "expiry"}>Pagado hasta</Th>
-                    <th className="num">Equipo</th>
-                    <th className="num">Números</th>
-                    <th className="num">Contactos</th>
-                    <Th onClick={() => setSort("messages")} active={sort === "messages"} num>Mensajes 30 d</Th>
-                    <Th onClick={() => setSort("activity")} active={sort === "activity"}>Última actividad</Th>
-                    <th className="num">IA mes</th>
-                    <th>Alertas</th>
-                    <Th onClick={() => setSort("created")} active={sort === "created"}>Alta</Th>
+                    <Th onClick={() => setSort("expiry")} active={sort === "expiry"} col="col-p2">Pagado hasta</Th>
+                    <th className="num col-p3">Equipo</th>
+                    <th className="num col-p2">Números</th>
+                    <th className="num col-p1">Contactos</th>
+                    <Th onClick={() => setSort("messages")} active={sort === "messages"} num col="col-p2">Mensajes 30 d</Th>
+                    <Th onClick={() => setSort("activity")} active={sort === "activity"} col="col-p3">Última actividad</Th>
+                    <th className="num col-p1">IA mes</th>
+                    <th className="col-p4">Alertas</th>
+                    <Th onClick={() => setSort("created")} active={sort === "created"} col="col-p3">Alta</Th>
                     <th>Estado</th>
                   </tr>
                 </thead>
@@ -359,17 +362,36 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                             <span className="pc-org__meta">
                               {org.slug} · {org.adminEmail ?? "sin administrador"}
                             </span>
-                            {/* Su negocio, del asistente de bienvenida: va aquí y no en una columna para que la tabla siga cabiendo. */}
-                            {org.business && (
-                              <span
-                                className="pc-org__meta"
-                                data-org-business-line
-                                title={[goalLabel(org.business.goal) && `Quiere el agente para: ${goalLabel(org.business.goal)}`, org.business.description]
-                                  .filter(Boolean)
-                                  .join("\n")}
-                              >
-                                <b className="pc-org__biz">{businessLabel(org.business.type)}</b>
-                                {org.business.city && ` · ${org.business.city}`}
+                            {/* Su WhatsApp (del alta) y su negocio (del asistente de bienvenida): van aquí y no en columnas para que la tabla siga cabiendo. */}
+                            {(org.adminPhone || org.business) && (
+                              <span className="pc-org__meta">
+                                {org.adminPhone && (
+                                  <a
+                                    className="pc-org__wa"
+                                    href={waLink(org.adminPhone)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={`Escribirle por WhatsApp al ${prettyPhone(org.adminPhone)}`}
+                                    data-org-wa
+                                  >
+                                    <NavIcon name="whatsapp" size={12} />
+                                    {/* En un celular no cabe el número entero y cortado engaña: queda el enlace, y el número se lee en la ficha. */}
+                                    <span className="pc-org__wa-num">{prettyPhone(org.adminPhone)}</span>
+                                    <span className="pc-org__wa-short">Escribirle</span>
+                                  </a>
+                                )}
+                                {org.adminPhone && org.business && " · "}
+                                {org.business && (
+                                  <span
+                                    data-org-business-line
+                                    title={[goalLabel(org.business.goal) && `Quiere el agente para: ${goalLabel(org.business.goal)}`, org.business.description]
+                                      .filter(Boolean)
+                                      .join("\n")}
+                                  >
+                                    <b className="pc-org__biz">{businessLabel(org.business.type)}</b>
+                                    {org.business.city && ` · ${org.business.city}`}
+                                  </span>
+                                )}
                               </span>
                             )}
                           </div>
@@ -390,7 +412,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                           </select>
                           <TrialChip org={org} />
                         </td>
-                        <td>
+                        <td className="col-p2">
                           {ex.kind === "expired" ? (
                             <span className="pc-danger">{ex.label}</span>
                           ) : ex.kind === "soon" ? (
@@ -399,16 +421,16 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                             <span className={ex.kind === "none" ? "pc-muted" : undefined}>{ex.label}</span>
                           )}
                         </td>
-                        <td className="num">{org.users}</td>
-                        <td className="num" title={`${org.coexistenceNumbers} en coexistencia`}>
+                        <td className="num col-p3">{org.users}</td>
+                        <td className="num col-p2" title={`${org.coexistenceNumbers} en coexistencia`}>
                           {org.numbers}
                           {org.coexistenceNumbers > 0 && <small> · {org.coexistenceNumbers} coex.</small>}
                         </td>
-                        <td className="num">{org.contacts.toLocaleString("es")}</td>
-                        <td className="num">{org.messages30d.toLocaleString("es")}</td>
-                        <td title={org.lastMessageAt ?? undefined}>{relative(org.lastMessageAt)}</td>
+                        <td className="num col-p1">{org.contacts.toLocaleString("es")}</td>
+                        <td className="num col-p2">{org.messages30d.toLocaleString("es")}</td>
+                        <td className="col-p3" title={org.lastMessageAt ?? undefined}>{relative(org.lastMessageAt)}</td>
                         <td
-                          className="num"
+                          className="num col-p1"
                           title={
                             org.aiOwnKey
                               ? "Usa su propia clave de IA: el gasto lo paga ella"
@@ -427,7 +449,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                             </small>
                           ) : null}
                         </td>
-                        <td>
+                        <td className="col-p4">
                           <span className="pc-alerts">
                             {org.numbersWithError > 0 && (
                               <span className="pc-danger" title="Números con error (token caducado, etc.)">
@@ -464,7 +486,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
                             {org.numbersWithError === 0 && org.failedMessages24h === 0 && org.onboardingCompletedAt && <span className="pc-ok"><NavIcon name="check" size={13} /></span>}
                           </span>
                         </td>
-                        <td title={org.createdAt}>{date(org.createdAt)}</td>
+                        <td className="col-p3" title={org.createdAt}>{date(org.createdAt)}</td>
                         <td>
                           <div className="pc-state">
                             <span className={`pc-badge ${org.isActive ? "is-on" : "is-off"}`}>{org.isActive ? "Activa" : "Suspendida"}</span>
@@ -691,9 +713,9 @@ function Kpi({ label, value, sub, accent, warn }: { label: string; value?: numbe
   );
 }
 
-function Th({ children, onClick, active, num }: { children: React.ReactNode; onClick: () => void; active: boolean; num?: boolean }) {
+function Th({ children, onClick, active, num, col }: { children: React.ReactNode; onClick: () => void; active: boolean; num?: boolean; /** Prioridad de la columna (col-p1…): cuál se esconde antes si falta ancho. */ col?: string }) {
   return (
-    <th className={num ? "num" : undefined} aria-sort={active ? "descending" : "none"}>
+    <th className={[num && "num", col].filter(Boolean).join(" ") || undefined} aria-sort={active ? "descending" : "none"}>
       <button type="button" className={`pc-th${active ? " is-active" : ""}`} onClick={onClick}>
         {children}
         {active && <NavIcon name="arrow-down" size={12} />}

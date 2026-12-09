@@ -70,6 +70,7 @@
     "test:flowad": "tsx --test test/flow-ad-condition.test.ts",
     "test:convhistory": "tsx --test test/conversation-history.test.ts",
     "test:chatmessages": "tsx --test test/chat-messages.test.ts",
+    "test:signupphone": "tsx --test test/signup-phone.test.ts",
     "test:correction": "tsx --test test/agent-correction.test.ts",
     "test:chatreview": "tsx --test test/chat-review.test.ts",
     "test:adsales": "tsx --test test/ad-sales.test.ts",

@@ -17,7 +17,7 @@ export function PlatformShell({ email, children }: { email: string; children: Re
           <span className="pc-chip">Consola de plataforma</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <span style={{ fontSize: 13, color: "var(--muted)" }}>{email}</span>
+          <span className="pc-shell__email" style={{ fontSize: 13, color: "var(--muted)" }}>{email}</span>
           <form
             action={async () => {
               "use server";

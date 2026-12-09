@@ -3,10 +3,14 @@ import {
   AGENT_TONE_INFO,
   AI_TOKENS_PER_CONVERSATION,
   BUSINESS_TYPES,
+  countryFromPhone,
+  dialCodeOf,
   formatTokens,
   includedAiCapUsd,
   ASSIGNABLE_PLAN_KEYS,
   planFor,
+  type OnboardingStep,
+  type OnboardingStepKey,
   type PlatformAuditEntry,
   type PlatformOrg,
 } from "@crm/shared";
@@ -15,6 +19,48 @@ export const money = (n: number) => `USD ${n.toFixed(2)}`;
 export const date = (iso: string) => new Date(iso).toLocaleDateString("es", { day: "numeric", month: "short" });
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString("es", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+// ── El WhatsApp que dejó quien dio de alta la empresa ──
+/** «+51 987 654 321»: el código de país y el resto de tres en tres, para leerlo de un vistazo. */
+export function prettyPhone(e164: string): string {
+  const digits = e164.replace(/\D/g, "");
+  const country = countryFromPhone(e164);
+  const dial = country ? (dialCodeOf(country.code) ?? "") : "";
+  const rest = dial && digits.startsWith(dial) ? digits.slice(dial.length) : digits;
+  const groups = rest.match(/\d{1,3}/g) ?? [];
+  // Sin una cifra suelta al final: «987 654 3210», no «987 654 321 0».
+  if (groups.length > 1 && groups[groups.length - 1]!.length === 1) groups.splice(-2, 2, groups.slice(-2).join(""));
+  return `+${dial ? `${dial} ` : ""}${groups.join(" ")}`;
+}
+/** Abre un chat de WhatsApp con ese número. */
+export const waLink = (e164: string) => `https://wa.me/${e164.replace(/\D/g, "")}`;
+
+// ── Primeros pasos: en cuál se quedó ──
+/** Los pasos, dichos desde quien mira a la empresa (no desde ella). */
+export const STEP_LABEL: Record<OnboardingStepKey, string> = {
+  whatsapp: "Conectar su número de WhatsApp",
+  ai: "Tener la IA activa",
+  agent: "Personalizar su agente",
+  products: "Cargar su catálogo",
+  knowledge: "Subir lo que el agente debe saber",
+  try_agent: "Probar el agente en el simulador",
+  first_chat: "Recibir la primera conversación",
+  team: "Invitar a su equipo",
+};
+const STEP_UNIT: Partial<Record<OnboardingStepKey, [string, string]>> = {
+  whatsapp: ["número", "números"],
+  products: ["producto", "productos"],
+  knowledge: ["documento", "documentos"],
+  first_chat: ["conversación", "conversaciones"],
+  team: ["persona", "personas"],
+};
+/** Lo que va al lado de cada paso: «12 productos» si está hecho, o que falta o lo omitió. */
+export function stepNote(s: OnboardingStep): string {
+  if (s.status === "pending") return "pendiente";
+  if (s.status === "skipped") return "lo omitió";
+  const unit = STEP_UNIT[s.key];
+  return unit && s.count ? `${s.count.toLocaleString("es")} ${s.count === 1 ? unit[0] : unit[1]}` : "hecho";
+}
 
 // ── Mercado: lo que contó cada empresa en el asistente de bienvenida ──
 export const businessLabel = (type: string) => BUSINESS_TYPES[type as keyof typeof BUSINESS_TYPES]?.label ?? type;

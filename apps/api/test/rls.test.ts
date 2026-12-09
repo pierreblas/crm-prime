@@ -182,6 +182,7 @@ test("el alta de una empresa funciona con el rol restringido", async () => {
       slug,
       adminName: "Ana",
       adminEmail: `ana@${slug}.test`,
+      adminPhone: "+51987000001",
       password: "clave-larga-123",
     },
     "127.0.0.1",
@@ -199,6 +200,8 @@ test("el alta de una empresa funciona con el rol restringido", async () => {
   assert.equal(Number(cuenta.usuarios), 1);
   assert.equal(Number(cuenta.etapas), 6);
   assert.equal(Number(cuenta.agentes), 1);
+  const admin = await ctx.runInOrg(r.orgId, () => prisma.user.findFirst({ where: { role: "ADMIN" }, select: { phone: true } }));
+  assert.equal(admin?.phone, "+51987000001", "el WhatsApp del alta queda en el administrador");
 
   // Lo armado en el simulador de la landing viaja con el alta y queda como
   // perfil del asistente de bienvenida, completo con valores por defecto.
@@ -209,6 +212,7 @@ test("el alta de una empresa funciona con el rol restringido", async () => {
       slug: slugSim,
       adminName: "Ana",
       adminEmail: `ana@${slugSim}.test`,
+      adminPhone: "+51987000002",
       password: "clave-larga-123",
       setup: { businessType: "tienda", goal: "vender", tone: "juvenil" },
     },
@@ -281,6 +285,60 @@ test("la consola de plataforma agrega todas las empresas con el rol restringido"
   assert.equal(salud.queues.length, 10); // 7 colas + «Mensajes de Meta» + «Mensajes de TikTok» + «Catálogos conectados»
   assert.ok(salud.queues.every((q) => q.ok === false));
   assert.ok(Array.isArray(salud.numbersWithError) && Array.isArray(salud.failedByOrg) && Array.isArray(salud.webhooksFailing));
+});
+
+test("la consola enseña el WhatsApp del alta y en qué paso se quedó cada empresa, con el rol restringido", async () => {
+  process.env.JWT_ACCESS_SECRET ??= "secreto-de-prueba";
+  const { JwtService } = await import("@nestjs/jwt");
+  const { OrganizationService } = await import("../src/modules/organizations/organization.service");
+  const { PlatformService } = await import("../src/modules/platform/platform.service");
+  const colaRota = { getJobCounts: async () => { throw new Error("sin redis"); } } as any;
+  const consola = new PlatformService(prisma, {} as any, colaRota, colaRota, colaRota, colaRota, colaRota, colaRota, colaRota);
+  const altas = new OrganizationService(prisma, new JwtService({ secret: process.env.JWT_ACCESS_SECRET }), SIN_CODIGO);
+
+  const suf = String(Date.now()).slice(-6);
+  const slug = `wsp-${suf}`;
+  const phone = `+51987${suf}`;
+  const r = await altas.register(
+    { companyName: "Con WhatsApp", slug, adminName: "Ana", adminEmail: `ana@${slug}.test`, adminPhone: phone, password: "clave-larga-123" },
+    "127.0.0.31",
+  );
+  const paso = (ficha: Awaited<ReturnType<typeof consola.detail>>, key: string) => ficha.onboarding!.steps.find((s) => s.key === key)!.status;
+  try {
+    // En el listado, y se la encuentra por ese número aunque se escriba con espacios.
+    const enLista = (await consola.orgs("")).find((o) => o.id === r.orgId)!;
+    assert.equal(enLista.adminPhone, phone);
+    assert.deepEqual((await consola.orgs(`+51 987 ${suf.slice(0, 3)} ${suf.slice(3)}`)).map((o) => o.id), [r.orgId]);
+    assert.equal((await consola.orgs("+51 900 000 000")).length, 0, "otro número no la trae");
+    // Las empresas anteriores a pedir el WhatsApp salen sin él, no rompen.
+    assert.equal((await consola.orgs("")).find((o) => o.id === "o_a")!.adminPhone, null);
+
+    // En la ficha: el número de quien la administra y sus primeros pasos, todos por hacer.
+    let ficha = await consola.detail(r.orgId);
+    assert.equal(ficha.users[0]!.phone, phone);
+    assert.equal(ficha.onboarding!.total, 8);
+    assert.equal(paso(ficha, "whatsapp"), "pending");
+    assert.equal(paso(ficha, "first_chat"), "pending");
+    assert.equal(paso(ficha, "team"), "pending");
+
+    // Lo que hace OTRA empresa no le marca nada a esta.
+    await ctx.runInOrg("o_a", () => prisma.whatsappConnection.create({ data: { orgId: "o_a", phoneNumberId: `pn-oa-${suf}`, accessToken: "x" } }));
+    ficha = await consola.detail(r.orgId);
+    assert.equal(paso(ficha, "whatsapp"), "pending", "el número de otra empresa no cuenta");
+    assert.equal(paso(await consola.detail("o_a"), "whatsapp"), "done");
+
+    // Conecta su número y omite un paso: la ficha lo refleja.
+    await ctx.runInOrg(r.orgId, async () => {
+      await prisma.whatsappConnection.create({ data: { orgId: r.orgId, phoneNumberId: `pn-${suf}`, accessToken: "x" } });
+      await prisma.onboardingState.upsert({ where: { orgId: r.orgId }, update: { skipped: ["team"] }, create: { orgId: r.orgId, skipped: ["team"] } });
+    });
+    ficha = await consola.detail(r.orgId);
+    assert.equal(paso(ficha, "whatsapp"), "done");
+    assert.equal(paso(ficha, "team"), "skipped");
+    assert.equal(ficha.onboarding!.done, ficha.onboarding!.steps.filter((s) => s.status !== "pending").length);
+  } finally {
+    await ctx.runUnscoped("prueba: limpiar números", () => prisma.whatsappConnection.deleteMany({ where: { phoneNumberId: { in: [`pn-oa-${suf}`, `pn-${suf}`] } } }));
+  }
 });
 
 test("la IA incluida se cuenta con el rol restringido, por empresa y en la consola", async () => {
@@ -437,7 +495,7 @@ test("el asistente de bienvenida construye la IA con el rol restringido, solo en
 
   const slug = `bienvenida-${Date.now()}`;
   const alta = await new OrganizationService(prisma, new JwtService({ secret: process.env.JWT_ACCESS_SECRET }), SIN_CODIGO).register(
-    { companyName: "Cevichería de prueba", slug, adminName: "Ana", adminEmail: `ana@${slug}.test`, password: "clave-larga-123" },
+    { companyName: "Cevichería de prueba", slug, adminName: "Ana", adminEmail: `ana@${slug}.test`, adminPhone: "+51987000003", password: "clave-larga-123" },
     "127.0.0.2",
   );
   const tenant = { orgId: () => alta.orgId } as any;
@@ -1309,7 +1367,7 @@ test("renovar la sesión funciona con el rol restringido, sin empresa en context
   const slug = `sesion-${Date.now()}`;
   const email = `ana@${slug}.test`;
   const password = "clave-larga-123";
-  await orgs.register({ companyName: "Sesión de prueba", slug, adminName: "Ana", adminEmail: email, password }, "127.0.0.1");
+  await orgs.register({ companyName: "Sesión de prueba", slug, adminName: "Ana", adminEmail: email, adminPhone: "+51987000004", password }, "127.0.0.1");
 
   const first = await auth.login({ email, password, orgSlug: slug }, { platform: "WEB" });
   assert.ok(first.refreshToken, "el login entrega un refresh");
@@ -2633,8 +2691,8 @@ test("recuperar la contraseña: por correo, por el administrador y por el operad
   const otro = `${slug}-b`;
   const email = `ana@${slug}.test`;
   try {
-    await orgs.register({ companyName: "Clave de prueba", slug, adminName: "Ana", adminEmail: email, password: "clave-vieja-123" }, "127.0.0.1");
-    await orgs.register({ companyName: "Otra empresa", slug: otro, adminName: "Beto", adminEmail: `beto@${otro}.test`, password: "clave-de-beto-1" }, "127.0.0.1");
+    await orgs.register({ companyName: "Clave de prueba", slug, adminName: "Ana", adminEmail: email, adminPhone: "+51987000005", password: "clave-vieja-123" }, "127.0.0.1");
+    await orgs.register({ companyName: "Otra empresa", slug: otro, adminName: "Beto", adminEmail: `beto@${otro}.test`, adminPhone: "+51987000006", password: "clave-de-beto-1" }, "127.0.0.1");
     const orgA = (await orgs.resolveSlug(slug))!;
     const orgB = (await orgs.resolveSlug(otro))!;
     const ana = await ctx.runUnscoped("test", () => prisma.user.findFirst({ where: { orgId: orgA.id, email } }));

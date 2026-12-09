@@ -373,6 +373,9 @@ model User {
   email        String
   passwordHash String
   name         String?
+  // Su WhatsApp, en formato internacional. Lo pide el alta de la empresa (para escribirle
+  // y ayudarle a empezar); en los usuarios que crea un administrador queda vacío.
+  phone        String?
   role         Role     @default(AGENT)
   isActive     Boolean  @default(true)
   // Cuándo demostró que el correo es suyo (el código del alta). null = nunca:

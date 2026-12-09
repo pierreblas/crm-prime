@@ -2,6 +2,7 @@ import { z } from "zod";
 import { assignablePlanKeySchema, planDefSchema } from "../plans.js";
 import { aiPackSchema } from "../ai-usage.js";
 import { billingStateSchema } from "../billing.js";
+import { onboardingStepSchema } from "./onboarding.schema.js";
 
 // ── Lo que ve cada empresa de su plan (Ajustes › Plan) ────────
 
@@ -139,6 +140,8 @@ export const platformOrgSchema = z.object({
   isActive: z.boolean(),
   createdAt: z.string(),
   adminEmail: z.string().nullable(),
+  /** El WhatsApp que dejó en el alta quien administra la empresa (null: se dio de alta antes de pedirlo). */
+  adminPhone: z.string().nullable().default(null),
   users: z.number(),
   numbers: z.number(),
   coexistenceNumbers: z.number(),
@@ -206,11 +209,18 @@ export const platformOrgDetailSchema = z.object({
   org: platformOrgSchema,
   /** Todo lo que contó en el asistente de bienvenida (null: no llegó a guardarlo). */
   business: platformBusinessDetailSchema.nullable().default(null),
+  /** Sus primeros pasos, uno por uno: en cuál se quedó. */
+  onboarding: z
+    .object({ steps: z.array(onboardingStepSchema), done: z.number(), total: z.number() })
+    .nullable()
+    .default(null),
   users: z.array(
     z.object({
       id: z.string(),
       email: z.string(),
       name: z.string().nullable(),
+      /** Su WhatsApp, si lo dejó en el alta. */
+      phone: z.string().nullable().default(null),
       role: z.string(),
       isActive: z.boolean(),
       createdAt: z.string(),

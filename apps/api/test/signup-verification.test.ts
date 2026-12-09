@@ -108,6 +108,7 @@ const alta = (extra: Row = {}) =>
     slug: `sol-${Math.random().toString(36).slice(2, 8)}`,
     adminName: "Ana",
     adminEmail: "Ana@ClinicaSol.pe",
+    adminPhone: "+51 987 654 321",
     password: "clave-larga-123",
     ...extra,
   });

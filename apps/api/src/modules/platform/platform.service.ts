@@ -28,6 +28,7 @@ import {
 } from "@crm/shared";
 import { env } from "../../common/utils/env";
 import { readBusiness, readBusinessDetail } from "./platform-business";
+import { detectOnboardingSteps, onboardingProgress } from "../onboarding/onboarding-steps";
 import {
   QUEUE_AI_REPLY,
   QUEUE_CAMPAIGN,
@@ -159,11 +160,16 @@ export class PlatformService {
   // ── Empresas ────────────────────────────────────────────────
   async orgs(search = ""): Promise<PlatformOrg[]> {
     const q = search.trim();
+    // También por el WhatsApp que dejaron en el alta, se escriba con espacios, guiones o «+».
+    // Solo si lo buscado es un número (4 cifras o más): un nombre con cifras no busca teléfonos.
+    const digits = /^[\d\s()+-]+$/.test(q) ? q.replace(/\D/g, "") : "";
+    const phone = digits.length >= 4 ? digits : "";
     return runUnscoped("consola de plataforma: listado de empresas", async () => {
       const rows = await this.prisma.$queryRaw<Array<OrgRow>>`
         ${ORG_SELECT}
         WHERE ${q} = '' OR o.name ILIKE ${"%" + q + "%"} OR o.slug ILIKE ${"%" + q + "%"}
           OR EXISTS (SELECT 1 FROM users u WHERE u."orgId" = o.id AND u.email ILIKE ${"%" + q + "%"})
+          OR (${phone} <> '' AND EXISTS (SELECT 1 FROM users u WHERE u."orgId" = o.id AND u.phone LIKE ${"%" + phone + "%"}))
         ORDER BY o."createdAt" DESC
         LIMIT 500
       `;
@@ -191,6 +197,7 @@ export class PlatformService {
       isActive: r.isActive,
       createdAt: r.createdAt.toISOString(),
       adminEmail: r.admin_email,
+      adminPhone: r.admin_phone,
       users: Number(r.users),
       numbers: Number(r.numbers),
       coexistenceNumbers: Number(r.coexistence),
@@ -223,9 +230,9 @@ export class PlatformService {
     const org = await this.orgById(id);
     return runUnscoped("consola de plataforma: ficha de empresa", async () => {
       const users = await this.prisma.$queryRaw<
-        Array<{ id: string; email: string; name: string | null; role: string; isActive: boolean; createdAt: Date; last_seen: Date | null }>
+        Array<{ id: string; email: string; name: string | null; phone: string | null; role: string; isActive: boolean; createdAt: Date; last_seen: Date | null }>
       >`
-        SELECT u.id, u.email, u.name, u.role::text AS role, u."isActive", u."createdAt",
+        SELECT u.id, u.email, u.name, u.phone, u.role::text AS role, u."isActive", u."createdAt",
           (SELECT max(s."lastUsedAt") FROM sessions s WHERE s."userId" = u.id AND s."revokedAt" IS NULL) AS last_seen
         FROM users u WHERE u."orgId" = ${id}
         ORDER BY u.role = 'ADMIN' DESC, u."createdAt"
@@ -276,8 +283,10 @@ export class PlatformService {
       const audit = await this.auditRows({ orgId: id, limit: 30 });
       const setup = await this.prisma.onboardingState.findUnique({
         where: { orgId: id },
-        select: { business: true, setupCompletedAt: true },
+        select: { business: true, setupCompletedAt: true, skipped: true, done: true },
       });
+      // En qué paso se quedó: los mismos primeros pasos que ve la empresa, leídos para ella.
+      const onboarding = onboardingProgress(setup, await detectOnboardingSteps(this.prisma, id));
       const packs = await this.prisma.aiPack.findMany({
         where: { orgId: id },
         orderBy: { createdAt: "desc" },
@@ -288,10 +297,12 @@ export class PlatformService {
       return {
         org,
         business: readBusinessDetail(setup?.business, setup?.setupCompletedAt ?? null),
+        onboarding,
         users: users.map((u) => ({
           id: u.id,
           email: u.email,
           name: u.name,
+          phone: u.phone,
           role: u.role,
           isActive: u.isActive,
           createdAt: u.createdAt.toISOString(),
@@ -749,6 +760,7 @@ interface OrgRow {
   trialEndsAt: Date | null;
   platformNotes: string | null;
   admin_email: string | null;
+  admin_phone: string | null;
   users: bigint;
   numbers: bigint;
   coexistence: bigint;
@@ -785,6 +797,7 @@ interface OrgAi {
 const ORG_SELECT = Prisma.sql`
   SELECT o.id, o.slug, o.name, o.plan, o."isActive", o."createdAt", o."planExpiresAt", o."trialEndsAt", o."platformNotes",
     (SELECT u.email FROM users u WHERE u."orgId" = o.id AND u.role = 'ADMIN' ORDER BY u."createdAt" LIMIT 1) AS admin_email,
+    (SELECT u.phone FROM users u WHERE u."orgId" = o.id AND u.role = 'ADMIN' AND u.phone IS NOT NULL ORDER BY u."createdAt" LIMIT 1) AS admin_phone,
     (SELECT count(*) FROM users u WHERE u."orgId" = o.id AND u."isActive")                        AS users,
     (SELECT count(*) FROM whatsapp_connections w WHERE w."orgId" = o.id AND w."isActive")         AS numbers,
     (SELECT count(*) FROM whatsapp_connections w WHERE w."orgId" = o.id AND w."isActive" AND w.mode = 'coexistence') AS coexistence,

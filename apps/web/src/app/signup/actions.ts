@@ -10,7 +10,7 @@ import {
 
 const API_URL = process.env.API_URL ?? "http://localhost:3001";
 
-export type Campo = "companyName" | "slug" | "adminName" | "adminEmail" | "password" | "emailCode";
+export type Campo = "companyName" | "slug" | "adminName" | "adminEmail" | "adminPhone" | "password" | "emailCode";
 
 export type SignupResult =
   | { ok: true; url: string; handoffToken: string; slug: string }
@@ -29,7 +29,7 @@ function traducir(status: number, message: string | string[] | undefined): Signu
   if (status === 409) return { ok: false, error: texto ?? "Ese subdominio ya está ocupado", field: "slug" };
   if (status === 429) return { ok: false, error: texto ?? "Demasiados intentos. Espera un rato." };
 
-  const m = /^(companyName|slug|adminName|adminEmail|password|emailCode): (.+)$/.exec(texto ?? "");
+  const m = /^(companyName|slug|adminName|adminEmail|adminPhone|password|emailCode): (.+)$/.exec(texto ?? "");
   if (m) return { ok: false, error: m[2]!, field: m[1] as Campo };
 
   return { ok: false, error: texto ?? "No se pudo crear la empresa" };

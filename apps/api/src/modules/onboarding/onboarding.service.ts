@@ -1,16 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import {
-  ONBOARDING_STEP_KEYS,
-  effectivePlan,
-  type OnboardingDto,
-  type OnboardingStep,
-  type OnboardingStepKey,
-  type TourKey,
-} from "@crm/shared";
+import { type OnboardingDto, type OnboardingStepKey, type TourKey } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
-import { PROMPT_POR_DEFECTO } from "../organizations/default-prompt";
-import { AiSettingsService } from "../ai/ai-settings.service";
+import { detectOnboardingSteps, onboardingProgress } from "./onboarding-steps";
 
 /**
  * Primeros pasos: qué le falta a la empresa para estar operativa.
@@ -36,21 +28,10 @@ export class OnboardingService {
       }),
       this.prisma.onboardingState.findUnique({ where: { orgId } }),
       this.prisma.user.findUnique({ where: { id: userId }, select: { toursSeen: true } }),
-      this.detect(),
+      detectOnboardingSteps(this.prisma, orgId),
     ]);
 
-    const skipped = new Set(state?.skipped ?? []);
-    const manual = new Set(state?.done ?? []);
-    const steps: OnboardingStep[] = ONBOARDING_STEP_KEYS.map((key) => {
-      const d = detected[key];
-      const done = d.done || manual.has(key);
-      return {
-        key,
-        status: done ? "done" : skipped.has(key) ? "skipped" : "pending",
-        count: d.count,
-      };
-    });
-    const done = steps.filter((s) => s.status !== "pending").length;
+    const { steps, done } = onboardingProgress(state, detected);
 
     // Al completarse por primera vez se deja constancia (para saber cuánto
     // tardó la empresa en estar lista); se guarda sin bloquear la respuesta.
@@ -74,54 +55,6 @@ export class OnboardingService {
       setupCompletedAt: state?.setupCompletedAt?.toISOString() ?? null,
       toursSeen: user?.toursSeen ?? [],
     };
-  }
-
-  /** Comprueba cada paso contra los datos. Todo en paralelo: son conteos. */
-  private async detect(): Promise<Record<OnboardingStepKey, { done: boolean; count: number | null }>> {
-    const [whatsapp, aiSetting, agents, products, knowledge, conversations, users] = await Promise.all([
-      this.prisma.whatsappConnection.count({ where: { isActive: true } }),
-      this.prisma.aiSetting.findFirst({ select: { openaiKeyEnc: true, anthropicKeyEnc: true } }),
-      this.prisma.agentConfig.findMany({
-        select: { systemPrompt: true, isDefault: true, welcomeEnabled: true, name: true },
-      }),
-      this.prisma.product.count(),
-      this.prisma.knowledgeDoc.count(),
-      this.prisma.conversation.count(),
-      this.prisma.user.count({ where: { isActive: true } }),
-    ]);
-
-    // El agente nace con un prompt genérico: cuenta como personalizado si lo
-    // cambiaron, si activaron el saludo o si crearon otro bot.
-    const agentCustomized = agents.some(
-      (a) => !a.isDefault || a.systemPrompt.trim() !== PROMPT_POR_DEFECTO || a.welcomeEnabled,
-    );
-
-    // Con key propia, con las de la plataforma prestadas, o con la IA
-    // incluida en su plan, la IA responde sin que la empresa haga nada.
-    const aiReady =
-      !!aiSetting?.openaiKeyEnc ||
-      !!aiSetting?.anthropicKeyEnc ||
-      AiSettingsService.platformKeysShared() ||
-      (AiSettingsService.includedEnabled() && (await this.planHasIncludedAi()));
-
-    return {
-      whatsapp: { done: whatsapp > 0, count: whatsapp },
-      ai: { done: aiReady, count: null },
-      agent: { done: agentCustomized, count: null },
-      products: { done: products > 0, count: products },
-      knowledge: { done: knowledge > 0, count: knowledge },
-      try_agent: { done: false, count: null }, // lo marca el simulador (markDone)
-      first_chat: { done: conversations > 0, count: conversations },
-      team: { done: users > 1, count: users },
-    };
-  }
-
-  private async planHasIncludedAi(): Promise<boolean> {
-    const org = await this.prisma.organization.findUnique({
-      where: { id: this.tenant.orgId() },
-      select: { plan: true, trialEndsAt: true },
-    });
-    return (effectivePlan(org?.plan, org?.trialEndsAt).aiTokens ?? 0) > 0;
   }
 
   async skip(key: OnboardingStepKey, skipped: boolean): Promise<void> {

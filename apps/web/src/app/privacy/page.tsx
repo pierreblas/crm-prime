@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
       <h1 style={h1}>Política de privacidad</h1>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
-        Última actualización: 6 de diciembre de 2026
+        Última actualización: 7 de diciembre de 2026
       </p>
 
       <p style={lede}>
@@ -90,7 +90,9 @@ export default function PrivacyPage() {
           <strong>Cuenta de la plataforma.</strong> Nombre, correo electrónico
           y contraseña (guardada solo como hash bcrypt, nunca en claro) de cada
           usuario; nombre y subdominio de la empresa; rol de cada persona en su
-          equipo; sesiones abiertas y dispositivos.
+          equipo; sesiones abiertas y dispositivos. De quien da de alta la
+          empresa, también su número de WhatsApp: lo usamos solo para escribirle
+          y ayudarle a poner en marcha su cuenta.
         </p>
         <p>
           <strong>Contactos y conversaciones.</strong> Nombre de perfil y número

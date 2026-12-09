@@ -14,6 +14,9 @@ import {
   signupCompanyStepSchema,
   orgSlugSchema,
   suggestSlug,
+  COUNTRIES,
+  dialCodeOf,
+  phoneWithDefaultCountry,
 } from "@crm/shared";
 import { PasswordStrength } from "@/components/PasswordStrength";
 import { NavIcon } from "@/components/NavIcons";
@@ -24,7 +27,7 @@ import { checkSlug, registerOrg, requestSignupCode, type Campo } from "./actions
  * Alta de empresa en tres pasos y una salida.
  *
  *   1 · Tu empresa   — nombre y subdominio, con comprobación en vivo
- *   2 · Tu cuenta    — quién administra
+ *   2 · Tu cuenta    — quién administra, y su WhatsApp para poder ayudarle a empezar
  *   3 · Tu correo    — el código de 6 cifras que le llega: sin él no se crea
  *                      nada (solo si el servidor tiene correo del sistema)
  *   4 · Tu IA        — ya dentro, sin volver a escribir la contraseña: el
@@ -47,6 +50,8 @@ interface Campos {
   slug: string;
   adminName: string;
   adminEmail: string;
+  /** Como lo escribe: con o sin código de país. Se manda ya en formato internacional. */
+  adminPhone: string;
   password: string;
 }
 
@@ -64,12 +69,55 @@ const PASOS_DE: Record<Campo, Paso> = {
   slug: "empresa",
   adminName: "cuenta",
   adminEmail: "cuenta",
+  adminPhone: "cuenta",
   password: "cuenta",
   emailCode: "correo",
 };
 
 /** El correo tal como lo compara el servidor. */
 const normalizar = (email: string) => email.trim().toLowerCase();
+
+/** País por la zona horaria del equipo: dice dónde está la persona mejor que el idioma del navegador. */
+const PAIS_POR_ZONA: Record<string, string> = {
+  "America/Lima": "PE",
+  "America/Mexico_City": "MX",
+  "America/Monterrey": "MX",
+  "America/Tijuana": "MX",
+  "America/Cancun": "MX",
+  "America/Bogota": "CO",
+  "America/Santiago": "CL",
+  "America/Guayaquil": "EC",
+  "America/La_Paz": "BO",
+  "America/Asuncion": "PY",
+  "America/Montevideo": "UY",
+  "America/Caracas": "VE",
+  "America/Guatemala": "GT",
+  "America/El_Salvador": "SV",
+  "America/Tegucigalpa": "HN",
+  "America/Managua": "NI",
+  "America/Costa_Rica": "CR",
+  "America/Panama": "PA",
+  "America/Sao_Paulo": "BR",
+  "America/New_York": "US",
+  "America/Chicago": "US",
+  "America/Denver": "US",
+  "America/Los_Angeles": "US",
+  "Europe/Madrid": "ES",
+};
+
+/** El país con el que arranca el campo del WhatsApp. Sin pistas, Perú. */
+function paisProbable(): string {
+  try {
+    const zona = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+    const porZona = PAIS_POR_ZONA[zona] ?? (zona.startsWith("America/Argentina/") ? "AR" : undefined);
+    if (porZona) return porZona;
+    const region = new Intl.Locale(navigator.language).maximize().region;
+    if (region && COUNTRIES.some((c) => c.code === region)) return region;
+  } catch {
+    /* sin Intl: se queda el de por defecto */
+  }
+  return "PE";
+}
 
 export function SignupForm({
   baseDomain,
@@ -99,8 +147,18 @@ export function SignupForm({
     slug: "",
     adminName: "",
     adminEmail: "",
+    adminPhone: "",
     password: "",
   });
+  // El país del WhatsApp. Empieza en Perú (igual en el servidor y en el navegador) y se
+  // ajusta al del equipo al cargar, salvo que la persona ya lo haya elegido.
+  const [pais, setPais] = useState("PE");
+  const paisElegido = useRef(false);
+  useEffect(() => {
+    if (!paisElegido.current) setPais(paisProbable());
+  }, []);
+  /** El WhatsApp en formato internacional: con el país elegido si lo escribió sin código. */
+  const whatsapp = () => phoneWithDefaultCountry(campos.adminPhone, dialCodeOf(pais));
   const [errores, setErrores] = useState<Errores>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [slugTocado, setSlugTocado] = useState(false);
@@ -214,6 +272,7 @@ export function SignupForm({
     const v = signupAccountStepSchema.safeParse({
       adminName: campos.adminName,
       adminEmail: campos.adminEmail,
+      adminPhone: whatsapp(),
       password: campos.password,
     });
     if (!v.success) {
@@ -269,7 +328,7 @@ export function SignupForm({
     setErrorGeneral(null);
     setAvisoCodigo(null);
     startTransition(async () => {
-      const datos = { ...campos, ...(pideCodigo ? { emailCode: valor } : {}), ...(setup ? { setup } : {}) };
+      const datos = { ...campos, adminPhone: whatsapp(), ...(pideCodigo ? { emailCode: valor } : {}), ...(setup ? { setup } : {}) };
       const r = await registerOrg(datos);
       if (!r.ok) {
         if (r.field === "emailCode" && !pideCodigo) {
@@ -420,6 +479,50 @@ export function SignupForm({
             placeholder="ana@acme.com"
             onChange={(v) => set("adminEmail", v)}
           />
+
+          <label htmlFor="adminPhone" style={etiqueta}>
+            Tu WhatsApp
+          </label>
+          <div style={grupoSlug} data-error={!!errores.adminPhone} data-signup-phone>
+            <select
+              value={pais}
+              onChange={(e) => {
+                paisElegido.current = true;
+                setPais(e.target.value);
+                if (errores.adminPhone) setErrores((er) => ({ ...er, adminPhone: undefined }));
+              }}
+              aria-label="País de tu WhatsApp"
+              style={selectPais}
+            >
+              {COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  +{dialCodeOf(c.code)} {c.name}
+                </option>
+              ))}
+            </select>
+            <input
+              id="adminPhone"
+              name="adminPhone"
+              type="tel"
+              inputMode="tel"
+              value={campos.adminPhone}
+              onChange={(e) => set("adminPhone", e.target.value)}
+              autoComplete="tel-national"
+              placeholder="987 654 321"
+              aria-invalid={!!errores.adminPhone}
+              aria-describedby={errores.adminPhone ? "adminPhone-error" : "adminPhone-pista"}
+              style={{ ...campo, border: "none", background: "transparent", flex: 1, minWidth: 0 }}
+            />
+          </div>
+          {errores.adminPhone ? (
+            <p id="adminPhone-error" role="alert" style={{ ...pista, color: DANGER }}>
+              {errores.adminPhone}
+            </p>
+          ) : (
+            <p id="adminPhone-pista" style={pista}>
+              Te escribimos solo para ayudarte a empezar.
+            </p>
+          )}
 
           <label htmlFor="password" style={etiqueta}>
             Contraseña
@@ -821,6 +924,20 @@ const grupoSlug: React.CSSProperties = {
   border: "1px solid var(--border)",
   background: "var(--field)",
   overflow: "hidden",
+};
+/** El país del WhatsApp, dentro del mismo recuadro que el número: se lee el código y, si cabe, el país. */
+const selectPais: React.CSSProperties = {
+  flex: "0 0 auto",
+  width: 104,
+  padding: "10px 4px 10px 10px",
+  border: "none",
+  borderRight: "1px solid var(--border)",
+  background: "transparent",
+  color: "var(--text)",
+  font: "inherit",
+  fontSize: 13,
+  textOverflow: "ellipsis",
+  cursor: "pointer",
 };
 const afijo: React.CSSProperties = {
   padding: "10px 10px",

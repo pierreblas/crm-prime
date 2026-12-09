@@ -8,7 +8,7 @@ import { ResetLinkBox } from "@/components/ResetLinkBox";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { cancelPlatformBilling, fetchPlatformOrgDetail, grantPlatformAiPack, platformLoginAs, platformPasswordResetLink, removePlatformAiPack, updatePlatformOrg } from "@/lib/bff";
-import { businessLabel, date, dateTime, describeAudit, expiry, fromDateInput, goalLabel, money, orgAiCapUsd, relative, toDateInput, toneLabel, websiteHref } from "./platformFormat";
+import { STEP_LABEL, businessLabel, date, dateTime, describeAudit, expiry, fromDateInput, goalLabel, money, orgAiCapUsd, prettyPhone, relative, stepNote, toDateInput, toneLabel, waLink, websiteHref } from "./platformFormat";
 
 const FEATURE_LABEL: Record<string, string> = {
   agent: "Agente",
@@ -96,6 +96,14 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                 </a>{" "}
                 · alta el {date(org.createdAt)} · {org.adminEmail ?? "sin administrador"}
               </span>
+            )}
+            {/* El WhatsApp que dejó en el alta: para escribirle sin salir de aquí. */}
+            {org?.adminPhone && (
+              <a className="pc-org__wa" href={waLink(org.adminPhone)} target="_blank" rel="noopener noreferrer" data-org-wa>
+                <NavIcon name="whatsapp" size={13} />
+                {prettyPhone(org.adminPhone)}
+                <span className="pc-org__wa-cta">Escribirle</span>
+              </a>
             )}
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -225,6 +233,9 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
               {/* Lo que contó en el asistente de bienvenida */}
               <BusinessSection business={d.business ?? null} />
 
+              {/* En qué paso de la puesta en marcha se quedó */}
+              <StepsSection onboarding={d.onboarding ?? null} />
+
               {/* Cifras */}
               <section className="pc-section">
                 <h3>Este mes</h3>
@@ -256,13 +267,22 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                 ) : (
                   <table className="pc-table is-compact">
                     <thead>
-                      <tr><th>Correo</th><th>Nombre</th><th>Rol</th><th>Último acceso</th><th>Estado</th><th>Contraseña</th></tr>
+                      <tr><th>Correo</th><th>Nombre</th><th>WhatsApp</th><th>Rol</th><th>Último acceso</th><th>Estado</th><th>Contraseña</th></tr>
                     </thead>
                     <tbody>
                       {d.users.map((u) => (
                         <tr key={u.id}>
                           <td>{u.email}</td>
                           <td>{u.name ?? "—"}</td>
+                          <td>
+                            {u.phone ? (
+                              <a className="pc-org__wa" href={waLink(u.phone)} target="_blank" rel="noopener noreferrer" title="Escribirle por WhatsApp">
+                                {prettyPhone(u.phone)}
+                              </a>
+                            ) : (
+                              <span className="pc-muted">—</span>
+                            )}
+                          </td>
                           <td>{u.role === "ADMIN" ? "Admin" : "Vendedor"}</td>
                           <td title={u.lastSeenAt ?? undefined}>{relative(u.lastSeenAt)}</td>
                           <td>{u.isActive ? <span className="pc-ok">activo</span> : <span className="pc-muted">inactivo</span>}</td>
@@ -378,7 +398,6 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                   <div><span>Oportunidades</span><b>{d.counts.deals.toLocaleString("es")}</b></div>
                   <div><span>Claves de API</span><b>{d.counts.apiKeys}</b></div>
                   <div><span>Webhooks</span><b>{d.counts.webhooks}</b></div>
-                  <div><span>Primeros pasos</span><b style={{ fontSize: 13 }}>{org.onboardingCompletedAt ? "completados" : "en curso"}</b></div>
                   <div><span>Plan</span><b style={{ fontSize: 13 }}>{planFor(org.plan).name}</b></div>
                 </div>
               </section>
@@ -491,6 +510,37 @@ function BusinessSection({ business: b }: { business: PlatformOrgDetail["busines
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * Los primeros pasos de la empresa, uno por uno. Son los mismos que ve ella en
+ * su panel: aquí sirven para saber en cuál se quedó y por dónde ayudarla.
+ */
+function StepsSection({ onboarding: o }: { onboarding: PlatformOrgDetail["onboarding"] }) {
+  if (!o) return null;
+  const next = o.steps.find((s) => s.status === "pending");
+  return (
+    <section className="pc-section" data-org-steps>
+      <h3>
+        Primeros pasos
+        <span className="pc-muted" style={{ fontWeight: 400 }}>
+          · {o.done} de {o.total}
+          {next ? ` · se quedó en «${STEP_LABEL[next.key]}»` : " · completos"}
+        </span>
+      </h3>
+      <ul className="pc-onb">
+        {o.steps.map((s) => (
+          <li key={s.key} className={`is-${s.status}`} data-step={s.key} data-status={s.status}>
+            <span className="pc-onb__mark" aria-hidden="true">
+              {s.status === "done" ? <NavIcon name="check" size={11} /> : s.status === "skipped" ? <NavIcon name="minus" size={11} /> : null}
+            </span>
+            <span className="pc-onb__label">{STEP_LABEL[s.key]}</span>
+            <small>{stepNote(s)}</small>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

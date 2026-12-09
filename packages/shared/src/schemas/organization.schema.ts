@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidPhone, normalizePhone } from "../phone.js";
 import { setupDraftSchema } from "./business-setup.schema.js";
 
 /**
@@ -117,12 +118,31 @@ export interface SignupOptions {
   emailCode: boolean;
 }
 
+/** Lo que se le dice a quien no escribe bien su WhatsApp en el alta. */
+export const SIGNUP_PHONE_HINT = "Escribe tu número de WhatsApp completo, por ejemplo +51 987 654 321";
+/** Cifras mínimas del WhatsApp del alta, contando el código de país. */
+const SIGNUP_PHONE_MIN_DIGITS = 10;
+
+/**
+ * El WhatsApp de quien da de alta la empresa, para escribirle y ayudarle a
+ * empezar. Se guarda en formato internacional (`+51987654321`), se escriba
+ * como se escriba. Obligatorio: a quien se registra y no llega a conectar su
+ * número, el correo es lo único que queda, y casi nadie lo contesta.
+ */
+export const signupPhoneSchema = z
+  .string({ required_error: SIGNUP_PHONE_HINT })
+  .transform(normalizePhone)
+  // Además de tener forma de teléfono, que esté entero: con el código de país, ningún
+  // celular de los países que atendemos baja de 11 cifras; con menos de 10 está a medias.
+  .refine((v) => isValidPhone(v) && v.length - 1 >= SIGNUP_PHONE_MIN_DIGITS, SIGNUP_PHONE_HINT);
+
 /** Alta de una empresa nueva: crea la organización y su primer administrador. */
 export const registerOrgSchema = z.object({
   companyName: z.string().trim().min(2).max(120),
   slug: orgSlugSchema,
   adminName: z.string().trim().min(1).max(120),
   adminEmail: z.string().email(),
+  adminPhone: signupPhoneSchema,
   password: z.string().min(8).max(200),
   /**
    * El código que llegó a `adminEmail`. Opcional en el esquema porque sin correo
@@ -145,6 +165,7 @@ export const signupCompanyStepSchema = registerOrgSchema.pick({
 export const signupAccountStepSchema = registerOrgSchema.pick({
   adminName: true,
   adminEmail: true,
+  adminPhone: true,
   password: true,
 });
 

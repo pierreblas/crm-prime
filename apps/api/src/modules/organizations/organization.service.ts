@@ -131,6 +131,8 @@ export class OrganizationService {
               email: input.adminEmail.toLowerCase().trim(),
               passwordHash,
               name: input.adminName,
+              // Su WhatsApp, ya en formato internacional: lo ve el operador en la consola.
+              phone: input.adminPhone,
               role: "ADMIN",
               emailVerifiedAt: confirmado ? new Date() : null,
             },
