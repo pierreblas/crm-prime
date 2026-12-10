@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { CUSTOM_PLAN, PLANS, TRIAL_DAYS } from "@crm/shared";
-import { MARK_BUBBLE, MARK_OUTER, MARK_STAR, Wordmark } from "@/components/BrandMark";
+import { MARK_STAR, Wordmark } from "@/components/BrandMark";
 import "./landing.css";
+import { AdFeatureTabs } from "./AdFeatureTabs";
 import { AdRequestForm } from "./AdRequestForm";
 import { AdReveal } from "./AdReveal";
-import { Arrow, Check, MetaMark, Minus } from "./chrome";
+import { Arrow, Check, Minus } from "./chrome";
 import { FAQ } from "./faq";
 import { MetaPixel } from "./MetaPixel";
 
@@ -109,7 +110,7 @@ export function AdLanding() {
       </header>
 
       <main id="contenido">
-        {/* ── Arriba: el logo en grande, con una ejecutiva de ventas dentro de su globo y la estrella de la IA ── */}
+        {/* ── Arriba: el titular y una ejecutiva de ventas con la estrella de la IA de Driony en grande ── */}
         <section className="lp-ad-hero lp-petrol">
           <div className="lp-ad-hero__copy">
             <h1 className="lp-anim" style={{ animationDelay: "0.05s" }}>
@@ -139,35 +140,59 @@ export function AdLanding() {
               </li>
             </ul>
           </div>
+          {/* Una persona real y, saliendo por la esquina de su foto, la estrella de la IA de Driony en grande.
+              La estrella entra girando y luego respira; el chat se escribe solo: pregunta, «escribiendo…», respuesta. */}
           <div className="lp-ad-hero__art">
-            <div className="lp-ad-hero__frame lp-anim" style={{ animationDelay: "0.12s" }}>
-              <svg className="lp-ad-hero__mark" viewBox="88 333 127.6 126" role="img" aria-label="El logo de Driony en grande: dentro de su globo, una ejecutiva de ventas llega a la oficina y lee en su celular los leads que el agente ya atendió">
-                <defs>
-                  <clipPath id="lp-ad-window">
-                    <path d={MARK_BUBBLE} />
-                  </clipPath>
-                </defs>
-                <path d={`${MARK_OUTER} ${MARK_BUBBLE}`} fill="var(--accent)" fillRule="evenodd" />
-                <image
-                  href="/landing/empieza/ejecutiva.webp"
-                  x="112"
-                  y="358"
-                  width="78"
-                  height="78"
-                  preserveAspectRatio="xMidYMid slice"
-                  clipPath="url(#lp-ad-window)"
-                />
-                {/* La estrella de la IA, de vuelta en su globo: ahora sobre una persona de verdad. */}
-                <path d={MARK_STAR} fill="var(--accent)" transform="translate(126 374) scale(.36) translate(-150.72 -396.16)" />
+            <figure className="lp-ad-hero__frame lp-anim" style={{ animationDelay: "0.12s" }}>
+              <img
+                className="lp-ad-hero__photo"
+                src="/landing/empieza/ejecutiva.webp"
+                alt="Una ejecutiva de ventas llega a la oficina con su café y lee en el celular los leads que el agente de IA ya atendió"
+                width={1100}
+                height={1100}
+                fetchPriority="high"
+                decoding="async"
+              />
+              <svg className="lp-ad-hero__star" viewBox="127.5 372.9 46.5 46.5" aria-hidden="true">
+                <path d={MARK_STAR} fill="currentColor" />
               </svg>
               <p className="lp-ad-bubble lp-ad-bubble--ask">
                 <time>11:42 p. m.</time>Hola, vi su anuncio. Somos 40 personas, ¿tienen plan para empresas?
+              </p>
+              <p className="lp-ad-bubble lp-ad-bubble--typing" aria-hidden="true">
+                <Spark />
+                <span className="lp-ad-dots">
+                  <i />
+                  <i />
+                  <i />
+                </span>
               </p>
               <p className="lp-ad-bubble lp-ad-bubble--say">
                 <Spark />
                 <span>¡Sí! Te paso las opciones. ¿Te agendo una llamada con Carla mañana a las 10?</span>
               </p>
+            </figure>
+          </div>
+        </section>
+
+        {/* ── Lo que hace Driony, en pestañas que se animan solas (como NetHunt), y las cuatro etapas ── */}
+        <section className="lp-section lp-band" id="funciones">
+          <div className="lp-wrap">
+            <div className="lp-head lp-ad-head lp-reveal">
+              <h2>Todo tu proceso de ventas por WhatsApp, en un solo lugar.</h2>
             </div>
+            <div className="lp-reveal">
+              <AdFeatureTabs />
+            </div>
+            <ol className="lp-ad-stages lp-reveal">
+              {STAGES.map((s) => (
+                <li key={s.step}>
+                  <span className="lp-ad-stages__step">{s.step}</span>
+                  <h3>{s.title}</h3>
+                  <p>{s.text}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
@@ -209,46 +234,6 @@ export function AdLanding() {
                 </div>
               ))}
             </div>
-          </div>
-        </section>
-
-        {/* ── Lo que hace Driony de punta a punta: la bandeja y las cuatro etapas ── */}
-        <section className="lp-section lp-band" id="funciones">
-          <div className="lp-wrap">
-            <div className="lp-head lp-ad-head lp-reveal">
-              <h2>Todo tu proceso de ventas por WhatsApp, en un solo lugar.</h2>
-            </div>
-            <figure className="lp-stage lp-reveal lp-ad-shot">
-              <div className="lp-shot">
-                {(["dark", "light"] as const).map((theme) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    key={theme}
-                    className={`lp-shot__img lp-shot__img--${theme}`}
-                    src={theme === "dark" ? "/landing/bandeja.webp" : "/landing/bandeja-claro.webp"}
-                    alt="La bandeja de Driony: los chats de WhatsApp de tus clientes, con el agente de IA respondiendo"
-                    width={2160}
-                    height={1350}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ))}
-              </div>
-              <figcaption className="lp-ad-shot__note">
-                <MetaMark />
-                La bandeja de tu equipo en Driony, con la API oficial de WhatsApp Business. Tú decides cuándo responde la IA y cuándo solo
-                le sugiere la respuesta al vendedor.
-              </figcaption>
-            </figure>
-            <ol className="lp-ad-stages lp-reveal">
-              {STAGES.map((s) => (
-                <li key={s.step}>
-                  <span className="lp-ad-stages__step">{s.step}</span>
-                  <h3>{s.title}</h3>
-                  <p>{s.text}</p>
-                </li>
-              ))}
-            </ol>
           </div>
         </section>
 

@@ -4198,23 +4198,6 @@
 .lp-ad-head h2 {
   max-width: 22ch;
 }
-.lp-ad-shot {
-  margin-top: clamp(32px, 4vw, 56px);
-}
-.lp-ad-shot__note {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 14px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.lp-ad-shot__note svg {
-  flex-shrink: 0;
-  color: var(--ink);
-}
-
 /* Los planes, uno por fila: nombre, precio y para quién. */
 .lp-ad-plans {
   margin: 0;
@@ -4612,19 +4595,35 @@
 .lp-ad-hero__art {
   position: relative;
   align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(64px, 7vw, 110px) var(--edge) clamp(64px, 7vw, 110px) clamp(24px, 3vw, 48px);
 }
 .lp-ad-hero__frame {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: min(60vw, 880px);
-  aspect-ratio: 127.6 / 126;
-  transform: translateY(-50%);
+  position: relative;
+  width: min(100%, 500px);
+  margin: 0;
 }
-.lp-ad-hero__mark {
+.lp-ad-hero__photo {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  object-position: 50% 30%;
+  border-radius: 10px 44px 44px 44px;
+}
+/* La estrella de la IA, grande, saliendo por la esquina de la foto. */
+.lp-ad-hero__star {
+  position: absolute;
+  z-index: 1;
+  left: -17%;
+  top: -13%;
+  width: 46%;
+  height: auto;
+  color: var(--accent);
+  filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.35));
 }
 .lp-ad-bubble {
   position: absolute;
@@ -4636,8 +4635,8 @@
   box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
 }
 .lp-ad-bubble--ask {
-  left: -4%;
-  top: 60%;
+  left: -16%;
+  top: 56%;
   border-radius: 6px 22px 22px 22px;
   background: #e3edec;
   color: #0b3a45;
@@ -4648,9 +4647,10 @@
   font: 500 12px/1 var(--font-sans);
   color: #3f626a;
 }
-.lp-ad-bubble--say {
-  left: 22%;
-  top: 73%;
+.lp-ad-bubble--say,
+.lp-ad-bubble--typing {
+  left: 24%;
+  top: 76%;
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -4658,12 +4658,97 @@
   background: #e2f80d;
   color: #0b3a45;
 }
-.lp-ad-bubble--say svg {
+.lp-ad-bubble--say svg,
+.lp-ad-bubble--typing svg {
   flex-shrink: 0;
   margin-top: 2px;
 }
+/* «Escribiendo…»: solo existe mientras dura su animación; sin animación no se ve. */
+.lp-ad-bubble--typing {
+  align-items: center;
+  opacity: 0;
+  pointer-events: none;
+}
+.lp-ad-dots {
+  display: inline-flex;
+  gap: 5px;
+  padding: 4px 6px;
+}
+.lp-ad-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+}
 .lp-js .lp-ad-hero .lp-anim {
   animation: lp-rise 0.7s var(--ease) backwards;
+}
+/* El hero se mueve: la estrella entra girando y luego respira; el chat se escribe solo una vez.
+   Lo que queda al final (o sin animación) es la pregunta, la respuesta y la estrella quieta. */
+.lp-js .lp-ad-hero__star {
+  animation:
+    lp-star-in 1s var(--ease) 0.25s backwards,
+    lp-star-breathe 6s ease-in-out 1.3s infinite;
+}
+.lp-js .lp-ad-bubble--ask {
+  animation: lp-pop 0.5s var(--ease) 0.8s backwards;
+}
+.lp-js .lp-ad-bubble--typing {
+  animation: lp-typing 1.5s linear 1.4s;
+}
+.lp-js .lp-ad-dots i {
+  animation: lp-dot 0.75s ease-in-out 1.4s 2;
+}
+.lp-js .lp-ad-dots i:nth-child(2) {
+  animation-delay: 1.55s;
+}
+.lp-js .lp-ad-dots i:nth-child(3) {
+  animation-delay: 1.7s;
+}
+.lp-js .lp-ad-bubble--say {
+  animation: lp-pop 0.5s var(--ease) 2.9s backwards;
+}
+@keyframes lp-star-in {
+  from {
+    opacity: 0;
+    transform: scale(0.35) rotate(-140deg);
+  }
+}
+@keyframes lp-star-breathe {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.08) rotate(12deg);
+  }
+}
+@keyframes lp-pop {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+@keyframes lp-typing {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  12%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes lp-dot {
+  50% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
 }
 
 /* A mano frente a con el agente, en dos fotos con forma de globo. */
@@ -4723,29 +4808,37 @@
   }
   .lp-ad-hero__art {
     order: -1;
-    height: min(116vw, 580px);
+    justify-content: flex-start;
+    padding: 44px 24px 56px 48px;
   }
   .lp-ad-hero__frame {
-    left: 4vw;
-    top: 0;
-    width: min(124vw, 600px);
-    transform: none;
+    width: min(100%, 440px);
+  }
+  .lp-ad-hero__photo {
+    aspect-ratio: 1 / 1;
+  }
+  .lp-ad-hero__star {
+    left: -14%;
+    top: -11%;
+    width: 38%;
   }
   .lp-ad-hero__copy {
     max-width: none;
     padding: 4px 24px 48px;
   }
   .lp-ad-bubble {
-    max-width: 230px;
-    font-size: 14.5px;
+    max-width: 224px;
+    padding: 10px 14px 12px;
+    font-size: 14px;
   }
   .lp-ad-bubble--ask {
-    left: 2%;
-    top: 55%;
+    left: -10%;
+    top: 36%;
   }
-  .lp-ad-bubble--say {
-    left: 20%;
-    top: 70%;
+  .lp-ad-bubble--say,
+  .lp-ad-bubble--typing {
+    left: 18%;
+    top: 74%;
   }
 }
 @media (max-width: 640px) {
@@ -4850,5 +4943,167 @@
 @media (max-width: 900px) {
   .lp-ad-claude {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ── /empieza · Lo que hace Driony en pestañas que avanzan solas (AdFeatureTabs) ──
+   Cada pestaña es una grabación del panel real. La barra de la pestaña activa la
+   lleva el tiempo del video (la mueve el componente). */
+.ft-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 clamp(22px, 3vw, 32px);
+  border-bottom: 1px solid var(--border-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ft-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ft-tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px 15px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 15px/1.2 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s var(--ease);
+}
+.ft-tab:first-child {
+  margin-left: auto;
+}
+.ft-tab:last-child {
+  margin-right: auto;
+}
+.ft-tab:hover,
+.ft-tab.is-on {
+  color: var(--ink);
+}
+.ft-tab.is-on svg {
+  color: var(--accent-edge);
+}
+.ft-tab:focus-visible {
+  outline: 2px solid var(--accent-edge);
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+/* La pestaña activa: una línea tenue debajo y, encima, la que se va llenando. */
+.ft-tab.is-on::after,
+.ft-tab__bar {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px;
+}
+.ft-tab.is-on::after {
+  background: var(--border-strong);
+}
+.ft-tab__bar {
+  z-index: 1;
+  background: var(--accent-edge);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+/* El marco y la grabación */
+.ft-screen {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: clamp(8px, 1.4vw, 16px);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.ft-video {
+  position: relative;
+  aspect-ratio: 1920 / 1200;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #06272f;
+}
+.ft-video img,
+.ft-video video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+:root[data-theme="light"] .ft-screen {
+  background: #0b3a45;
+}
+.ft-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 760px;
+  margin: 20px auto 0;
+}
+.ft-caption {
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 16px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.ft-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.ft-hold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-dim);
+  cursor: pointer;
+}
+.ft-hold svg {
+  width: 13px;
+  height: 13px;
+}
+.ft-hold:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+.ft-hold:focus-visible {
+  outline: 2px solid var(--accent-edge);
+  outline-offset: 2px;
+}
+
+/* En el celular: la grabación hecha en pantalla de teléfono, del ancho de un teléfono.
+   «Flujos» no tiene: va la de computadora, ampliada sobre el lienzo y el simulador. */
+@media (max-width: 720px) {
+  .ft-tab {
+    padding: 10px 13px 13px;
+    font-size: 14px;
+  }
+  .ft-screen.is-phone {
+    max-width: 372px;
+  }
+  .ft-video.is-phone {
+    aspect-ratio: 1170 / 1740;
+  }
+  .ft-foot {
+    align-items: flex-start;
+  }
+  .ft-caption {
+    font-size: 15px;
   }
 }
