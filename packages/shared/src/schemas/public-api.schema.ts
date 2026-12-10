@@ -81,6 +81,8 @@ export const publicDealSchema = z.object({
   contactName: z.string().nullable(),
   contactPhone: z.string(),
   owner: z.string().nullable(),
+  /** Desde cuándo está en su etapa actual: para ver las que llevan días sin moverse. */
+  stageEnteredAt: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

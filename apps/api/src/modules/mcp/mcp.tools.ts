@@ -207,7 +207,7 @@ export const MCP_TOOLS: McpToolDef[] = [
   {
     name: "list_deals",
     title: "Buscar oportunidades",
-    description: "Oportunidades del embudo con su etapa, valor, contacto y vendedor, la más reciente primero. Por defecto solo las abiertas. Úsala para encontrar el `id` de una oportunidad antes de moverla.",
+    description: "Oportunidades del embudo con su etapa, desde cuándo está en ella (`stageEnteredAt`: sirve para ver las que llevan días sin moverse), valor, contacto y vendedor, la más reciente primero. Por defecto solo las abiertas. Úsala para encontrar el `id` de una oportunidad antes de moverla.",
     scope: "deals:read",
     readOnly: true,
     input: obj({

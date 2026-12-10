@@ -558,6 +558,7 @@ export class PublicApiService {
     value: Prisma.Decimal | null;
     currency: string;
     contactId: string;
+    stageEnteredAt: Date;
     createdAt: Date;
     updatedAt: Date;
     stage: { name: string };
@@ -574,6 +575,7 @@ export class PublicApiService {
       contactName: d.contact.name,
       contactPhone: d.contact.phone,
       owner: d.owner?.name ?? d.owner?.email ?? null,
+      stageEnteredAt: d.stageEnteredAt.toISOString(),
       createdAt: d.createdAt.toISOString(),
       updatedAt: d.updatedAt.toISOString(),
     };
