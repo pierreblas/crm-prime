@@ -71,6 +71,7 @@
     "test:convhistory": "tsx --test test/conversation-history.test.ts",
     "test:chatmessages": "tsx --test test/chat-messages.test.ts",
     "test:signupphone": "tsx --test test/signup-phone.test.ts",
+    "test:marketing": "tsx --test test/marketing.test.ts",
     "test:correction": "tsx --test test/agent-correction.test.ts",
     "test:chatreview": "tsx --test test/chat-review.test.ts",
     "test:adsales": "tsx --test test/ad-sales.test.ts",

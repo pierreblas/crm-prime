@@ -5905,6 +5905,41 @@ code {
   gap: 4px;
   flex-wrap: wrap;
 }
+/* ── Consola › Publicidad: por campaña y una por una ── */
+.pc-ads__lead { margin: 4px 0 0; font-size: 12.5px; }
+.pc-ads__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pc-ads__warn { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--warning-soft); color: var(--text); font-size: 13px; line-height: 1.45; }
+.pc-ads__warn > svg { flex: none; margin-top: 2px; color: var(--warning); }
+.pc-ads .pc-table { min-width: 0; }
+.pc-ads__error { color: var(--danger); }
+.pc-ads__block + .pc-ads__block { margin-top: 18px; }
+.pc-ads__block h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; }
+.pc-ads__campaigns { width: 100%; max-width: 760px; }
+.pc-ads__campaigns td:first-child { overflow-wrap: anywhere; }
+.pc-ads__source { font-weight: 600; }
+.pc-ads__camp { display: block; color: var(--muted); font-size: 12.5px; }
+.pc-ads__list { container: ads / inline-size; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.pc-ads__row { display: grid; grid-template-columns: 112px 172px minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; font-size: 13px; }
+.pc-ads__row + .pc-ads__row { border-top: 1px solid var(--border); }
+.pc-ads__when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pc-ads__kind { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding: 2px 9px; border-radius: var(--r-pill); background: var(--surface-2); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pc-ads__kind[data-kind="signup"] { background: var(--positive-soft); color: var(--positive); }
+.pc-ads__kind[data-kind="request"] { background: var(--accent-soft); color: var(--accent-text); }
+.pc-ads__who { display: flex; flex-direction: column; min-width: 0; }
+.pc-ads__who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-ads__who span { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.pc-ads__who a { color: inherit; text-decoration: underline; }
+.pc-ads__from { color: var(--muted); overflow-wrap: anywhere; }
+.pc-ads__go { justify-self: end; }
+@container ads (max-width: 760px) {
+  .pc-ads__row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "kind go" "who who" "from from" "when when"; row-gap: 4px; }
+  .pc-ads__kind { grid-area: kind; }
+  .pc-ads__go { grid-area: go; }
+  .pc-ads__who { grid-area: who; }
+  .pc-ads__from { grid-area: from; }
+  .pc-ads__when { grid-area: when; font-size: 12px; }
+}
+
 .pc-warn {
   font-size: 11.5px;
   font-weight: 600;

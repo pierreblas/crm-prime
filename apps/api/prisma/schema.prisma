@@ -217,6 +217,8 @@ model Organization {
   dealEvents           DealEvent[]
   lossReasons          LossReason[]
   feedback             Feedback[]
+  // Cuentas creadas con el anuncio del que llegaron (pestaña «Publicidad» de la consola).
+  marketingConversions MarketingConversion[]
   implementations      ImplementationAssessment[]
   billingCustomers     BillingCustomer[]
   billingSubscription  BillingSubscription?
@@ -2735,4 +2737,45 @@ model BillingEvent {
   @@unique([orgId, dedupeKey])
   @@index([orgId, createdAt])
   @@map("billing_events")
+}
+
+/// Una cuenta creada o una solicitud de la landing de anuncios, con el anuncio
+/// del que llegó. Es de la plataforma (no de una empresa), como el cotizador:
+/// la lee la pestaña «Publicidad» de la consola.
+model MarketingConversion {
+  id            String    @id @default(cuid())
+  kind          String // signup | request
+  /// La empresa creada (solo en las cuentas).
+  orgId         String?
+  name          String?
+  phone         String?
+  email         String?
+  company       String?
+  businessType  String?
+  interest      String? // implementation | meeting
+  preferredDate String? // AAAA-MM-DD
+  preferredSlot String? // morning | afternoon
+  message       String?
+  utmSource     String?
+  utmMedium     String?
+  utmCampaign   String?
+  utmContent    String?
+  utmTerm       String?
+  fbclid        String?
+  landingPath   String?
+  referrer      String?
+  firstSeenAt   DateTime?
+  /// Contacto y oportunidad en la empresa propia: viven en otra empresa, sin
+  /// clave foránea; si se borran, la consola deja de enlazarlos.
+  crmContactId  String?
+  crmDealId     String?
+  /// El id del evento del píxel de Meta, para no contarlo dos veces.
+  eventId       String?
+  createdAt     DateTime  @default(now())
+
+  org Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([phone, createdAt])
+  @@map("marketing_conversions")
 }

@@ -3699,3 +3699,89 @@ test("tras cerrar un chat, lo que se responde desde el celular y lo que escribe 
     await db.$disconnect();
   }
 });
+
+test("la solicitud de la landing de anuncios entra a la empresa propia del cotizador, con el rol restringido", async () => {
+  process.env.JWT_ACCESS_SECRET ??= "secreto-de-prueba";
+  const { JwtService } = await import("@nestjs/jwt");
+  const { EventEmitter2 } = await import("@nestjs/event-emitter");
+  const { marketingRequestSchema } = await import("@crm/shared");
+  const { OrganizationService } = await import("../src/modules/organizations/organization.service");
+  const { ImplementationsService } = await import("../src/modules/platform/implementations.service");
+  const { LeadService } = await import("../src/modules/leads/lead.service");
+  const { MarketingService } = await import("../src/modules/marketing/marketing.service");
+  const events = new EventEmitter2();
+  const impl = new ImplementationsService(prisma, events);
+  const leads = new LeadService(prisma, { orgId: () => ctx.currentOrgId()! } as any, events);
+  const marketing = new MarketingService(prisma, leads, impl);
+  const altas = new OrganizationService(prisma, new JwtService({ secret: process.env.JWT_ACCESS_SECRET }), SIN_CODIGO);
+
+  const suf = String(Date.now()).slice(-6);
+  const propia = await altas.register(
+    { companyName: "Driony propia", slug: `propia-${suf}`, adminName: "Op", adminEmail: `op@propia-${suf}.test`, adminPhone: `+51986${suf}`, password: "clave-larga-123" },
+    "127.0.0.41",
+  );
+  const antes = (await impl.settings()).settings;
+  await impl.updateSettings({ ...antes, crmOrgId: propia.orgId, crmStageId: null }, "prueba");
+  const phone = `+51985${suf}`;
+  try {
+    const r = await marketing.createRequest(
+      marketingRequestSchema.parse({
+        name: "Rosa",
+        phone,
+        company: "Sol SAC",
+        interest: "meeting",
+        preferredSlot: "afternoon",
+        attribution: { utmSource: "meta", utmCampaign: "lanzamiento" },
+      }),
+    );
+    assert.equal(r.duplicate, false);
+
+    const fila = await ctx.runUnscoped("prueba: leer la conversión", () => prisma.marketingConversion.findUnique({ where: { id: r.id } }));
+    assert.equal(fila.kind, "request");
+    assert.equal(fila.utmCampaign, "lanzamiento");
+    assert.ok(fila.crmContactId && fila.crmDealId, "quedó enlazada al CRM propio");
+
+    // Dentro de la empresa propia: el contacto con su anuncio y la oportunidad en la etapa de entrada.
+    const { contacto, oportunidad } = await ctx.runInOrg(propia.orgId, async () => ({
+      contacto: await prisma.contact.findFirst({ where: { phone }, include: { source: true } }),
+      oportunidad: await prisma.deal.findFirst({ where: { id: fila.crmDealId }, include: { stage: true } }),
+    }));
+    assert.equal(contacto.id, fila.crmContactId);
+    assert.equal(contacto.source.name, "Landing de anuncios");
+    assert.equal(contacto.metadata.utm_campaign, "lanzamiento");
+    assert.equal(contacto.metadata.franja, "tarde");
+    assert.equal(oportunidad.title, "Reunión · Sol SAC");
+    assert.equal(oportunidad.stage.order, 0, "en la primera etapa del embudo");
+
+    // Desde otra empresa no se ve nada de eso.
+    const ajeno = await ctx.runInOrg("o_a", () => prisma.contact.findFirst({ where: { phone } }));
+    assert.equal(ajeno, null);
+
+    // El enlace de la consola a esa oportunidad.
+    const urls = await impl.ownDealUrls([fila.crmDealId, "no-existe"]);
+    const url = urls.get(fila.crmDealId)!;
+    assert.ok(url.includes(`//propia-${suf}.`) && url.includes("/pipeline?id=") && url.endsWith(`&deal=${fila.crmDealId}`), url);
+    assert.equal(urls.has("no-existe"), false);
+  } finally {
+    await impl.updateSettings(antes, "prueba");
+  }
+});
+
+test("la pestaña Publicidad de la consola se lee con el rol restringido", async () => {
+  const { EventEmitter2 } = await import("@nestjs/event-emitter");
+  const { adAttributionSchema } = await import("@crm/shared");
+  const { ImplementationsService } = await import("../src/modules/platform/implementations.service");
+  const { MarketingService } = await import("../src/modules/marketing/marketing.service");
+  const marketing = new MarketingService(prisma, {} as any, new ImplementationsService(prisma, new EventEmitter2()));
+  const campaign = `pestana-${Date.now().toString(36)}`;
+
+  await marketing.recordSignup({ orgId: "o_a", attribution: adAttributionSchema.parse({ utmSource: "meta", utmMedium: "paid", utmCampaign: campaign }) });
+  await marketing.recordSignup({ orgId: "o_b", attribution: adAttributionSchema.parse({ utmSource: "meta", utmMedium: "paid", utmCampaign: campaign }) });
+
+  const r = await marketing.report(7);
+  assert.deepEqual(r.campaigns.find((c) => c.campaign === campaign), { source: "meta", medium: "paid", campaign, signups: 2, requests: 0 });
+  const mias = r.conversions.filter((c) => c.utmCampaign === campaign);
+  assert.equal(mias.length, 2);
+  assert.deepEqual(mias.map((c) => c.org?.id).sort(), ["o_a", "o_b"], "cada cuenta con su empresa");
+  assert.equal(typeof r.crmReady, "boolean");
+});

@@ -8,11 +8,12 @@ import { toast } from "@/lib/toast";
 import { fetchPlatformAudit, fetchPlatformHealth, fetchPlatformOrgs, fetchPlatformOverview, updatePlatformOrg } from "@/lib/bff";
 import { OrgDrawer } from "./OrgDrawer";
 import { FeedbackPanel } from "./FeedbackPanel";
+import { MarketingPanel } from "./MarketingPanel";
 import { ImplementationsPanel } from "./implementations/ImplementationsPanel";
 import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, prettyPhone, relative, toCsv, trialTag, waLink } from "./platformFormat";
 
 type SortKey = "created" | "activity" | "messages" | "name" | "expiry";
-type Tab = "orgs" | "impl" | "health" | "audit" | "feedback";
+type Tab = "orgs" | "ads" | "impl" | "health" | "audit" | "feedback";
 type StateFilter = "all" | "active" | "suspended" | "paying" | "trial" | "expiring" | "quiet" | "problems" | "limit" | "overuse" | "ai" | "onboarding";
 
 const STATE_LABEL: Record<StateFilter, string> = {
@@ -232,6 +233,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
           {(
             [
               ["orgs", "Empresas"],
+              ["ads", "Publicidad"],
               ["impl", "Implementaciones"],
               ["health", "Salud"],
               ["audit", "Diario"],
@@ -511,6 +513,8 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
           </section>
         </>
       )}
+
+      {tab === "ads" && <MarketingPanel onOpenOrg={setOpenOrg} />}
 
       {tab === "impl" && <ImplementationsPanel onOpenOrg={setOpenOrg} />}
 

@@ -2388,6 +2388,13 @@ export async function platformPasswordResetLink(orgId: string, userId: string): 
   return res.json();
 }
 
+/** Consola › Publicidad: cuentas y solicitudes de cada anuncio en los últimos 7, 30 o 90 días. */
+export async function fetchPlatformMarketing(days: import("@crm/shared").MarketingDays): Promise<import("@crm/shared").MarketingReport> {
+  const res = await bffFetch(`/api/bff/platform/marketing?days=${days}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo cargar la publicidad"));
+  return res.json();
+}
+
 export async function fetchPlatformFeedback(f: { kind?: string; status?: string }): Promise<import("@crm/shared").PlatformFeedbackList> {
   const q = new URLSearchParams();
   if (f.kind) q.set("kind", f.kind);

@@ -5,6 +5,7 @@ import { ThemeButton, ThemeSwitcher } from "@/components/ThemeSwitcher";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { MetaPixel } from "./MetaPixel";
 
 /**
  * Lo que comparten todas las páginas públicas (landing, precios, blog): cabecera con
@@ -118,6 +119,7 @@ export function MarketingHeader({ active, home = false }: { active?: string | nu
 export function MarketingFooter({ home = false }: { home?: boolean }) {
   return (
     <footer className="lp-foot">
+      <MetaPixel />
       <div className="lp-wrap lp-foot__inner">
         <span className="lp-foot__brand">
           <span className="lp-brand">

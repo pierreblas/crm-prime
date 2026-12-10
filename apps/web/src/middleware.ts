@@ -7,6 +7,7 @@ import {
   sessionCookieWrites,
   type CookieWrite,
 } from "@/lib/session-token";
+import { AD_COOKIE, AD_COOKIE_DAYS, capturesOn, nextAdTouch, readAdCookie, writeAdCookie } from "@/lib/ad-touch";
 
 /**
  * El middleware hace dos cosas independientes, en este orden:
@@ -69,7 +70,7 @@ const CONSOLA_PERMITIDAS = ["/login", "/platform", "/api/", "/auth/"];
  * Rutas del dominio raíz que existen aunque tengas sesión: el alta, el pase y
  * las de Auth.js. Todo lo demás, con sesión, pertenece a tu subdominio.
  */
-const RAIZ_PERMITIDAS = ["/signup", "/handoff", "/api/", "/connect/", "/docs", "/blog", "/precios", "/privacy", "/terms", "/data-deletion", "/sitemap.xml"];
+const RAIZ_PERMITIDAS = ["/empieza", "/signup", "/handoff", "/api/", "/connect/", "/docs", "/blog", "/precios", "/privacy", "/terms", "/data-deletion", "/sitemap.xml"];
 
 /**
  * Con sesión y en el dominio raíz, al subdominio de tu empresa.
@@ -120,6 +121,23 @@ function permitirMarco(req: NextRequest, res: NextResponse): void {
   res.headers.set("Content-Security-Policy", `frame-ancestors 'self'${hermanos}`);
 }
 
+/**
+ * De qué anuncio llega la visita: se guarda en una cookie propia (30 días) que
+ * leen el alta y el formulario de /empieza. Solo en la web pública del dominio
+ * raíz: nunca en una empresa ni en la consola.
+ */
+function aplicarAnuncio(req: NextRequest, res: NextResponse): void {
+  if (req.headers.get("x-org-slug") || req.headers.get("x-platform-host") === "1") return;
+  if (req.nextUrl.pathname.startsWith("/api/")) return;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
+  const base = process.env.SAAS_BASE_DOMAIN ?? "";
+  if (!capturesOn(host, base)) return;
+  const touch = nextAdTouch(req.nextUrl, req.headers.get("referer"), readAdCookie(req.cookies.get(AD_COOKIE)?.value), new Date(), base || host);
+  if (!touch) return;
+  const https = (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https";
+  res.cookies.set(AD_COOKIE, writeAdCookie(touch), { maxAge: AD_COOKIE_DAYS * 86_400, path: "/", sameSite: "lax", httpOnly: true, secure: https });
+}
+
 function forward(req: NextRequest, writes: CookieWrite[] = []): NextResponse {
   // La cookie de la request debe quedar lista ANTES de crear la response:
   // NextResponse.next copia las cabeceras en ese momento.
@@ -130,6 +148,7 @@ function forward(req: NextRequest, writes: CookieWrite[] = []): NextResponse {
   const res = NextResponse.next({ request: { headers: req.headers } });
   for (const w of writes) res.cookies.set(w.name, w.value, w.options);
   permitirMarco(req, res);
+  aplicarAnuncio(req, res);
   return res;
 }
 

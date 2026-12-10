@@ -143,6 +143,8 @@ services:
         NEXT_PUBLIC_WHATSAPP_CONFIG_ID: ${NEXT_PUBLIC_WHATSAPP_CONFIG_ID}
         NEXT_PUBLIC_COMPANY_NAME: ${NEXT_PUBLIC_COMPANY_NAME:-Driony}
         NEXT_PUBLIC_CONTACT_EMAIL: ${NEXT_PUBLIC_CONTACT_EMAIL}
+        # Píxel de Meta de las páginas públicas y del alta (vacío: sin píxel).
+        NEXT_PUBLIC_META_PIXEL_ID: ${NEXT_PUBLIC_META_PIXEL_ID:-}
         # La dirección pública, para lo que se escribe en el build (blog,
         # documentación, mapa del sitio). Sale de las que ya tienes; solo si
         # tu web pública vive en otra dirección, pon NEXT_PUBLIC_SITE_URL.

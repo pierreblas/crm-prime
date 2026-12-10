@@ -14,5 +14,7 @@ import { ImplementationsService } from "./implementations.service";
   imports: [JwtModule.register({}), AuthModule, BillingModule],
   controllers: [PlatformController, ImplementationsController],
   providers: [PlatformService, ImplementationsService, PlatformAdminGuard],
+  // La landing de anuncios mete sus solicitudes en la empresa propia y su pestaña usa el guardia de la consola.
+  exports: [ImplementationsService, PlatformAdminGuard],
 })
 export class PlatformModule {}

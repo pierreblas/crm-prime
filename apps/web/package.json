@@ -19,6 +19,9 @@
     "test:flowsim": "tsx --test test/flow-simulator.test.ts",
     "test:flowad": "tsx --test test/flow-ad.test.ts",
     "test:tutorials": "tsx --test test/tutorials.test.ts",
+    "test:adtouch": "tsx --test test/ad-touch.test.ts",
+    "test:metapixel": "tsx --test test/meta-pixel.test.ts",
+    "test:platformcsv": "tsx --test test/platform-csv.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",
     "test:attach": "tsx --test test/inbox-attach.test.ts",
     "test:realtime": "tsx --test test/realtime-retry.test.ts"

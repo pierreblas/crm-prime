@@ -22,6 +22,8 @@ import { PasswordStrength } from "@/components/PasswordStrength";
 import { NavIcon } from "@/components/NavIcons";
 import { AGENT_GOAL_INFO, AGENT_TONE_INFO, BUSINESS_TYPES, type SetupDraft } from "@crm/shared";
 import { checkSlug, registerOrg, requestSignupCode, type Campo } from "./actions";
+import { newEventId, trackMeta } from "@/lib/meta-pixel";
+import { paisProbable } from "@/lib/country-guess";
 
 /**
  * Alta de empresa en tres pasos y una salida.
@@ -77,47 +79,6 @@ const PASOS_DE: Record<Campo, Paso> = {
 /** El correo tal como lo compara el servidor. */
 const normalizar = (email: string) => email.trim().toLowerCase();
 
-/** País por la zona horaria del equipo: dice dónde está la persona mejor que el idioma del navegador. */
-const PAIS_POR_ZONA: Record<string, string> = {
-  "America/Lima": "PE",
-  "America/Mexico_City": "MX",
-  "America/Monterrey": "MX",
-  "America/Tijuana": "MX",
-  "America/Cancun": "MX",
-  "America/Bogota": "CO",
-  "America/Santiago": "CL",
-  "America/Guayaquil": "EC",
-  "America/La_Paz": "BO",
-  "America/Asuncion": "PY",
-  "America/Montevideo": "UY",
-  "America/Caracas": "VE",
-  "America/Guatemala": "GT",
-  "America/El_Salvador": "SV",
-  "America/Tegucigalpa": "HN",
-  "America/Managua": "NI",
-  "America/Costa_Rica": "CR",
-  "America/Panama": "PA",
-  "America/Sao_Paulo": "BR",
-  "America/New_York": "US",
-  "America/Chicago": "US",
-  "America/Denver": "US",
-  "America/Los_Angeles": "US",
-  "Europe/Madrid": "ES",
-};
-
-/** El país con el que arranca el campo del WhatsApp. Sin pistas, Perú. */
-function paisProbable(): string {
-  try {
-    const zona = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
-    const porZona = PAIS_POR_ZONA[zona] ?? (zona.startsWith("America/Argentina/") ? "AR" : undefined);
-    if (porZona) return porZona;
-    const region = new Intl.Locale(navigator.language).maximize().region;
-    if (region && COUNTRIES.some((c) => c.code === region)) return region;
-  } catch {
-    /* sin Intl: se queda el de por defecto */
-  }
-  return "PE";
-}
 
 export function SignupForm({
   baseDomain,
@@ -154,6 +115,7 @@ export function SignupForm({
   // ajusta al del equipo al cargar, salvo que la persona ya lo haya elegido.
   const [pais, setPais] = useState("PE");
   const paisElegido = useRef(false);
+  const eventId = useRef<string | null>(null);
   useEffect(() => {
     if (!paisElegido.current) setPais(paisProbable());
   }, []);
@@ -328,7 +290,9 @@ export function SignupForm({
     setErrorGeneral(null);
     setAvisoCodigo(null);
     startTransition(async () => {
-      const datos = { ...campos, adminPhone: whatsapp(), ...(pideCodigo ? { emailCode: valor } : {}), ...(setup ? { setup } : {}) };
+      // El mismo id va al píxel de Meta y a la tabla de publicidad: así no se cuenta dos veces.
+      eventId.current ??= newEventId();
+      const datos = { ...campos, adminPhone: whatsapp(), eventId: eventId.current, ...(pideCodigo ? { emailCode: valor } : {}), ...(setup ? { setup } : {}) };
       const r = await registerOrg(datos);
       if (!r.ok) {
         if (r.field === "emailCode" && !pideCodigo) {
@@ -349,6 +313,7 @@ export function SignupForm({
         }
         return;
       }
+      trackMeta("CompleteRegistration", eventId.current);
       setResultado({ url: r.url, token: r.handoffToken });
       setPaso("listo");
     });

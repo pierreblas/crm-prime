@@ -793,6 +793,46 @@ export class ImplementationsService {
   }
 
   /** La empresa propia de los ajustes, o un error claro si no está elegida. */
+  // ── La empresa propia para otros módulos (la landing de anuncios) ──────
+
+  /** La empresa propia y su etapa de entrada, o null si no está elegida o no tiene embudo. */
+  async ownCrm(): Promise<{ orgId: string; slug: string; stageId: string } | null> {
+    return runUnscoped("cotizador: empresa propia", async () => {
+      const own = await this.crmOrgOrNull();
+      if (!own) return null;
+      const stageId = await runInOrg(own.orgId, () => this.entryStage(own.orgId, own.stageId)).catch(() => null);
+      return stageId ? { orgId: own.orgId, slug: own.slug, stageId } : null;
+    });
+  }
+
+  /** Una oportunidad nueva en la empresa propia, en su etapa de entrada, para un contacto suyo. */
+  async createOwnDeal(own: { orgId: string; stageId: string }, contactId: string, title: string): Promise<{ id: string }> {
+    return runInOrg(own.orgId, () =>
+      runAsActor(CRM_ACTOR, async () => {
+        const created = await this.prisma.deal.create({
+          data: { orgId: own.orgId, contactId, stageId: own.stageId, title: title.slice(0, 160) },
+          select: { id: true },
+        });
+        this.events.emit("deal.stage_changed", { orgId: own.orgId, dealId: created.id, contactId, stageId: own.stageId });
+        this.events.emit("pipeline.changed", { orgId: own.orgId, dealId: created.id });
+        return created;
+      }),
+    );
+  }
+
+  /** El enlace de cada oportunidad de la empresa propia que siga existiendo. */
+  async ownDealUrls(dealIds: string[]): Promise<Map<string, string>> {
+    const ids = [...new Set(dealIds.filter(Boolean))];
+    if (!ids.length) return new Map();
+    return runUnscoped("cotizador: enlaces al CRM propio", async () => {
+      const deals = await this.prisma.deal.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, org: { select: { slug: true } }, stage: { select: { pipelineId: true } } },
+      });
+      return new Map(deals.map((d) => [d.id, `${this.orgUrl(d.org.slug)}/pipeline?id=${d.stage.pipelineId}&deal=${d.id}`]));
+    });
+  }
+
   private async crmOrg(): Promise<{ orgId: string; slug: string; stageId: string | null; currency: PricingSettings["currency"] }> {
     const own = await this.crmOrgOrNull();
     if (!own) throw new BadRequestException("Elige primero la empresa propia en los ajustes del cotizador: ahí vive el CRM que recibe las oportunidades");

@@ -15,6 +15,8 @@ export * from "./flow-text.js";
 export * from "./product-pitch.js";
 export * from "./schemas/auth.schema.js";
 export * from "./schemas/organization.schema.js";
+export * from "./schemas/ad-attribution.schema.js";
+export * from "./schemas/marketing.schema.js";
 export * from "./schemas/common.schema.js";
 export * from "./schemas/messaging.schema.js";
 export * from "./schemas/pipeline.schema.js";

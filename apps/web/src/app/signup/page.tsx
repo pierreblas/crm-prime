@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { BILLING_PERIOD_KEYS, PAID_PLAN_KEYS, setupDraftSchema, type BillingPeriodKey, type PaidPlanKey, type SetupDraft } from "@crm/shared";
 import { currentOrgSlug } from "@/lib/org";
+import { MetaPixel } from "@/features/marketing/MetaPixel";
 import { SignupForm } from "./SignupForm";
 import { signupOptions } from "./actions";
 
@@ -41,6 +42,7 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
           Driony
         </p>
         <SignupForm baseDomain={process.env.SAAS_BASE_DOMAIN ?? "localhost:3000"} setup={setup} emailCode={emailCode} buy={buy} />
+        <MetaPixel />
       </div>
     </main>
   );

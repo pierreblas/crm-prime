@@ -4173,3 +4173,682 @@
 :root[data-theme="light"] .lp .lp-shot .lp-shot__img--light {
   display: block;
 }
+
+/* ── Landing de anuncios (/empieza): corta, sin menú, primero el celular ── */
+.lp-ad {
+  --bad: #ffa5ae;
+}
+:root[data-theme="light"] .lp-ad {
+  --bad: #b3122f;
+}
+.lp-ad .lp-petrol {
+  --bad: #ffa5ae;
+}
+.lp-ad-top .lp-nav__inner {
+  justify-content: space-between;
+}
+.lp-ad-top__cta {
+  min-height: 38px;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+.lp-ad-head {
+  margin-bottom: clamp(24px, 3vw, 40px);
+}
+.lp-ad-head h2 {
+  max-width: 22ch;
+}
+.lp-ad-shot {
+  margin-top: clamp(32px, 4vw, 56px);
+}
+.lp-ad-shot__note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lp-ad-shot__note svg {
+  flex-shrink: 0;
+  color: var(--ink);
+}
+
+/* Los planes, uno por fila: nombre, precio y para quién. */
+.lp-ad-plans {
+  margin: 0;
+  border-top: 1px solid var(--border);
+}
+.lp-ad-plans > div {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(130px, 0.7fr) minmax(0, 2fr);
+  align-items: baseline;
+  gap: 6px 24px;
+  padding: 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.lp-ad-plans > .is-pick {
+  background: var(--accent-soft);
+}
+.lp-ad-plans dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font: 600 1.25rem/1.2 var(--font-display);
+}
+.lp-ad-plans dd {
+  margin: 0;
+}
+.lp-ad-plans__price {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.lp-ad-plans__what {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.lp-ad-plans__tag {
+  padding: 2px 9px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--accent-edge);
+  color: var(--accent-text);
+  font: 600 12px/1.4 var(--font-sans);
+}
+.lp-ad-small {
+  max-width: 70ch;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Te lo dejamos funcionando: lo que incluye a un lado, el formulario al otro. */
+.lp-ad-impl {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: start;
+}
+.lp-ad-includes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.lp-ad-includes li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+.lp-ad-includes svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--ok);
+}
+.lp-ad-form,
+.lp-ad-done {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: clamp(20px, 3vw, 32px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.lp-ad-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.lp-ad-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.lp-ad-field > span,
+.lp-ad-field > label,
+.lp-ad-field > legend,
+.lp-ad-choice > legend {
+  padding: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.lp-ad-field em {
+  margin-left: 4px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--muted);
+}
+/* 16 px: en el iPhone, menos hace que la página se acerque al escribir. */
+.lp-ad-field input,
+.lp-ad-field select,
+.lp-ad-field textarea,
+.lp-ad-phone {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.lp-ad-field textarea {
+  min-height: 96px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.lp-ad-field input:focus-visible,
+.lp-ad-field select:focus-visible,
+.lp-ad-field textarea:focus-visible,
+.lp-ad-phone:focus-within {
+  outline: 2px solid var(--accent-edge);
+  outline-offset: 1px;
+}
+.lp-ad-field [aria-invalid="true"],
+.lp-ad-phone[data-invalid="true"] {
+  border-color: var(--bad);
+}
+.lp-ad-field__error {
+  color: var(--bad);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.lp-ad-phone {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.lp-ad-phone select,
+.lp-ad-phone input {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+.lp-ad-phone select {
+  flex: 0 1 auto;
+  max-width: 46%;
+  padding: 0 8px 0 12px;
+  border-right: 1px solid var(--field-border);
+}
+.lp-ad-phone input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+}
+.lp-ad-phone select:focus-visible,
+.lp-ad-phone input:focus-visible {
+  outline: none;
+}
+
+/* Qué necesita: dos opciones grandes, la elegida con borde, fondo y punto lleno. */
+.lp-ad-choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.lp-ad-choice > legend {
+  margin-bottom: 8px;
+}
+.lp-ad-choice__opts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.lp-ad-choice__opt {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 40px 14px 16px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  cursor: pointer;
+}
+.lp-ad-choice__opt::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  right: 14px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border-strong);
+  border-radius: var(--r-pill);
+}
+.lp-ad-choice__opt.is-on {
+  border-color: var(--accent-edge);
+  background: var(--accent-soft);
+}
+.lp-ad-choice__opt.is-on::after {
+  border-color: var(--accent-edge);
+  background: radial-gradient(circle, var(--accent-edge) 0 4px, transparent 5px);
+}
+.lp-ad-choice__opt:focus-within {
+  outline: 2px solid var(--accent-edge);
+  outline-offset: 2px;
+}
+.lp-ad-choice__opt input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.lp-ad-choice__opt strong {
+  color: var(--ink);
+  font-size: 15px;
+}
+.lp-ad-choice__opt span {
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.lp-ad-slots > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-ad-slots label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 16px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font-size: 15px;
+  cursor: pointer;
+}
+.lp-ad-slots input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+.lp-ad-slots label:has(input:checked) {
+  border-color: var(--accent-edge);
+  background: var(--accent-soft);
+}
+.lp-ad-trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.lp-ad-general {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--bad);
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.lp-ad-form > .lp-btn {
+  align-self: flex-start;
+}
+.lp-ad-form > .lp-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.lp-ad-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.lp-ad-note a {
+  color: inherit;
+  text-decoration: underline;
+}
+.lp-ad-done {
+  align-items: flex-start;
+}
+.lp-ad-done h3 {
+  margin: 0;
+  font: 600 1.35rem/1.25 var(--font-display);
+}
+.lp-ad-done p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.lp-ad-done__mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.lp-ad-foot .lp-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  padding-block: 22px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.lp-ad-foot a {
+  color: var(--muted);
+}
+.lp-ad-foot a:hover {
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .lp-ad-impl {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .lp-ad-plans > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline: 8px;
+  }
+  .lp-ad-plans__what {
+    grid-column: 1 / -1;
+  }
+  .lp-ad-grid,
+  .lp-ad-choice__opts {
+    grid-template-columns: 1fr;
+  }
+  .lp-ad-form > .lp-btn {
+    align-self: stretch;
+  }
+}
+
+/* ── Landing de anuncios: el hero con el logo en grande. Dentro del globo de la
+   «D», un negocio real; encima, la estrella de la IA. Cortado por el borde. ── */
+.lp-ad-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  align-items: center;
+  min-height: min(calc(100svh - var(--nav-h)), 900px);
+  overflow: hidden;
+}
+.lp-ad-hero__copy {
+  position: relative;
+  z-index: 2;
+  max-width: calc(640px + var(--edge));
+  padding: clamp(48px, 6vw, 96px) 24px clamp(56px, 7vw, 110px) var(--edge);
+}
+.lp .lp-ad-hero h1 {
+  font-size: clamp(2.6rem, 1rem + 4.4vw, 5.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lp-ad-hero__sub {
+  max-width: 46ch;
+  margin-top: 22px;
+  color: var(--ink-dim);
+  font-size: clamp(1.05rem, 1rem + 0.35vw, 1.18rem);
+  line-height: 1.6;
+}
+.lp-ad-hero__art {
+  position: relative;
+  align-self: stretch;
+}
+.lp-ad-hero__frame {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: min(60vw, 880px);
+  aspect-ratio: 127.6 / 126;
+  transform: translateY(-50%);
+}
+.lp-ad-hero__mark {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lp-ad-bubble {
+  position: absolute;
+  z-index: 2;
+  max-width: 300px;
+  margin: 0;
+  padding: 12px 16px 14px;
+  font: 600 16px/1.35 var(--font-sans);
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.55);
+}
+.lp-ad-bubble--ask {
+  left: -4%;
+  top: 60%;
+  border-radius: 6px 22px 22px 22px;
+  background: #e3edec;
+  color: #0b3a45;
+}
+.lp-ad-bubble--ask time {
+  display: block;
+  margin-bottom: 4px;
+  font: 500 12px/1 var(--font-sans);
+  color: #3f626a;
+}
+.lp-ad-bubble--say {
+  left: 22%;
+  top: 73%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-radius: 22px 6px 22px 22px;
+  background: #e2f80d;
+  color: #0b3a45;
+}
+.lp-ad-bubble--say svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.lp-js .lp-ad-hero .lp-anim {
+  animation: lp-rise 0.7s var(--ease) backwards;
+}
+
+/* A mano frente a con el agente, en dos fotos con forma de globo. */
+.lp-ad-duo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 2.4vw, 28px);
+  margin-bottom: clamp(32px, 4vw, 52px);
+}
+.lp-ad-photo {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 8px 40px 40px 40px;
+}
+.lp-ad-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.lp-ad-photo--after {
+  border-radius: 40px 8px 40px 40px;
+  outline: 3px solid #e2f80d;
+  outline-offset: -3px;
+}
+.lp-ad-photo figcaption {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 28px);
+  padding: 8px 14px;
+  border-radius: var(--r-pill);
+  background: #e3edec;
+  color: #0b3a45;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.lp-ad-photo--after figcaption {
+  background: #e2f80d;
+}
+.lp-ad-photo figcaption svg {
+  flex-shrink: 0;
+}
+.lp-ad-photo--team {
+  margin-top: 28px;
+}
+@media (max-width: 900px) {
+  .lp-ad-hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .lp-ad-hero__art {
+    order: -1;
+    height: min(116vw, 580px);
+  }
+  .lp-ad-hero__frame {
+    left: 4vw;
+    top: 0;
+    width: min(124vw, 600px);
+    transform: none;
+  }
+  .lp-ad-hero__copy {
+    max-width: none;
+    padding: 4px 24px 48px;
+  }
+  .lp-ad-bubble {
+    max-width: 230px;
+    font-size: 14.5px;
+  }
+  .lp-ad-bubble--ask {
+    left: 2%;
+    top: 55%;
+  }
+  .lp-ad-bubble--say {
+    left: 20%;
+    top: 70%;
+  }
+}
+@media (max-width: 640px) {
+  .lp-ad-duo {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Lo que hace Driony de punta a punta: cuatro etapas en fila, sin tarjetas. */
+.lp-ad-stages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(20px, 2.6vw, 36px);
+  margin: clamp(36px, 4vw, 56px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-ad-stages li {
+  padding-top: 18px;
+  border-top: 2px solid var(--accent);
+}
+.lp-ad-stages__step {
+  display: block;
+  margin-bottom: 10px;
+  color: var(--accent);
+  font: 600 14px/1 var(--font-sans);
+}
+.lp .lp-ad-stages h3 {
+  margin: 0 0 8px;
+  font-size: 1.2rem;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.lp-ad-stages p {
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 15.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+#demo {
+  scroll-margin-top: calc(var(--nav-h) + 16px);
+}
+@media (max-width: 1000px) {
+  .lp-ad-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .lp-ad-stages {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Pregúntale a Claude: a la izquierda qué es; a la derecha, el ida y vuelta de ejemplo. */
+.lp-ad-claude {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: start;
+}
+.lp-ad-qa {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-ad-qa li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lp-ad-qa p {
+  margin: 0;
+  padding: 12px 16px 13px;
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+.lp-ad-qa__q {
+  align-self: flex-end;
+  max-width: 82%;
+  border-radius: 18px 6px 18px 18px;
+  background: #e2f80d;
+  color: #0b3a45;
+  font-weight: 600;
+}
+.lp-ad-qa__a {
+  align-self: flex-start;
+  max-width: 92%;
+  border-radius: 6px 18px 18px 18px;
+  background: var(--surface-3);
+  color: var(--ink-dim);
+}
+.lp-ad-qa__a b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 13px;
+}
+@media (max-width: 900px) {
+  .lp-ad-claude {
+    grid-template-columns: 1fr;
+  }
+}

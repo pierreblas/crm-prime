@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isValidPhone, normalizePhone } from "../phone.js";
 import { setupDraftSchema } from "./business-setup.schema.js";
+import { adAttributionSchema } from "./ad-attribution.schema.js";
 
 /**
  * Subdominios que no se pueden registrar como empresa.
@@ -151,6 +152,8 @@ export const registerOrgSchema = z.object({
   emailCode: signupCodeSchema.optional(),
   /** Lo armado en el simulador de la landing, si vino de ahí: rellena el asistente de bienvenida. */
   setup: setupDraftSchema.optional(),
+  /** De qué anuncio llegó, leído de la cookie de la web: lo guarda la pestaña «Publicidad». */
+  attribution: adAttributionSchema.optional(),
 });
 export type RegisterOrgInput = z.infer<typeof registerOrgSchema>;
 

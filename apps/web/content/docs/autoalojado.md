@@ -59,6 +59,14 @@ Solo al desarrollar en tu computadora (`npm run dev`) se aceptan avisos sin firm
 
 Al conectar un número, Driony pregunta además a Meta si el token que pegaste alcanza ese número y su cuenta de WhatsApp. Con un token o un identificador equivocados, el número no se conecta.
 
+### Píxel de Meta (opcional)
+
+Si haces publicidad en Instagram o Facebook, pon el número de tu píxel en `.env.production` como `NEXT_PUBLIC_META_PIXEL_ID` (está en el Administrador de eventos de Meta; no es secreto). Se carga solo en las páginas públicas y en el alta, nunca dentro del panel, y avisa a Meta de dos conversiones: **Lead** cuando alguien envía el formulario de `/empieza` y **CompleteRegistration** cuando crea su cuenta. Como se escribe al construir la web, después de ponerlo hay que volver a construirla:
+
+```
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build web
+```
+
 ## Guardar los archivos en Cloudflare R2 (o en S3)
 
 Por defecto los archivos se guardan en el disco del servidor. Puedes guardarlos en un almacén compatible con S3 (Cloudflare R2, Amazon S3, MinIO): así no ocupan el disco ni dependen de él.

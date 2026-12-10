@@ -1,5 +1,7 @@
 "use server";
 
+import { cookies } from "next/headers";
+import { AD_COOKIE, readAdCookie } from "@/lib/ad-touch";
 import {
   registerOrgSchema,
   signupCodeRequestSchema,
@@ -9,6 +11,16 @@ import {
 } from "@crm/shared";
 
 const API_URL = process.env.API_URL ?? "http://localhost:3001";
+
+/**
+ * De qué anuncio llegó, de la cookie que guarda el middleware (nunca de lo que
+ * mande el navegador), con el id del evento del píxel.
+ */
+async function adAttribution(eventId: unknown) {
+  const ad = readAdCookie((await cookies()).get(AD_COOKIE)?.value);
+  const id = typeof eventId === "string" && eventId.length <= 64 ? eventId : null;
+  return ad || id ? { ...(ad ?? {}), eventId: id } : undefined;
+}
 
 export type Campo = "companyName" | "slug" | "adminName" | "adminEmail" | "adminPhone" | "password" | "emailCode";
 
@@ -47,7 +59,7 @@ export async function registerOrg(datos: unknown): Promise<SignupResult> {
     res = await fetch(`${API_URL}/api/v1/organizations/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(parsed.data),
+      body: JSON.stringify({ ...parsed.data, attribution: await adAttribution((datos as { eventId?: unknown } | null)?.eventId) }),
       cache: "no-store",
     });
   } catch {

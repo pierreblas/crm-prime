@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
       <h1 style={h1}>Política de privacidad</h1>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
-        Última actualización: 7 de diciembre de 2026
+        Última actualización: 9 de diciembre de 2026
       </p>
 
       <p style={lede}>
@@ -93,6 +93,12 @@ export default function PrivacyPage() {
           equipo; sesiones abiertas y dispositivos. De quien da de alta la
           empresa, también su número de WhatsApp: lo usamos solo para escribirle
           y ayudarle a poner en marcha su cuenta.
+        </p>
+        <p>
+          <strong>Solicitudes desde nuestra web.</strong> Si nos pides que te
+          contactemos (para implementar Driony o para una reunión), tu nombre,
+          WhatsApp, empresa y lo que nos cuentes, junto con el anuncio o la web
+          de la que llegaste. Los usamos solo para responderte.
         </p>
         <p>
           <strong>Contactos y conversaciones.</strong> Nombre de perfil y número
@@ -239,9 +245,18 @@ export default function PrivacyPage() {
 
       <Section id="cookies" title="11. Cookies">
         <p>
-          Usamos únicamente cookies necesarias: la de sesión para mantener el
-          acceso al panel y la preferencia de idioma. No usamos cookies de
-          publicidad ni de seguimiento de terceros.
+          Dentro del panel usamos únicamente cookies necesarias: la de sesión
+          para mantener el acceso y la preferencia de idioma. Ahí no hay cookies
+          de publicidad ni de seguimiento de terceros.
+        </p>
+        <p>
+          En las páginas públicas de Driony (la portada, los precios, la ayuda,
+          el blog, la página de anuncios y el alta) guardamos durante 30 días,
+          en una cookie propia, de qué anuncio o de qué web llegaste, para saber
+          qué publicidad funciona. Si tenemos activo el píxel de Meta, en la
+          portada, los precios, el blog, la página de anuncios y el alta le avisa
+          a Meta cuando creas una cuenta o nos dejas tus datos, para medir y
+          mejorar nuestros anuncios.
         </p>
       </Section>
 

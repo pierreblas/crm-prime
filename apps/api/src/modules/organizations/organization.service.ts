@@ -6,7 +6,10 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Inject,
+  Optional,
 } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 import { JwtService } from "@nestjs/jwt";
 import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -46,6 +49,8 @@ export class OrganizationService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly verification: SignupVerificationService,
+    // Avisa del alta (con su anuncio) a la pestaña «Publicidad», sin depender de ella.
+    @Optional() @Inject(EventEmitter2) private readonly events?: EventEmitter2,
   ) {}
 
   /** Dominio bajo el que cuelgan los subdominios: `acme.<base>`. */
@@ -196,6 +201,7 @@ export class OrganizationService {
       this.log.log(`Empresa dada de alta: ${org.slug} (${org.name})`);
       this.registrarAlta(ip ?? "?");
       if (confirmado) await this.verification.consume(confirmado.id);
+      this.events?.emit("organization.registered", { orgId: org.id, attribution: input.attribution ?? null });
 
       // El pase para entrar en el subdominio nuevo sin volver a escribir la
       // contraseña. Dos minutos y un solo uso (lo hace cumplir AuthService).
