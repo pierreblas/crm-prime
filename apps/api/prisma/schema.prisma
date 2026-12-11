@@ -153,6 +153,8 @@ model Organization {
   // Prueba de Pro al darse de alta en la nube (ver TRIAL_DAYS en @crm/shared).
   trialEndsAt   DateTime?
   platformNotes String?
+  // El código de su enlace para recomendar Driony (se crea la primera vez que hace falta).
+  referralCode  String?   @unique
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -224,6 +226,10 @@ model Organization {
   billingSubscription  BillingSubscription?
   billingPayments      BillingPayment[]
   billingEvents        BillingEvent[]
+  billingCredits       BillingCredit[]
+  // Referidos: las empresas que trajo y quién la trajo a ella.
+  referralsMade        Referral[]       @relation("ReferralsMade")
+  referredBy           Referral?        @relation("ReferredBy")
 
   @@map("organizations")
 }
@@ -2696,10 +2702,14 @@ model BillingPayment {
   plan          String?
   period        String?
   pack          String?
+  // Lo que se cobra en la pasarela, ya restado el saldo de referidos.
   amountCents   Int
+  // El precio antes del saldo (null en los pagos anteriores a los referidos) y el saldo usado.
+  listCents     Int?
+  creditCents   Int       @default(0)
   currency      String
   status        String // pending | paid | failed | canceled | expired
-  method        String // auto (tarjeta guardada) | checkout (página de la pasarela)
+  method        String // auto (tarjeta guardada) | checkout (página de la pasarela) | credit (cubierto entero con saldo)
   gatewayToken  String?
   gatewayOrder  String?
   mediaLabel    String?
@@ -2739,6 +2749,63 @@ model BillingEvent {
   @@map("billing_events")
 }
 
+// Los movimientos del saldo de referidos de una empresa; el saldo es la suma.
+// No es dinero: se descuenta solo de sus pagos de plan. Un mismo premio o un
+// mismo uso no puede existir dos veces (único por tipo y pago); la bienvenida,
+// una por empresa (índice parcial en la migración).
+model BillingCredit {
+  id         String   @id @default(cuid())
+  orgId      String
+  kind       String // welcome | reward | applied | returned | adjust
+  // Centavos con signo: suma (bienvenida, premio, devuelto) o resta (usado).
+  cents      Int
+  referralId String?
+  // reward: el pago del referido que lo dio. applied y returned: el pago propio.
+  paymentId  String?
+  note       String?
+  // Usuario u operador que lo hizo, o "system".
+  createdBy  String?
+  createdAt  DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([kind, paymentId])
+  @@index([orgId, createdAt])
+  @@map("billing_credits")
+}
+
+/// Ajustes del programa de referidos (encendido e importes): una sola fila,
+/// JSON validado con referralSettingsSchema. Sin fila: apagado, importes de código.
+model ReferralSettings {
+  id        String   @id
+  settings  Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@map("referral_settings")
+}
+
+/// Quién recomendó a quién: una fila por empresa referida, como mucho. Une dos
+/// empresas, así que es de la plataforma (sin RLS), como marketing_conversions:
+/// solo la leen el servicio de referidos y el cobro, que acotan a mano.
+model Referral {
+  id            String    @id @default(cuid())
+  referrerOrgId String
+  referredOrgId String    @unique
+  code          String
+  /// El correo del operador, si lo puso a mano desde la consola.
+  byOperator    String?
+  /// Cuándo se confirmó el primer pago de plan de la empresa referida.
+  firstPaidAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  referrer Organization @relation("ReferralsMade", fields: [referrerOrgId], references: [id], onDelete: Cascade)
+  referred Organization @relation("ReferredBy", fields: [referredOrgId], references: [id], onDelete: Cascade)
+
+  @@index([referrerOrgId, createdAt])
+  @@map("referrals")
+}
+
 /// Una cuenta creada o una solicitud de la landing de anuncios, con el anuncio
 /// del que llegó. Es de la plataforma (no de una empresa), como el cotizador:
 /// la lee la pestaña «Publicidad» de la consola.
@@ -2771,6 +2838,10 @@ model MarketingConversion {
   crmDealId     String?
   /// El id del evento del píxel de Meta, para no contarlo dos veces.
   eventId       String?
+  /// Si llegó con un enlace de referido: el código y la empresa que lo recomendó
+  /// (sin clave foránea, como el contacto del CRM propio).
+  referralCode  String?
+  referrerOrgId String?
   createdAt     DateTime  @default(now())
 
   org Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)

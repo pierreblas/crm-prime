@@ -97,24 +97,30 @@ const addDays = (d: Date, days: number) => new Date(d.getTime() + days * DAY_MS)
 export type RenewalAction =
   | { kind: "none" }
   | { kind: "charge"; attempt: number }
+  | { kind: "credit" }
   | { kind: "await_link" }
   | { kind: "end"; reason: "canceled" | "unpaid" };
 
 /**
  * Qué toca hacer con una suscripción en un barrido:
- * - vencida y activa: cobrar la tarjeta (intento 1) o, sin tarjeta, quedar a la
- *   espera del pago; si se canceló la renovación, terminar (sin gracia).
- * - pendiente de pago: reintentar con tarjeta cuando toca y, al acabar la
- *   gracia, terminar (pasa a Gratis).
+ * - vencida y activa: si se canceló la renovación, terminar (sin gracia y sin
+ *   gastar saldo); si el saldo de referidos cubre la renovación entera
+ *   (`covered`), renovar con saldo, con o sin tarjeta; si no, cobrar la tarjeta
+ *   (intento 1) o, sin tarjeta, quedar a la espera del pago.
+ * - pendiente de pago: en cuanto el saldo cubre lo que debe, renovar con saldo
+ *   (también si la gracia acaba de terminar); si no, reintentar con tarjeta
+ *   cuando toca y, al acabar la gracia, terminar (pasa a Gratis).
  */
-export function renewalAction(a: { sub: SubState; hasCard: boolean; now: Date; graceDays: number }): RenewalAction {
+export function renewalAction(a: { sub: SubState; hasCard: boolean; now: Date; graceDays: number; covered: boolean }): RenewalAction {
   const { sub, hasCard, now } = a;
   if (sub.status === "active") {
     if (sub.periodEnd > now) return { kind: "none" };
     if (sub.cancelAtPeriodEnd) return { kind: "end", reason: "canceled" };
+    if (a.covered) return { kind: "credit" };
     return hasCard ? { kind: "charge", attempt: 1 } : { kind: "await_link" };
   }
   if (sub.status === "past_due") {
+    if (a.covered) return { kind: "credit" };
     if (sub.graceEndsAt && sub.graceEndsAt <= now) return { kind: "end", reason: "unpaid" };
     if (hasCard && sub.nextAttemptAt && sub.nextAttemptAt <= now) return { kind: "charge", attempt: sub.attempts + 1 };
   }

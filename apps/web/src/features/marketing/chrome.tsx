@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { MetaPixel } from "./MetaPixel";
+import { ReferralRibbon } from "./ReferralRibbon";
 
 /**
  * Lo que comparten todas las páginas públicas (landing, precios, blog): cabecera con
@@ -66,6 +67,7 @@ export function MarketingHeader({ active, home = false }: { active?: string | nu
 
   return (
     <>
+      <ReferralRibbon />
       <header className="lp-nav" data-scrolled={scrolled}>
         {/* Hilo de progreso de lectura, en lima: lo mueve el scroll desde CSS; sin soporte, no se ve. */}
         <span className="lp-nav__progress" aria-hidden="true" />

@@ -3042,7 +3042,42 @@ code {
 .plan-payments__date { color: var(--muted); font-variant-numeric: tabular-nums; }
 .plan-payments__what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .plan-payments__what small { font-size: 12px; color: var(--muted); }
-.plan-payments__amount { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.plan-payments__amount { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.plan-payments__amount small { font-size: 12px; font-weight: 400; color: var(--muted); }
+/* La cifra antes de pagar: precio, saldo de referidos y lo que queda. */
+.plan-checkout__sum { margin: 0; padding: 10px 12px; max-width: 360px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); display: grid; gap: 6px; font-size: 13.5px; }
+.plan-checkout__sum > div { display: flex; justify-content: space-between; gap: 16px; }
+.plan-checkout__sum dt { color: var(--muted); }
+.plan-checkout__sum dd { margin: 0; font-variant-numeric: tabular-nums; }
+.plan-checkout__sum .is-credit dd { color: var(--positive); }
+.plan-checkout__sum .is-total { padding-top: 6px; border-top: 1px solid var(--border); }
+.plan-checkout__sum .is-total dt { color: var(--text); font-weight: 600; }
+.plan-checkout__sum .is-total dd { font-weight: 700; }
+/* «Recomienda Driony»: el enlace, el saldo y los referidos. */
+.plan-ref { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
+.plan-ref__jump { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.plan-ref .plan-all__title { margin-bottom: 0; }
+.plan-ref__welcome { margin: 0; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--positive) 45%, transparent); font-size: 13.5px; line-height: 1.45; }
+.plan-ref__welcome > svg { flex: none; margin-top: 2px; color: var(--positive); }
+.plan-ref__link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel); }
+.plan-ref__label { font-size: 12.5px; color: var(--muted); }
+.plan-ref__link code { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; user-select: all; }
+.plan-ref__how { margin: 0; font-size: 13.5px; line-height: 1.5; max-width: 72ch; color: var(--muted); }
+.plan-ref__numbers { margin: 0; display: flex; flex-wrap: wrap; gap: 10px 32px; }
+.plan-ref__numbers dt { font-size: 12.5px; color: var(--muted); }
+.plan-ref__numbers dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.plan-ref__list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.plan-ref__list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 4px 14px; padding: 10px 14px; font-size: 13.5px; }
+.plan-ref__list li + li { border-top: 1px solid var(--border); }
+.plan-ref__name { min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.plan-ref__since { color: var(--muted); font-size: 12.5px; }
+.plan-ref__status { font-size: 12.5px; color: var(--muted); text-align: right; }
+.plan-ref__status.is-paying { color: var(--positive); }
+.plan-ref__empty { margin: 0; font-size: 13.5px; color: var(--muted); }
+@container (max-width: 560px) {
+  .plan-ref__list li { grid-template-columns: 1fr; }
+  .plan-ref__status { text-align: left; }
+}
 .plan-payments__status { font-size: 12.5px; color: var(--muted); text-align: right; }
 .plan-payments li.is-paid .plan-payments__status { color: var(--positive); }
 .plan-payments li.is-failed .plan-payments__status { color: var(--warning); }
@@ -5918,6 +5953,28 @@ code {
 .pc-ads__campaigns td:first-child { overflow-wrap: anywhere; }
 .pc-ads__source { font-weight: 600; }
 .pc-ads__camp { display: block; color: var(--muted); font-size: 12.5px; }
+/* Consola › Referidos y el bloque «Referidos» de la ficha. */
+.pc-refs__kpis { margin: 4px 0 14px; }
+.pc-refs__org { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.pc-refs__org:hover { text-decoration-color: currentColor; }
+.pc-refs__form { display: grid; gap: 8px; max-width: 420px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.pc-refs__form label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.pc-refs__pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.pc-refs__pick button { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--panel); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pc-refs__pick button:hover:not(:disabled) { border-color: var(--border-strong, var(--muted)); }
+/* Consola › Referidos › «Ajustes del programa»: el interruptor y los dos importes. */
+.pc-refs__program { display: grid; gap: 12px; max-width: 720px; margin: 4px 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.pc-refs__program-head { display: flex; align-items: baseline; gap: 10px; }
+.pc-refs__program-head h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+.pc-refs__program .pf-switch { padding: 0; }
+.pc-refs__note { margin: 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--warning-soft); font-size: 12.5px; line-height: 1.45; }
+.pc-refs__amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
+.pc-refs__amounts label { display: grid; gap: 4px; align-content: start; font-size: 12.5px; color: var(--muted); }
+.pc-refs__amounts .pc-input { max-width: 140px; }
+.pc-refs__amounts .pc-input[aria-invalid="true"] { border-color: var(--danger); }
+.pc-refs__filter { margin: 0 0 10px; }
+.pc-refs__amounts small { font-size: 12px; line-height: 1.4; }
+.pc-refs__program-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; }
 .pc-ads__list { container: ads / inline-size; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 .pc-ads__row { display: grid; grid-template-columns: 112px 172px minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; font-size: 13px; }
 .pc-ads__row + .pc-ads__row { border-top: 1px solid var(--border); }

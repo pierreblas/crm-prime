@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BILLING_GRACE_DAYS,
   PLANS,
@@ -20,9 +20,10 @@ import {
   type StartCheckoutInput,
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
-import { fetchBillingPayment, removeBillingCard, setBillingRenewal, startBillingCheckout, startCardRegistration } from "@/lib/bff";
+import { fetchBillingPayment, fetchBillingQuote, removeBillingCard, setBillingRenewal, startBillingCheckout, startCardRegistration } from "@/lib/bff";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
+import { REFERRALS_KEY } from "./ReferralPanel";
 import { MY_PLAN_KEY, useMyPlan } from "./usePlan";
 
 /**
@@ -61,8 +62,16 @@ function useCheckout(onPending: (paymentId: string) => void) {
       else if (r.paymentId) onPending(r.paymentId);
       void queryClient.invalidateQueries({ queryKey: MY_PLAN_KEY });
       void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
+      // Un pago puede usar saldo de referidos: el bloque «Recomienda Driony» se pone al día.
+      void queryClient.invalidateQueries({ queryKey: REFERRALS_KEY });
     },
-    onError: (e) => toast.error((e as Error).message),
+    onError: (e) => {
+      toast.error((e as Error).message);
+      // Si el importe cambió desde que se mostró, la cifra y el saldo se piden de nuevo.
+      void queryClient.invalidateQueries({ queryKey: ["billing-quote"] });
+      void queryClient.invalidateQueries({ queryKey: MY_PLAN_KEY });
+      void queryClient.invalidateQueries({ queryKey: REFERRALS_KEY });
+    },
   });
 }
 
@@ -100,9 +109,15 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
   const nextPlan = sub ? PLANS[(sub.pendingPlan ?? sub.plan) as PlanKey] : null;
   const nextPeriod = sub ? ((sub.pendingPeriod ?? sub.period) as BillingPeriodKey) : "month";
   const nextAmount = nextPlan ? periodPrice(nextPlan, nextPeriod) : null;
-  const nextTotal = nextAmount ? formatCents(nextAmount.total * 100, billing.currency) : "";
+  const listTotal = nextAmount ? formatCents(nextAmount.total * 100, billing.currency) : "";
+  // Con saldo de referidos, lo que se cobra de verdad en la renovación (0: la cubre el saldo).
+  const usesCredit = !!sub && !!nextAmount && sub.nextChargeCents < nextAmount.total * 100;
+  const covered = usesCredit && sub.nextChargeCents === 0;
+  const nextTotal = sub && usesCredit ? formatCents(sub.nextChargeCents, billing.currency) : listTotal;
+  const creditNote = usesCredit ? ` (${listTotal} menos tu saldo de referidos)` : "";
   // Sin tarjeta, en la última semana: la renovación ya se puede pagar (es a lo que lleva el correo «Toca pagar»).
-  const due = sub ? renewalWindow({ ...sub, periodEnd: new Date(sub.periodEnd), hasCard: !!billing.card, now: new Date() }) : "none";
+  // Si el saldo la cubre entera se renueva sola: no hay nada que pagar.
+  const due = sub && !covered ? renewalWindow({ ...sub, periodEnd: new Date(sub.periodEnd), hasCard: !!billing.card, now: new Date() }) : "none";
 
   // Sin plan pagado ni tarjeta no hay nada que contar ni que gestionar: la tarjeta se pide al pagar.
   if (!live && !billing.card) return null;
@@ -128,9 +143,11 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
           Pagado hasta el <strong>{longDate(sub.periodEnd)}</strong>.{" "}
           {sub.cancelAtPeriodEnd
             ? "Cancelaste la renovación: ese día pasa a Gratis."
-            : billing.card
-              ? `Se renueva sola ese día por ${nextTotal} con ${billing.card.brand} ••${billing.card.last4}.`
-              : "No se renueva sola: te avisaremos para pagar antes de esa fecha."}
+            : covered
+              ? "Tu saldo de referidos cubre la renovación: ese día se renueva sola, sin cobro."
+              : billing.card
+                ? `Se renueva sola ese día por ${nextTotal}${creditNote} con ${billing.card.brand} ••${billing.card.last4}.`
+                : "No se renueva sola: te avisaremos para pagar antes de esa fecha."}
           {(sub.pendingPlan || sub.pendingPeriod) && !sub.cancelAtPeriodEnd && nextPlan && (
             <> En la renovación pasas a {nextPlan.name}, {PERIOD_WORDS[nextPeriod]}.</>
           )}
@@ -141,6 +158,7 @@ export function BillingStatus({ billing, onPay }: { billing: BillingStateDto; on
           <NavIcon name="clock" size={15} />
           <span>
             <strong>Tu plan vence el {longDate(sub.periodEnd)}.</strong> Paga la renovación ({nextTotal}
+            {usesCredit ? ", ya descontado tu saldo" : ""}
             {nextPlan && (sub.pendingPlan || sub.pendingPeriod) ? `, ${nextPlan.name}, ${PERIOD_WORDS[nextPeriod]}` : ""}) para seguir
             sin cortes: el nuevo periodo empieza ese día, aunque pagues antes.
           </span>
@@ -238,29 +256,46 @@ export function PlanCheckout({
     ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [plan, period]);
 
+  // La cifra antes de cobrar: precio, saldo de referidos y lo que queda por pagar.
+  const quote = useQuery({
+    queryKey: ["billing-quote", plan, period, method, billing.creditCents, billing.subscription?.status ?? "none", billing.subscription?.plan ?? "", billing.subscription?.periodEnd ?? ""],
+    queryFn: () => fetchBillingQuote({ kind: "plan", plan, period, method }),
+    retry: false,
+    staleTime: 0,
+  });
+  const q = quote.data?.action === "pay" ? quote.data : null;
+  const free = !!q && q.creditCents > 0 && q.chargeCents === 0;
+
   const def = PLANS[plan];
   const price = periodPrice(def, period);
-  const total = price ? formatCents(price.total * 100, billing.currency) : "";
+  const listTotal = price ? formatCents(price.total * 100, billing.currency) : "";
+  // Con saldo, «pagas» es lo que queda por cobrar; sin saldo, el precio de siempre.
+  const total = q && q.creditCents > 0 && q.priceCents === (price?.total ?? 0) * 100 ? `${formatCents(q.chargeCents, q.currency)} (${listTotal} menos tu saldo)` : listTotal;
+  const charge = q ? formatCents(q.chargeCents, q.currency) : null;
   const current = live ? PLANS[live.plan as PlanKey] : null;
   const isRenewal = live && (live.status === "past_due" || (plan === (live.pendingPlan ?? live.plan) && period === (live.pendingPeriod ?? live.period)));
   const isUpgrade = live && !isRenewal && live.status === "active" && period === live.period && (def.priceUsd ?? 0) > (current?.priceUsd ?? 0);
   const atRenewal = live && live.status === "active" && !isRenewal && !isUpgrade;
 
   let lede: string;
-  if (atRenewal) lede = `Sin cobro ahora: el cambio se aplica en tu renovación del ${longDate(live.periodEnd)}, al precio de ${def.name} (${total}).`;
+  if (atRenewal) lede = `Sin cobro ahora: el cambio se aplica en tu renovación del ${longDate(live.periodEnd)}, al precio de ${def.name} (${listTotal}).`;
   else if (isUpgrade) lede = `Cambias a ${def.name} ahora mismo y pagas solo la diferencia por lo que queda hasta el ${longDate(live.periodEnd)}. La fecha de renovación no cambia.`;
   else if (isRenewal) lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}: el nuevo periodo empieza el ${longDate(live.periodEnd)}.`;
   else if (trialEndsAt)
     lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}. El plan se activa al confirmarse el pago y no pierdes los días de prueba: el periodo pagado empieza el ${longDate(trialEndsAt)}, cuando termina tu prueba.`;
   else lede = `Pagas ${total} por ${def.name}, ${PERIOD_WORDS[period]}. El plan empieza hoy, en cuanto se confirme el pago.`;
 
+  // El botón dice la cifra que se va a cobrar; mientras llega, lo de siempre.
+  const amount = charge ?? (isUpgrade ? "la diferencia" : listTotal);
   const payLabel = atRenewal
     ? "Cambiar en la renovación"
-    : method === "card" && billing.card
-      ? `Pagar${isUpgrade ? " la diferencia" : ` ${total}`} con ${billing.card.brand} ••${billing.card.last4}`
-      : method === "card"
-        ? "Guardar tarjeta y pagar"
-        : `Ir a pagar${isUpgrade ? " la diferencia" : ` ${total}`}`;
+    : free
+      ? "Pagar con mi saldo"
+      : method === "card" && billing.card
+        ? `Pagar ${amount} con ${billing.card.brand} ••${billing.card.last4}`
+        : method === "card"
+          ? `Guardar tarjeta y pagar${charge ? ` ${charge}` : ""}`
+          : `Ir a pagar ${amount}`;
 
   return (
     <section className="plan-checkout" ref={ref} aria-label={`Pagar ${def.name}`} data-plan-checkout={plan}>
@@ -274,7 +309,26 @@ export function PlanCheckout({
       </div>
       <p className="plan-checkout__lede">{lede}</p>
 
-      {!atRenewal && (
+      {!atRenewal && q && (
+        <dl className="plan-checkout__sum" data-quote>
+          <div>
+            <dt>{q.description}</dt>
+            <dd>{formatCents(q.priceCents, q.currency)}</dd>
+          </div>
+          {q.creditCents > 0 && (
+            <div className="is-credit">
+              <dt>Saldo de referidos</dt>
+              <dd>−{formatCents(q.creditCents, q.currency)}</dd>
+            </div>
+          )}
+          <div className="is-total">
+            <dt>Pagas</dt>
+            <dd>{formatCents(q.chargeCents, q.currency)}</dd>
+          </div>
+        </dl>
+      )}
+
+      {!atRenewal && !free && (
         <fieldset className="plan-checkout__methods">
           <legend>¿Cómo quieres pagar?</legend>
           <label className={method === "card" ? "is-on" : ""}>
@@ -298,12 +352,19 @@ export function PlanCheckout({
         <button
           type="button"
           className="btn btn-primary"
-          disabled={checkout.isPending}
-          onClick={() => checkout.mutate({ kind: "plan", plan, period, method }, { onSuccess: (r) => r.status !== "redirect" && r.status !== "failed" && onClose() })}
+          disabled={checkout.isPending || (!atRenewal && quote.isPending)}
+          // Va la cifra que se mostró: si al pedir el pago ya es otra, no se cobra y se avisa.
+          onClick={() =>
+            checkout.mutate(
+              { kind: "plan", plan, period, method, ...(q ? { expectedChargeCents: q.chargeCents } : {}) },
+              { onSuccess: (r) => r.status !== "redirect" && r.status !== "failed" && onClose() },
+            )
+          }
         >
           {checkout.isPending ? "Un momento…" : payLabel}
         </button>
-        {!atRenewal && <small>Pago seguro con Flow. Se cobra el precio publicado, sin cargos aparte.</small>}
+        {!atRenewal &&
+          (free ? <small>Tu saldo de referidos cubre este pago: no se cobra nada.</small> : <small>Pago seguro con Flow. Se cobra el precio publicado, sin cargos aparte.</small>)}
       </div>
     </section>
   );
@@ -359,10 +420,17 @@ export function PaymentsList({ payments, contactEmail }: { payments: BillingPaym
               {p.description}
               {p.failureReason && p.status !== "paid" && <small>{asSentence(p.failureReason)}</small>}
             </span>
-            <span className="plan-payments__amount">{formatCents(p.amountCents, p.currency)}</span>
+            <span className="plan-payments__amount">
+              {formatCents(p.amountCents, p.currency)}
+              {p.creditCents > 0 && (
+                <small>
+                  {formatCents(p.listCents, p.currency)} − {formatCents(p.creditCents, p.currency)} de saldo
+                </small>
+              )}
+            </span>
             <span className="plan-payments__status">
-              {STATUS_WORDS[p.status]}
-              {p.mediaLabel && p.status === "paid" ? ` · ${p.mediaLabel}` : ""}
+              {p.method === "credit" && p.status === "paid" ? "Pagado con saldo" : STATUS_WORDS[p.status]}
+              {p.mediaLabel && p.status === "paid" && p.method !== "credit" ? ` · ${p.mediaLabel}` : ""}
             </span>
           </li>
         ))}

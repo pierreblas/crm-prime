@@ -4,6 +4,7 @@ import {
   startCheckoutSchema,
   type AccessTokenClaims,
   type BillingPaymentDto,
+  type BillingQuoteDto,
   type BillingStateDto,
   type CheckoutResultDto,
   type StartCheckoutInput,
@@ -38,6 +39,14 @@ export class BillingController {
     @CurrentUser() user: AccessTokenClaims,
   ): Promise<CheckoutResultDto> {
     return this.billing.startCheckout(body, user.sub);
+  }
+
+  /** La cifra antes de cobrar: precio, saldo de referidos y lo que queda por pagar. No cambia nada. */
+  @Post("quote")
+  @HttpCode(200)
+  @Roles(Role.ADMIN)
+  quote(@Body(new ZodValidationPipe(startCheckoutSchema)) body: StartCheckoutInput): Promise<BillingQuoteDto> {
+    return this.billing.quote(body);
   }
 
   /** Para la pantalla que espera la confirmación de un pago. */

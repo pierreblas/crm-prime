@@ -58,6 +58,7 @@ export function MarketingPanel({ onOpenOrg }: { onOpenOrg: (id: string) => void 
         pagina: c.landingPath ?? "",
         venia_de: c.referrer ?? "",
         primera_visita: c.firstSeenAt ?? "",
+        recomendado_por: c.referredBy?.name ?? "",
         crm: c.crmUrl ?? "",
       })),
     );
@@ -164,6 +165,14 @@ export function MarketingPanel({ onOpenOrg }: { onOpenOrg: (id: string) => void 
                   </span>
                   <span className="pc-ads__from" title={c.landingPath ?? undefined}>
                     {adLine(c)}
+                    {c.referredBy && (
+                      <>
+                        {" · "}
+                        <button type="button" className="pc-refs__org" data-referred-by onClick={() => onOpenOrg(c.referredBy!.id)}>
+                          Recomendado por {c.referredBy.name}
+                        </button>
+                      </>
+                    )}
                   </span>
                   <span className="pc-ads__go">
                     {c.org ? (

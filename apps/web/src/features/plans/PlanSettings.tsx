@@ -30,6 +30,7 @@ import {
 import { NavIcon } from "@/components/NavIcons";
 import { useMyPlan } from "./usePlan";
 import { BillingStatus, PackBuy, PaymentWatch, PaymentsList, PlanCheckout } from "./BillingPanel";
+import { ReferralJump, ReferralPanel } from "./ReferralPanel";
 import { useAiStatus } from "@/features/copilot/useAiStatus";
 
 /**
@@ -196,6 +197,7 @@ export function PlanSettings() {
             onPay={() => sub && choose((sub.pendingPlan ?? sub.plan) as PaidPlanKey, (sub.pendingPeriod ?? sub.period) as BillingPeriodKey)}
           />
         )}
+        {billing && <ReferralJump />}
 
         <h4 className="sr-only">Lo que llevas usado</h4>
         <div className="plan-usage">
@@ -310,6 +312,8 @@ export function PlanSettings() {
       )}
 
       {billing && <PaymentsList payments={billing.payments} contactEmail={data.contactEmail} />}
+
+      {billing && <ReferralPanel />}
     </div>
   );
 }

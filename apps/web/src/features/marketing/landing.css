@@ -332,6 +332,26 @@
 }
 
 /* ── Nav ────────────────────────────────────────────────────── */
+/* La franja de quien llega con el enlace de un cliente (va encima de la cabecera y se va con el scroll). */
+.lp-ref {
+  margin: 0;
+  padding: 9px 16px;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--surface-3);
+  border-bottom: 1px solid var(--border);
+}
+.lp-ref strong {
+  font-weight: 650;
+}
+.lp-ref__gift {
+  color: var(--accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .lp-nav {
   position: sticky;
   top: 0;

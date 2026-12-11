@@ -3785,3 +3785,159 @@ test("la pestaña Publicidad de la consola se lee con el rol restringido", async
   assert.deepEqual(mias.map((c) => c.org?.id).sort(), ["o_a", "o_b"], "cada cuenta con su empresa");
   assert.equal(typeof r.crmReady, "boolean");
 });
+
+test("referidos: el saldo de una empresa no lo ve ni lo toca otra", async () => {
+  await ctx.runInOrg("o_a", () => prisma.billingCredit.create({ data: { id: "cr_a", orgId: "o_a", kind: "adjust", cents: 1500, createdBy: "prueba" } }));
+  try {
+    await ctx.runInOrg("o_b", async () => {
+      // Deliberadamente sin WHERE.
+      const filas: any[] = await prisma.$queryRawUnsafe(`SELECT "orgId" FROM billing_credits`);
+      assert.equal(filas.length, 0, "RLS: el saldo de otra empresa no se ve");
+      assert.equal((await prisma.billingCredit.findMany()).length, 0);
+      const tocadas = await prisma.$executeRawUnsafe(`UPDATE billing_credits SET cents = 1 WHERE "orgId" = 'o_a'`);
+      assert.equal(tocadas, 0, "RLS: no se toca el saldo de otra empresa");
+      await assert.rejects(
+        prisma.$executeRawUnsafe(`INSERT INTO billing_credits (id, "orgId", kind, cents) VALUES ('cr_x', 'o_a', 'adjust', 500)`),
+        /row-level security/,
+        "no se le regala saldo a otra empresa",
+      );
+    });
+    await ctx.runInOrg("o_a", async () => {
+      await assert.rejects(
+        prisma.$executeRawUnsafe(`INSERT INTO billing_credits (id, "orgId", kind, cents) VALUES ('cr_k', 'o_a', 'regalo', 500)`),
+        /billing_credits_kind_check/,
+        "un tipo de movimiento desconocido no entra",
+      );
+      await assert.rejects(
+        prisma.$executeRawUnsafe(`INSERT INTO billing_credits (id, "orgId", kind, cents) VALUES ('cr_0', 'o_a', 'adjust', 0)`),
+        /billing_credits_cents_check/,
+        "un movimiento de cero no entra",
+      );
+      await prisma.billingCredit.create({ data: { id: "cr_w1", orgId: "o_a", kind: "welcome", cents: 500 } });
+      await assert.rejects(prisma.billingCredit.create({ data: { id: "cr_w2", orgId: "o_a", kind: "welcome", cents: 500 } }), "la bienvenida se da una sola vez por empresa");
+      // Un periodo cubierto entero con saldo: el pago es de cero y su medio es «credit».
+      await prisma.billingPayment.create({
+        data: { id: "bp_cr", orgId: "o_a", gateway: "fake", kind: "plan", reason: "renewal", plan: "starter", period: "month", amountCents: 0, listCents: 1900, creditCents: 1900, currency: "USD", status: "paid", method: "credit" },
+      });
+      await prisma.billingCredit.create({ data: { id: "cr_ap", orgId: "o_a", kind: "applied", cents: -1900, paymentId: "bp_cr" } });
+      await assert.rejects(prisma.billingCredit.create({ data: { id: "cr_ap2", orgId: "o_a", kind: "applied", cents: -1900, paymentId: "bp_cr" } }), "un mismo pago no gasta saldo dos veces");
+    });
+  } finally {
+    await ctx.runInOrg("o_a", async () => {
+      await prisma.billingCredit.deleteMany({});
+      await prisma.billingPayment.deleteMany({ where: { id: "bp_cr" } });
+    });
+  }
+});
+
+test("referidos: el alta de la empresa nueva puede escribir quién la recomendó y su saldo de bienvenida", async () => {
+  // La tabla de referidos es de la plataforma (une dos empresas): se escribe
+  // desde la transacción del alta, que corre acotada a la empresa nueva.
+  try {
+    await ctx.runInOrg("o_b", () =>
+      prisma.$transaction(async (tx: any) => {
+        const r = await tx.referral.create({ data: { referrerOrgId: "o_a", referredOrgId: "o_b", code: "K7M2QXA" } });
+        await tx.billingCredit.create({ data: { orgId: "o_b", kind: "welcome", cents: 500, referralId: r.id, createdBy: "system" } });
+      }),
+    );
+    const fila = await ctx.runUnscoped("prueba: referidos", () => prisma.referral.findUnique({ where: { referredOrgId: "o_b" } }));
+    assert.equal(fila.referrerOrgId, "o_a");
+    await assert.rejects(
+      ctx.runUnscoped("prueba: referidos", () => prisma.referral.create({ data: { referrerOrgId: "o_a", referredOrgId: "o_b", code: "K7M2QXA" } })),
+      "una empresa tiene como mucho un referido que la trajo",
+    );
+    await ctx.runUnscoped("prueba: código", () => prisma.organization.update({ where: { id: "o_a" }, data: { referralCode: "K7M2QXA" } }));
+    await assert.rejects(
+      ctx.runUnscoped("prueba: código", () => prisma.organization.update({ where: { id: "o_b" }, data: { referralCode: "K7M2QXA" } })),
+      "dos empresas no comparten código",
+    );
+  } finally {
+    await ctx.runUnscoped("prueba: limpiar", async () => {
+      await prisma.billingCredit.deleteMany({});
+      await prisma.referral.deleteMany({});
+      await prisma.organization.updateMany({ data: { referralCode: null } });
+    });
+  }
+});
+
+test("referidos: con el rol restringido funcionan el pago con saldo, el premio a otra empresa, la devolución y el ajuste del operador", async () => {
+  // El camino real del cobro bajo RLS: apartar saldo con el candado, confirmar
+  // el pago, escribir el premio en OTRA empresa y ajustar desde la consola.
+  const { BillingService } = await import("../src/modules/billing/billing.service");
+  const { FakeGateway } = await import("../src/modules/billing/gateway/fake.gateway");
+  const { ReferralsService } = await import("../src/modules/referrals/referrals.service");
+  const tenant = { orgId: () => ctx.currentOrgId()! } as any;
+  const fake = new FakeGateway("https://api.driony.test/api/v1/billing/gateway/fake");
+  const billing = new BillingService(prisma, tenant, fake);
+  const referrals = new ReferralsService(prisma, tenant, billing);
+  const antes = process.env.API_PUBLIC_URL;
+  process.env.API_PUBLIC_URL = "https://api.driony.test";
+  const saldo = (org: string) => ctx.runInOrg(org, () => billing.creditBalance());
+  const tokenOf = (url: string) => new URL(url).searchParams.get("token")!;
+
+  try {
+    for (const org of ["o_a", "o_b"]) {
+      await ctx.runInOrg(org, () =>
+        prisma.user.create({ data: { id: `ref_admin_${org}`, orgId: org, email: `ref-admin@${org}.test`, name: "Admin", role: "ADMIN", passwordHash: "x" } }),
+      );
+    }
+    // El operador enciende el programa y sube el premio a USD 6 por mes: la tabla
+    // de ajustes es de la plataforma y el rol restringido la lee y la escribe.
+    const programa = await referrals.updateSettings({ enabled: true, welcomeCents: 500, rewardCentsPerMonth: 600 }, "op@driony.test");
+    assert.deepEqual([programa.settings.rewardCentsPerMonth, programa.updatedBy], [600, "op@driony.test"]);
+
+    // Acme (o_a) recomendó a Globex (o_b), que llegó con USD 5 de bienvenida.
+    await ctx.runUnscoped("prueba: referido", () => prisma.referral.create({ data: { id: "rf_ab", referrerOrgId: "o_a", referredOrgId: "o_b", code: "K7M2QXA" } }));
+    await ctx.runInOrg("o_b", () => prisma.billingCredit.create({ data: { orgId: "o_b", kind: "welcome", cents: 500, referralId: "rf_ab" } }));
+
+    // Globex paga Pro: aparta su saldo (con el candado) y se cobra el resto.
+    const r = await ctx.runInOrg("o_b", () =>
+      billing.startCheckout({ kind: "plan", plan: "pro", period: "month", method: "link", expectedChargeCents: 4400 }, "ref_admin_o_b"),
+    );
+    assert.equal(r.status, "redirect");
+    if (r.status !== "redirect") return;
+    assert.equal(await saldo("o_b"), 0, "el saldo quedó apartado");
+    fake.payCheckout(tokenOf(r.url));
+    await billing.confirm(tokenOf(r.url));
+    assert.equal(await saldo("o_a"), 600, "el premio, con el importe de los ajustes, se escribió en la empresa que recomendó");
+    assert.equal(await saldo("o_b"), 0);
+
+    // Acme empieza un pago y pide otro: el primero se anula y devuelve su saldo.
+    const first = await ctx.runInOrg("o_a", () => billing.startCheckout({ kind: "plan", plan: "starter", period: "month", method: "link" }, "ref_admin_o_a"));
+    assert.equal(await saldo("o_a"), 0);
+    const second = await ctx.runInOrg("o_a", () => billing.startCheckout({ kind: "plan", plan: "starter", period: "month", method: "link" }, "ref_admin_o_a"));
+    const pagos: any[] = await ctx.runInOrg("o_a", () => prisma.billingPayment.findMany({ where: { id: { in: [first.paymentId!, second.paymentId!] } }, orderBy: { createdAt: "asc" } }));
+    assert.deepEqual(pagos.map((p) => [p.status, p.creditCents, p.amountCents]), [["canceled", 600, 1300], ["pending", 600, 1300]]);
+    assert.equal(await saldo("o_a"), 0, "devuelto al primero y apartado por el segundo");
+
+    // El operador ajusta el saldo, y no lo puede dejar en negativo.
+    assert.equal((await referrals.adjustCredit("o_a", { cents: 1000, note: "Regalo" }, "op@driony.test")).balanceCents, 1000);
+    await assert.rejects(referrals.adjustCredit("o_a", { cents: -5000, note: "De más" }, "op@driony.test"), /no puede quedar en negativo/);
+
+    // Y cada empresa ve solo lo suyo.
+    const deAcme = await ctx.runInOrg("o_a", () => referrals.state());
+    assert.deepEqual(deAcme.referrals.map((x: any) => [x.name, x.status]), [["Globex", "paying"]]);
+    assert.deepEqual([deAcme.enabled, deAcme.rewardCentsPerMonth], [true, 600], "y lo que se ofrece hoy");
+    const deGlobex = await ctx.runInOrg("o_b", () => referrals.state());
+    assert.deepEqual(deGlobex.referrals, []);
+    await ctx.runInOrg("o_b", async () => {
+      const filas: any[] = await prisma.$queryRawUnsafe(`SELECT "orgId" FROM billing_credits`);
+      assert.ok(filas.length > 0 && filas.every((f) => f.orgId === "o_b"), "Globex no ve el saldo de Acme");
+    });
+  } finally {
+    if (antes === undefined) delete process.env.API_PUBLIC_URL;
+    else process.env.API_PUBLIC_URL = antes;
+    await ctx.runUnscoped("prueba: limpiar", async () => {
+      await prisma.billingCredit.deleteMany({});
+      await prisma.referral.deleteMany({});
+      await prisma.billingEvent.deleteMany({});
+      await prisma.billingPayment.deleteMany({});
+      await prisma.billingSubscription.deleteMany({});
+      await prisma.billingCustomer.deleteMany({});
+      await prisma.platformAuditLog.deleteMany({ where: { action: { in: ["credit_adjusted", "referral_settings_changed"] } } });
+      await prisma.referralSettings.deleteMany({});
+      await prisma.user.deleteMany({ where: { id: { in: ["ref_admin_o_a", "ref_admin_o_b"] } } });
+      await prisma.organization.updateMany({ where: { id: { in: ["o_a", "o_b"] } }, data: { plan: "free", planExpiresAt: null, referralCode: null } });
+    });
+  }
+});

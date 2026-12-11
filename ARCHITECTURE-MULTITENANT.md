@@ -511,6 +511,34 @@ devuelve solo `orgId`. El de descuentos lee de `products` los que tienen
 `saleEndsAt` vencido (id, empresa y sus dos precios) y los restaura uno a uno
 dentro de la empresa de cada uno.
 
+Los referidos (diciembre de 2026) unen dos empresas, y por eso suman tres usos
+de `runUnscoped`, todos acotados a mano:
+
+- **Buscar de quién es un código** (`ReferralsService.lookup` y
+  `resolveForSignup`): lo llama el alta, que todavía no tiene empresa, y la
+  franja pública «Te recomienda…». Devuelve solo el id y el nombre de la
+  empresa activa dueña del código, y mira los correos y teléfonos de sus
+  usuarios únicamente para saber si quien se registra ya es de esa empresa.
+- **El premio a quien recomendó** (`BillingService.awardReferral` y el repaso
+  `awardMissingRewards` del barrido): es una fila de `billing_credits` de OTRA
+  empresa, escrita después de confirmarse el pago del referido. No va dentro
+  de la transacción del pago, que sigue acotada a la empresa que paga; es única
+  por pago, así que repetirla no da dos premios.
+- **Lo que ve cada parte** (`ReferralsService.state` para la empresa, y
+  `report`, `forOperator`, `setReferrer`, `adjustCredit` y `updateSettings`
+  para la consola): la tabla `referrals` es de la plataforma, sin RLS, como
+  `marketing_conversions`. La empresa lee solo las filas donde ella recomienda,
+  y de la otra empresa solo nombre, fecha y estado.
+
+Los ajustes del programa (`referral_settings`: si está encendido y los dos
+importes) son una sola fila de la plataforma, sin `orgId` ni RLS, como
+`implementation_pricing_settings`. No guardan nada de ninguna empresa, así que
+se leen sin `runUnscoped` desde donde haga falta (el alta, el premio, lo que
+ve cada empresa); solo los escribe la consola.
+
+El saldo (`billing_credits`) sí es por empresa y tiene su política RLS, como
+el resto del cobro.
+
 ### Capa 2 · Row-Level Security
 
 Hecho. 20 tablas con políticas, y el test que las justifica es el del RAG: la

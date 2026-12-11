@@ -1,4 +1,4 @@
-import {
+import { formatCents,
   AGENT_GOAL_INFO,
   AGENT_TONE_INFO,
   AI_TOKENS_PER_CONVERSATION,
@@ -112,6 +112,23 @@ export function expiry(org: Pick<PlatformOrg, "planExpiresAt">): { kind: "none" 
   return { kind: "ok", label: date(org.planExpiresAt), days };
 }
 
+/**
+ * Un importe escrito en dólares («5», «7,50», «7.5») en centavos enteros, o
+ * null si no es un importe: vacío, con letras o signo, o con más de dos
+ * decimales. Sin coma flotante: «19.99» son 1999 justos.
+ */
+export function amountToCents(text: string): number | null {
+  const m = /^(\d{1,6})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  if (!m) return null;
+  return Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+}
+
+/** Centavos como los escribiría el operador: 500 → «5», 750 → «7,50». */
+export function centsToAmount(cents: number): string {
+  const rest = cents % 100;
+  return `${Math.trunc(cents / 100)}${rest ? `,${String(rest).padStart(2, "0")}` : ""}`;
+}
+
 /** La fecha ISO como valor de un <input type="date"> (en local). */
 export function toDateInput(iso: string | null): string {
   if (!iso) return "";
@@ -164,6 +181,29 @@ export function describeAudit(e: PlatformAuditEntry): string {
       return `Añadió ${formatTokens(packTokens(d))} de tokens extra${d.priceUsd === null || d.priceUsd === undefined ? " (regalo)" : ` (USD ${d.priceUsd})`}`;
     case "ai_pack_removed":
       return `Quitó un paquete de ${formatTokens(packTokens(d))} de tokens extra (${formatTokens(d.tokens !== undefined ? Number(d.used ?? 0) : Number(d.used ?? 0) * AI_TOKENS_PER_CONVERSATION)} gastados)`;
+    // Referidos.
+    case "referrer_set":
+      return "Puso a mano quién la recomendó";
+    case "referrer_removed":
+      return "Quitó a quien la recomendó";
+    case "credit_adjusted": {
+      const cents = Number(d.cents ?? 0);
+      return `${cents < 0 ? "Restó" : "Sumó"} ${formatCents(Math.abs(cents), "USD")} de saldo${d.note ? `: ${d.note}` : ""}`;
+    }
+    case "referral_settings_changed": {
+      const from = (d.from ?? {}) as Record<string, unknown>;
+      const to = (d.to ?? {}) as Record<string, unknown>;
+      const amounts = (
+        [
+          ["bienvenida", "welcomeCents"],
+          ["premio por mes", "rewardCentsPerMonth"],
+        ] as const
+      )
+        .filter(([, key]) => Number(from[key]) !== Number(to[key]))
+        .map(([label, key]) => `${label} de ${formatCents(Number(from[key] ?? 0), "USD")} a ${formatCents(Number(to[key] ?? 0), "USD")}`);
+      const head = from.enabled === to.enabled ? "Cambió los referidos" : to.enabled ? "Encendió el programa de referidos" : "Apagó el programa de referidos";
+      return amounts.length ? `${head}: ${amounts.join(", ")}` : head;
+    }
     // Cotizador de implementaciones.
     case "assessment_created":
       return `Creó el diagnóstico «${d.title ?? ""}» para ${d.clientName ?? "un cliente"}`;

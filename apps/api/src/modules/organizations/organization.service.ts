@@ -28,6 +28,7 @@ import { env } from "../../common/utils/env";
 
 import { DEFAULT_STAGES } from "../pipeline/pipeline.service";
 import { PROMPT_POR_DEFECTO } from "./default-prompt";
+import { ReferralsService } from "../referrals/referrals.service";
 import { SignupVerificationService } from "./signup-verification.service";
 
 
@@ -51,6 +52,8 @@ export class OrganizationService {
     private readonly verification: SignupVerificationService,
     // Avisa del alta (con su anuncio) a la pestaña «Publicidad», sin depender de ella.
     @Optional() @Inject(EventEmitter2) private readonly events?: EventEmitter2,
+    // Quién recomendó a la empresa nueva (solo en la nube).
+    @Optional() @Inject(ReferralsService) private readonly referrals?: ReferralsService,
   ) {}
 
   /** Dominio bajo el que cuelgan los subdominios: `acme.<base>`. */
@@ -107,6 +110,16 @@ export class OrganizationService {
 
     const passwordHash = await bcrypt.hash(input.password, 10);
 
+    // Si llegó con el enlace de otra empresa: a quién atribuirla y con cuánto
+    // saldo de bienvenida (el de los ajustes del programa en este momento). Lo
+    // decide la API (la ruta es pública y el código viene en el cuerpo); un
+    // código que no vale, el de su propia empresa o el programa apagado no
+    // frenan el alta: sigue sin referido.
+    const referral =
+      tenancyMode === "multi" && this.referrals
+        ? await this.referrals.resolveForSignup(input.referralCode, { email: input.adminEmail, phone: input.adminPhone ?? null })
+        : null;
+
     // La petición entra por el dominio raíz, sin empresa en contexto. Sin
     // contexto, la transacción no fija `app.current_org` y, con el rol
     // restringido de producción, RLS rechaza la primera fila con dueño ("new
@@ -129,6 +142,14 @@ export class OrganizationService {
               ...(tenancyMode === "multi" ? { trialEndsAt: trialEndsFrom() } : {}),
             },
           });
+
+          // Quién la recomendó y su saldo de bienvenida, en la misma transacción
+          // que la cuenta: o se guardan con ella o no hay cuenta. Nunca después y
+          // en silencio, que sería perder el referido sin que nadie lo viera.
+          if (referral) {
+            const fila = await tx.referral.create({ data: { referrerOrgId: referral.referrerOrgId, referredOrgId: orgId, code: referral.code } });
+            await tx.billingCredit.create({ data: { orgId, kind: "welcome", cents: referral.welcomeCents, referralId: fila.id, createdBy: "system" } });
+          }
 
           const admin = await tx.user.create({
             data: {

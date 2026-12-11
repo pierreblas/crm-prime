@@ -44,3 +44,23 @@ test("el correo de un paquete de tokens habla de los tokens y su vencimiento, no
   assert.match(m.text, /31 de mayo/);
   assert.doesNotMatch(m.text, /plan está pagado/);
 });
+
+test("con saldo de referidos, los correos dicen cuánto se descontó; sin saldo, quedan como siempre", () => {
+  for (const kind of ["paid", "renews_soon", "pay_due"] as const) {
+    const con = billingEmail(kind, { ...data, amount: "USD 34", credit: "USD 15" });
+    assert.match(con.text, /USD 34/, `${kind}: lo que se cobra`);
+    assert.match(con.text, /USD 15 de tu saldo de referidos/, `${kind}: el saldo usado`);
+    assert.doesNotMatch(billingEmail(kind, data).text, /saldo/i, `${kind}: sin saldo no se nombra`);
+  }
+  const prueba = billingEmail("trial_ending", { ...data, amount: "USD 49 al mes", credit: "USD 5" });
+  assert.match(prueba.text, /Tienes USD 5 de saldo/, "el fin de la prueba recuerda el saldo de bienvenida");
+});
+
+test("un periodo cubierto entero con saldo no dice «recibimos tu pago de USD 0»", () => {
+  const m = billingEmail("paid", { ...data, amount: "USD 0", credit: "USD 49", coveredByCredit: true });
+  assert.match(m.subject, /Tu plan Pro se pagó con tu saldo/);
+  assert.match(m.text, /USD 49 de tu saldo de referidos/);
+  assert.match(m.text, /No se cobró nada/);
+  assert.match(m.text, /30 de diciembre/);
+  assert.doesNotMatch(`${m.subject} ${m.text}`, /USD 0/);
+});

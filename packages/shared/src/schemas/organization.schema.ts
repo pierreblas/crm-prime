@@ -154,6 +154,11 @@ export const registerOrgSchema = z.object({
   setup: setupDraftSchema.optional(),
   /** De qué anuncio llegó, leído de la cookie de la web: lo guarda la pestaña «Publicidad». */
   attribution: adAttributionSchema.optional(),
+  /**
+   * El código del enlace con el que llegó, leído de la cookie de la web. Si
+   * vale o no lo decide la API: aquí solo se acota el tamaño.
+   */
+  referralCode: z.string().max(64).optional(),
 });
 export type RegisterOrgInput = z.infer<typeof registerOrgSchema>;
 

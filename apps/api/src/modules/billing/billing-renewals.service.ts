@@ -17,11 +17,14 @@ export interface SweepResult {
   ended: number;
   reminded: number;
   rechecked: number;
+  /** Premios de referido que faltaban y se dieron en esta pasada. */
+  rewarded: number;
 }
 
 /**
- * El barrido del cobro, cada 10 minutos: cobra las renovaciones que tocan,
- * reintenta, baja a Gratis al acabar la gracia, manda los avisos y vuelve a
+ * El barrido del cobro, cada 10 minutos: cobra las renovaciones que tocan (o
+ * las renueva con el saldo de referidos, si las cubre), reintenta, baja a
+ * Gratis al acabar la gracia, manda los avisos y vuelve a
  * preguntar por los pagos que siguen a medias (por si un aviso de la pasarela
  * se perdió). Solo mira empresas con suscripción creada por el cobro: las
  * llevadas a mano desde la consola no las toca. Cada empresa, en su contexto.
@@ -53,7 +56,7 @@ export class BillingRenewalsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async sweep(now: Date = new Date()): Promise<SweepResult> {
-    const out: SweepResult = { charged: 0, failed: 0, ended: 0, reminded: 0, rechecked: 0 };
+    const out: SweepResult = { charged: 0, failed: 0, ended: 0, reminded: 0, rechecked: 0, rewarded: 0 };
     if (this.running) return out;
     this.running = true;
     try {
@@ -61,11 +64,12 @@ export class BillingRenewalsService implements OnModuleInit, OnModuleDestroy {
       if (!this.billing.enabled()) return out;
       const due = await runUnscoped("cobros: renovaciones que tocan", () =>
         this.prisma.billingSubscription.findMany({
+          // Las pendientes de pago se miran en cada pasada, no solo cuando toca
+          // reintento o acaba la gracia: en cuanto su saldo de referidos cubre lo
+          // que deben (un premio, un ajuste del operador, un pago que devolvió su
+          // saldo) se renuevan. Son pocas: la gracia dura días.
           where: {
-            OR: [
-              { status: "active", periodEnd: { lte: now } },
-              { status: "past_due", OR: [{ graceEndsAt: { lte: now } }, { nextAttemptAt: { lte: now } }] },
-            ],
+            OR: [{ status: "active", periodEnd: { lte: now } }, { status: "past_due" }],
           },
           select: { orgId: true },
           orderBy: { periodEnd: "asc" },
@@ -101,8 +105,11 @@ export class BillingRenewalsService implements OnModuleInit, OnModuleDestroy {
           this.logger.error(`Pago ${p.id} sin revisar: ${(e as Error).message}`);
         }
       }
-      if (out.charged || out.failed || out.ended || out.rechecked) {
-        this.logger.log(`Barrido: ${out.charged} cobradas, ${out.failed} fallidas, ${out.ended} terminadas, ${out.rechecked} pagos revisados`);
+      // Los premios de referido que el paso de después del pago no llegó a dar.
+      out.rewarded += await this.billing.awardMissingRewards(now);
+
+      if (out.charged || out.failed || out.ended || out.rechecked || out.rewarded) {
+        this.logger.log(`Barrido: ${out.charged} cobradas, ${out.failed} fallidas, ${out.ended} terminadas, ${out.rechecked} pagos revisados, ${out.rewarded} premios de referido`);
       }
       return out;
     } finally {

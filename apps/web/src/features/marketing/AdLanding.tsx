@@ -8,6 +8,7 @@ import { AdReveal } from "./AdReveal";
 import { Arrow, Check, Minus } from "./chrome";
 import { FAQ } from "./faq";
 import { MetaPixel } from "./MetaPixel";
+import { ReferralRibbon } from "./ReferralRibbon";
 
 // La página a la que llevan los anuncios: corta, sin menú y pensada primero
 // para el celular. Le habla a empresas con equipo de ventas (B2B), no al
@@ -98,6 +99,7 @@ export function AdLanding() {
       <a href="#contenido" className="lp-skip">
         Saltar al contenido
       </a>
+      <ReferralRibbon />
       <header className="lp-nav lp-ad-top">
         <div className="lp-wrap lp-nav__inner">
           <span className="lp-brand" aria-label="Driony">

@@ -7,7 +7,19 @@ import { NavIcon } from "@/components/NavIcons";
 import { ResetLinkBox } from "@/components/ResetLinkBox";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
-import { cancelPlatformBilling, fetchPlatformOrgDetail, grantPlatformAiPack, platformLoginAs, platformPasswordResetLink, removePlatformAiPack, updatePlatformOrg } from "@/lib/bff";
+import {
+  adjustPlatformCredit,
+  cancelPlatformBilling,
+  fetchPlatformOrgDetail,
+  fetchPlatformOrgReferral,
+  fetchPlatformOrgs,
+  grantPlatformAiPack,
+  platformLoginAs,
+  platformPasswordResetLink,
+  removePlatformAiPack,
+  setPlatformReferrer,
+  updatePlatformOrg,
+} from "@/lib/bff";
 import { STEP_LABEL, businessLabel, date, dateTime, describeAudit, expiry, fromDateInput, goalLabel, money, orgAiCapUsd, prettyPhone, relative, stepNote, toDateInput, toneLabel, waLink, websiteHref } from "./platformFormat";
 
 const FEATURE_LABEL: Record<string, string> = {
@@ -346,6 +358,8 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
 
               {d.billing && <BillingSection orgId={id} billing={d.billing} />}
 
+              <ReferralSection orgId={id} />
+
               {/* IA */}
               <section className="pc-section">
                 <h3>Inteligencia artificial · este mes</h3>
@@ -597,6 +611,7 @@ function BillingSection({ orgId, billing }: { orgId: string; billing: NonNullabl
     onError: (e) => toast.error((e as Error).message),
   });
   const sub = billing.subscription;
+  const withCredit = billing.payments.slice(0, 10).some((p) => p.creditCents > 0);
   return (
     <section className="pc-section" data-org-billing>
       <h3>Cobros en línea</h3>
@@ -631,16 +646,210 @@ function BillingSection({ orgId, billing }: { orgId: string; billing: NonNullabl
       {billing.payments.length > 0 && (
         <table className="pc-table is-compact">
           <thead>
-            <tr><th>Fecha</th><th>Qué</th><th className="num">Importe</th><th>Estado</th><th>Medio</th></tr>
+            {/* Con saldo de referidos en algún pago: el precio, el saldo usado y lo cobrado. */}
+            {withCredit ? (
+              <tr><th>Fecha</th><th>Qué</th><th className="num">Precio</th><th className="num">Saldo</th><th className="num">Cobrado</th><th>Estado</th><th>Medio</th></tr>
+            ) : (
+              <tr><th>Fecha</th><th>Qué</th><th className="num">Importe</th><th>Estado</th><th>Medio</th></tr>
+            )}
           </thead>
           <tbody>
             {billing.payments.slice(0, 10).map((p) => (
               <tr key={p.id} className={p.status === "paid" ? "" : "is-off"}>
                 <td>{date(p.paidAt ?? p.createdAt)}</td>
                 <td className="wrap">{p.description}</td>
+                {withCredit && <td className="num">{formatCents(p.listCents, p.currency)}</td>}
+                {withCredit && <td className="num">{p.creditCents > 0 ? `−${formatCents(p.creditCents, p.currency)}` : "—"}</td>}
                 <td className="num">{formatCents(p.amountCents, p.currency)}</td>
                 <td title={p.failureReason ?? undefined}>{PAY_STATUS[p.status] ?? p.status}</td>
-                <td className="pc-muted">{p.mediaLabel ?? "—"}</td>
+                <td className="pc-muted">{p.method === "credit" ? "Pagado con saldo" : (p.mediaLabel ?? "—")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+const CREDIT_KIND: Record<string, string> = {
+  welcome: "Bienvenida",
+  reward: "Premio",
+  applied: "Usado en un pago",
+  returned: "Devuelto",
+  adjust: "Ajuste",
+};
+
+/**
+ * Referidos de la empresa: su enlace, quién la recomendó (se puede poner o
+ * quitar a mano, para ventas cerradas por fuera), a cuántas recomendó, su saldo
+ * con sus movimientos y «Ajustar saldo». Lo que se cambia aquí queda en el diario.
+ */
+function ReferralSection({ orgId }: { orgId: string }) {
+  const queryClient = useQueryClient();
+  const key = ["platform", "org", orgId, "referral"];
+  const q = useQuery({ queryKey: key, queryFn: () => fetchPlatformOrgReferral(orgId) });
+  const [picking, setPicking] = useState(false);
+  const [search, setSearch] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const found = useQuery({
+    queryKey: ["platform", "orgs", "pick", search],
+    queryFn: () => fetchPlatformOrgs(search),
+    enabled: picking && search.trim().length >= 2,
+  });
+  const done = (msg: string) => (detail: Awaited<ReturnType<typeof fetchPlatformOrgReferral>>) => {
+    queryClient.setQueryData(key, detail);
+    void queryClient.invalidateQueries({ queryKey: ["platform", "org", orgId] });
+    void queryClient.invalidateQueries({ queryKey: ["platform", "referrals"] });
+    toast.success(msg);
+  };
+  const setReferrer = useMutation({
+    mutationFn: (referrerOrgId: string | null) => setPlatformReferrer(orgId, referrerOrgId),
+    onSuccess: (detail, referrerOrgId) => {
+      done(referrerOrgId ? "Guardado: sus próximos pagos dan saldo a quien la recomendó" : "Quitado")(detail);
+      setPicking(false);
+      setSearch("");
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const adjust = useMutation({
+    mutationFn: (input: { cents: number; note: string }) => adjustPlatformCredit(orgId, input),
+    onSuccess: (detail) => {
+      done("Saldo ajustado")(detail);
+      setAdjusting(false);
+      setAmount("");
+      setNote("");
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const d = q.data;
+  if (q.isPending) return <section className="pc-section"><h3>Referidos</h3><div className="skeleton" style={{ height: 60 }} /></section>;
+  if (!d) return null;
+  const money = (cents: number) => formatCents(cents, d.currency);
+  const cents = Math.round(Number(amount.replace(",", ".")) * 100);
+  const canAdjust = Number.isFinite(cents) && cents !== 0 && note.trim().length >= 3;
+
+  return (
+    <section className="pc-section" data-org-referrals>
+      <h3>Referidos</h3>
+      <p className="pc-muted" style={{ margin: "0 0 10px", fontSize: 13 }}>
+        {d.url ? (
+          <>
+            Su enlace: <code style={{ userSelect: "all" }}>{d.url}</code> ·{" "}
+          </>
+        ) : (
+          "Aún no ha abierto su enlace · "
+        )}
+        Recomendó a {d.referredCount} {d.referredCount === 1 ? "empresa" : "empresas"} · Saldo: <strong data-org-credit>{money(d.balanceCents)}</strong>
+      </p>
+
+      <p style={{ margin: "0 0 10px", fontSize: 13 }}>
+        {d.referredBy ? (
+          <>
+            La recomendó <strong>{d.referredBy.name}</strong>
+            {d.referredBy.byOperator ? " (puesto a mano)" : ""}.
+          </>
+        ) : (
+          <span className="pc-muted">Nadie la recomendó.</span>
+        )}
+      </p>
+      <div className="pc-actions" style={{ marginBottom: 10 }}>
+        {d.referredBy ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={setReferrer.isPending}
+            onClick={() =>
+              void confirmDialog({
+                message: `¿Quitar a ${d.referredBy!.name} como quien la recomendó? Sus próximos pagos ya no le darán saldo. El saldo que ya ganó se queda.`,
+                danger: true,
+              }).then((ok) => ok && setReferrer.mutate(null))
+            }
+          >
+            Quitar
+          </button>
+        ) : (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicking((v) => !v)}>
+            Poner quién la recomendó
+          </button>
+        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdjusting((v) => !v)}>
+          Ajustar saldo
+        </button>
+      </div>
+
+      {picking && !d.referredBy && (
+        <div className="pc-refs__form">
+          <label>
+            <span>Empresa que la recomendó</span>
+            <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Busca por nombre o subdominio" autoFocus />
+          </label>
+          <p className="pc-muted" style={{ margin: 0, fontSize: 12.5 }}>
+            Ponerla a mano no da saldo de bienvenida; cuentan los pagos que se confirmen desde ahora.
+          </p>
+          {found.data && (
+            <ul className="pc-refs__pick">
+              {found.data
+                .filter((o) => o.id !== orgId)
+                .slice(0, 6)
+                .map((o) => (
+                  <li key={o.id}>
+                    <button
+                      type="button"
+                      disabled={setReferrer.isPending}
+                      onClick={() => void confirmDialog({ message: `¿Poner a ${o.name} como quien la recomendó?` }).then((ok) => ok && setReferrer.mutate(o.id))}
+                    >
+                      <strong>{o.name}</strong> <span className="pc-muted">{o.slug}</span>
+                    </button>
+                  </li>
+                ))}
+              {found.data.filter((o) => o.id !== orgId).length === 0 && <li className="pc-muted">Ninguna empresa con ese nombre.</li>}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {adjusting && (
+        <form
+          className="pc-refs__form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (canAdjust) adjust.mutate({ cents, note: note.trim() });
+          }}
+        >
+          <label>
+            <span>Importe en dólares (con «−» para restar)</span>
+            <input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="5 o -5" autoFocus />
+          </label>
+          <label>
+            <span>Motivo (queda en el diario)</span>
+            <input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Regalo por la feria" />
+          </label>
+          <div className="pc-actions">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={!canAdjust || adjust.isPending}>
+              {canAdjust ? `${cents < 0 ? "Restar" : "Sumar"} ${money(Math.abs(cents))}` : "Ajustar"}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {d.movements.length > 0 && (
+        <table className="pc-table is-compact">
+          <thead>
+            <tr><th>Fecha</th><th>Movimiento</th><th className="num">Importe</th><th>Detalle</th></tr>
+          </thead>
+          <tbody>
+            {d.movements.map((m) => (
+              <tr key={m.id} data-credit-kind={m.kind}>
+                <td>{date(m.createdAt)}</td>
+                <td>{CREDIT_KIND[m.kind] ?? m.kind}</td>
+                <td className="num">{m.cents < 0 ? `−${money(-m.cents)}` : money(m.cents)}</td>
+                <td className="wrap pc-muted">
+                  {[m.otherOrgName, m.note, m.kind === "adjust" ? m.createdBy : null].filter(Boolean).join(" · ") || "—"}
+                </td>
               </tr>
             ))}
           </tbody>

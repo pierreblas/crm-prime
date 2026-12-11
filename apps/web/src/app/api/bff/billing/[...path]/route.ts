@@ -7,6 +7,8 @@ import { apiForward, relay } from "@/lib/api";
  */
 const ROUTES: { re: RegExp; methods: string[] }[] = [
   { re: /^checkout$/, methods: ["POST"] },
+  // La cifra antes de cobrar (precio, saldo de referidos y lo que queda por pagar).
+  { re: /^quote$/, methods: ["POST"] },
   { re: /^payments\/[A-Za-z0-9_-]+$/, methods: ["GET"] },
   { re: /^card$/, methods: ["POST", "DELETE"] },
   { re: /^cancel$/, methods: ["POST"] },

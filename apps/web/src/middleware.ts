@@ -8,6 +8,7 @@ import {
   type CookieWrite,
 } from "@/lib/session-token";
 import { AD_COOKIE, AD_COOKIE_DAYS, capturesOn, nextAdTouch, readAdCookie, writeAdCookie } from "@/lib/ad-touch";
+import { REF_COOKIE, REF_COOKIE_DAYS, nextReferral, readRefCookie } from "@/lib/referral-touch";
 
 /**
  * El middleware hace dos cosas independientes, en este orden:
@@ -132,9 +133,13 @@ function aplicarAnuncio(req: NextRequest, res: NextResponse): void {
   const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "";
   const base = process.env.SAAS_BASE_DOMAIN ?? "";
   if (!capturesOn(host, base)) return;
+  const https = (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https";
+  // El enlace de un cliente que recomienda Driony (?ref=CÓDIGO): otra cookie
+  // propia, aparte del anuncio. Una visita puede traer las dos cosas.
+  const ref = nextReferral(req.nextUrl, readRefCookie(req.cookies.get(REF_COOKIE)?.value));
+  if (ref) res.cookies.set(REF_COOKIE, ref, { maxAge: REF_COOKIE_DAYS * 86_400, path: "/", sameSite: "lax", httpOnly: true, secure: https });
   const touch = nextAdTouch(req.nextUrl, req.headers.get("referer"), readAdCookie(req.cookies.get(AD_COOKIE)?.value), new Date(), base || host);
   if (!touch) return;
-  const https = (req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "")) === "https";
   res.cookies.set(AD_COOKIE, writeAdCookie(touch), { maxAge: AD_COOKIE_DAYS * 86_400, path: "/", sameSite: "lax", httpOnly: true, secure: https });
 }
 

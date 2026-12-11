@@ -58,9 +58,9 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  for (const t of ["billing_events", "billing_payments", "billing_subscriptions", "billing_customers"]) await base.$executeRawUnsafe(`DELETE FROM ${t}`);
+  for (const t of ["billing_credits", "referrals", "referral_settings", "billing_events", "billing_payments", "billing_subscriptions", "billing_customers"]) await base.$executeRawUnsafe(`DELETE FROM ${t}`);
   await base.aiPack.deleteMany({ where: { orgId: { in: [A, B] } } });
-  await base.organization.updateMany({ where: { id: { in: [A, B] } }, data: { plan: "free", planExpiresAt: null, trialEndsAt: null } });
+  await base.organization.updateMany({ where: { id: { in: [A, B] } }, data: { plan: "free", planExpiresAt: null, trialEndsAt: null, isActive: true } });
 });
 
 after(async () => {
@@ -577,6 +577,586 @@ test("la consola ve el cobro de una empresa y puede cancelar su renovación, con
 });
 
 // ── Cableado de Nest ────────────────────────────────────────
+
+// ── Saldo de referidos ──────────────────────────────────────
+
+/** Saldo puesto a mano, como lo haría el operador. */
+const credit = (orgId: string, cents: number) => base.billingCredit.create({ data: { orgId, kind: "adjust", cents, createdBy: "test" } });
+const balance = async (orgId: string): Promise<number> => (await base.billingCredit.aggregate({ where: { orgId }, _sum: { cents: true } }))._sum.cents ?? 0;
+const pay = (id: string) => base.billingPayment.findUnique({ where: { id } });
+const creditRows = (orgId: string, kind: string) => base.billingCredit.findMany({ where: { orgId, kind } });
+
+test("con saldo, el primer pago cobra el resto", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  assert.equal(r.status, "redirect");
+  const p = await pay(r.paymentId!);
+  assert.deepEqual([p.status, p.amountCents, p.listCents, p.creditCents, p.method], ["pending", 3400, 4900, 1500, "checkout"]);
+  assert.equal(await balance(A), 0, "el saldo queda apartado en el pago");
+
+  s.fake.payCheckout(tokenOf((r as any).url));
+  await s.svc.confirm(tokenOf((r as any).url));
+  assert.equal((await org(A)).plan, "pro");
+  assert.equal(await balance(A), 0);
+  const dto = (await s.inA(() => s.svc.state())).payments[0]!;
+  assert.deepEqual([dto.amountCents, dto.listCents, dto.creditCents, dto.method], [3400, 4900, 1500, "checkout"]);
+});
+
+test("el saldo no se aplica a los paquetes de tokens", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const r = await s.inA(() => s.svc.startCheckout({ kind: "pack", pack: "20m", method: "link" }, `${A}_admin`));
+  const p = await pay(r.paymentId!);
+  assert.deepEqual([p.amountCents, p.listCents, p.creditCents], [1200, 1200, 0]);
+  assert.equal(await balance(A), 1500);
+});
+
+test("pedir otro pago devuelve el saldo del que seguía a medias, y el nuevo lo usa", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const first = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  const second = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  assert.equal((await pay(first.paymentId!)).status, "canceled");
+  assert.deepEqual((await creditRows(A, "returned")).map((c: any) => [c.cents, c.paymentId]), [[1500, first.paymentId]]);
+  assert.equal((await pay(second.paymentId!)).creditCents, 1500);
+  assert.equal(await balance(A), 0);
+});
+
+test("un pago rechazado devuelve el saldo", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  s.fake.payCheckout(tokenOf((r as any).url), "Tarjeta", false);
+  await s.svc.confirm(tokenOf((r as any).url));
+  assert.equal((await pay(r.paymentId!)).status, "failed");
+  assert.equal(await balance(A), 1500);
+  // Un segundo aviso de la pasarela no lo devuelve otra vez.
+  await s.svc.confirm(tokenOf((r as any).url));
+  assert.equal((await creditRows(A, "returned")).length, 1);
+  assert.equal(await balance(A), 1500);
+});
+
+test("un pago que nadie termina caduca y devuelve el saldo", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  await base.billingPayment.update({ where: { id: r.paymentId! }, data: { createdAt: new Date(Date.now() - 25 * 3_600_000) } });
+  assert.equal(await s.inA(() => s.svc.recheckPayment(r.paymentId!, new Date())), "expired");
+  assert.equal(await balance(A), 1500);
+  assert.equal((await creditRows(A, "returned")).length, 1);
+});
+
+test("un pago con tarjeta que esperaba el registro suelta su saldo al pedir otro", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const first = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "card" }, `${A}_admin`));
+  assert.equal(first.status, "redirect", "sin tarjeta guardada, va a registrarla");
+  assert.equal(await balance(A), 0);
+  const second = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  assert.deepEqual([(await pay(first.paymentId!)).status, (await pay(first.paymentId!)).failureReason], ["canceled", "Se pidió otro pago"]);
+  assert.equal((await pay(second.paymentId!)).creditCents, 1500);
+  assert.equal(await balance(A), 0);
+});
+
+test("saldo que cubre todo: se paga sin pasar por la pasarela", async () => {
+  const s = setup();
+  let gatewayCalls = 0;
+  const createCheckout = s.fake.createCheckout.bind(s.fake);
+  s.fake.createCheckout = async (a) => (gatewayCalls++, createCheckout(a));
+  await credit(A, 5000);
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  assert.equal(r.status, "paid");
+  const p = await pay(r.paymentId!);
+  assert.deepEqual([p.status, p.method, p.amountCents, p.listCents, p.creditCents, p.mediaLabel], ["paid", "credit", 0, 4900, 4900, "Saldo"]);
+  assert.equal(gatewayCalls, 0, "no se le pide nada a la pasarela");
+  const o = await org(A);
+  assert.equal(o.plan, "pro");
+  assert.ok(o.planExpiresAt > new Date(Date.now() + 27 * DAY));
+  assert.equal(await balance(A), 100, "lo que sobra queda para el siguiente pago");
+});
+
+test("saldo que cubre todo con «con tarjeta»: tampoco pide registrar la tarjeta", async () => {
+  const s = setup();
+  await credit(A, 4900);
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "card" }, `${A}_admin`));
+  assert.equal(r.status, "paid");
+  assert.equal((await org(A)).plan, "pro");
+  assert.equal(await base.billingCustomer.count({ where: { orgId: A } }), 0);
+});
+
+test("un resto menor de un dólar no se cobra", async () => {
+  const s = setup();
+  await credit(A, 4850);
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  assert.equal(r.status, "paid");
+  const p = await pay(r.paymentId!);
+  assert.deepEqual([p.amountCents, p.creditCents, p.method], [0, 4850, "credit"]);
+  assert.equal(await balance(A), 0);
+});
+
+test("sin saldo, el pago es el de siempre y no deja movimientos", async () => {
+  const s = setup();
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  const p = await pay(r.paymentId!);
+  assert.deepEqual([p.amountCents, p.listCents, p.creditCents, p.method], [4900, 4900, 0, "checkout"]);
+  s.fake.payCheckout(tokenOf((r as any).url));
+  await s.svc.confirm(tokenOf((r as any).url));
+  assert.equal(await base.billingCredit.count(), 0);
+});
+
+test("dos pagos a la vez no gastan el mismo saldo", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const start = () => s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  await Promise.allSettled([start(), start()]);
+  const pending = await base.billingPayment.findMany({ where: { orgId: A, status: "pending" } });
+  const held = pending.reduce((n: number, p: any) => n + p.creditCents, 0);
+  assert.ok(held <= 1500, `apartado ${held} de 1500`);
+  assert.ok((await balance(A)) >= 0, "el saldo nunca queda en negativo");
+  assert.equal(held + (await balance(A)), 1500, "ni se pierde ni se duplica");
+});
+
+test("apartar saldo espera al candado de la empresa: no se lee un saldo que otro está gastando", async () => {
+  const s = setup();
+  const { lockCredit } = await import("../src/modules/billing/billing-credit");
+  // El punto exacto donde se aparta el saldo.
+  class Probe extends BillingService {
+    create() {
+      return this.createPayment(A, { kind: "plan", reason: "first", plan: "pro", period: "month", amountCents: 4900 }, "checkout", "test");
+    }
+  }
+  const probe = new Probe(prisma, tenant, s.fake);
+  await credit(A, 1500);
+
+  // Otra operación tiene el candado y, antes de soltarlo, gasta el saldo.
+  const order: string[] = [];
+  let release!: () => void;
+  const waiting = new Promise<void>((r) => (release = r));
+  const other = base.$transaction(
+    async (tx: any) => {
+      await lockCredit(tx, A);
+      order.push("candado tomado");
+      await waiting;
+      await tx.billingCredit.create({ data: { orgId: A, kind: "adjust", cents: -1500, createdBy: "test" } });
+      order.push("saldo gastado por otro");
+    },
+    { timeout: 15_000 },
+  );
+  while (!order.length) await new Promise((r) => setTimeout(r, 10));
+
+  const creating = ctx.runInOrg(A, () => probe.create()).then((p: any) => (order.push("pago creado"), p));
+  await new Promise((r) => setTimeout(r, 400));
+  assert.deepEqual(order, ["candado tomado"], "el pago no lee el saldo mientras otro tiene el candado");
+  release();
+  await other;
+  const p = await creating;
+  assert.deepEqual(order, ["candado tomado", "saldo gastado por otro", "pago creado"]);
+  assert.equal(p.creditCents, 0, "ve el saldo ya gastado");
+  assert.equal(await balance(A), 0, "el saldo no queda en negativo");
+});
+
+// ── Renovaciones con saldo y la cifra antes de pagar ────────
+
+test("renovación cubierta por saldo y sin tarjeta: se renueva sola, sin pedir el pago", async () => {
+  const s = await setupWithMail();
+  const sub0 = await subscribed(s as any, false);
+  await credit(A, 4900);
+  s.box.sent.length = 0;
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  const out = await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000));
+  assert.equal(out.charged, 1);
+  const sub1 = await subA();
+  assert.equal(sub1.status, "active");
+  assert.equal(sub1.periodStart.toISOString(), sub0.periodEnd.toISOString());
+  assert.ok(sub1.periodEnd > sub0.periodEnd);
+  const renewals = await base.billingPayment.findMany({ where: { orgId: A, reason: "renewal" } });
+  assert.deepEqual(renewals.map((p: any) => [p.status, p.method, p.amountCents, p.creditCents]), [["paid", "credit", 0, 4900]]);
+  assert.equal(await balance(A), 0);
+  assert.deepEqual(s.box.sent.map((m) => m.subject), ["Tu plan Pro se pagó con tu saldo"], "ni «toca pagar» ni «USD 0»");
+  // Otra pasada no la renueva otra vez.
+  assert.equal((await sweep.sweep(new Date(sub0.periodEnd.getTime() + 120_000))).charged, 0);
+});
+
+test("con saldo que cubre la renovación no se mandan avisos de «toca pagar»", async () => {
+  const s = await setupWithMail();
+  const sub0 = await subscribed(s as any, false);
+  await credit(A, 4900);
+  s.box.sent.length = 0;
+  const sent = await s.svc.sendReminders(new Date(sub0.periodEnd.getTime() - 2 * DAY));
+  assert.equal(sent, 0);
+  assert.deepEqual(s.box.sent, []);
+});
+
+test("con saldo parcial y sin tarjeta, «toca pagar» pide solo el resto", async () => {
+  const s = await setupWithMail();
+  const sub0 = await subscribed(s as any, false);
+  await credit(A, 1500);
+  s.box.sent.length = 0;
+  await s.svc.sendReminders(new Date(sub0.periodEnd.getTime() - 2 * DAY));
+  assert.equal(s.box.sent.length, 1);
+  assert.match(s.box.sent[0]!.text, /paga USD 34 desde Driony/);
+  assert.match(s.box.sent[0]!.text, /USD 15 de tu saldo de referidos/);
+});
+
+test("renovación cancelada: termina en Gratis y no gasta saldo", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, false);
+  await credit(A, 4900);
+  await s.inA(() => s.svc.cancelRenewal(`${A}_admin`));
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  assert.equal((await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000))).ended, 1);
+  assert.equal((await org(A)).plan, "free");
+  assert.equal(await balance(A), 4900);
+});
+
+test("con tarjeta y saldo parcial, la renovación cobra el resto", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, true);
+  await credit(A, 1500);
+  const charged: number[] = [];
+  const chargeSavedCard = s.fake.chargeSavedCard.bind(s.fake);
+  s.fake.chargeSavedCard = async (a) => (charged.push(a.amountCents), chargeSavedCard(a));
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  assert.equal((await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000))).charged, 1);
+  assert.deepEqual(charged, [3400]);
+  const renewal = await base.billingPayment.findFirst({ where: { orgId: A, reason: "renewal" } });
+  assert.deepEqual([renewal.status, renewal.amountCents, renewal.listCents, renewal.creditCents], ["paid", 3400, 4900, 1500]);
+  assert.equal(await balance(A), 0);
+});
+
+test("una renovación con tarjeta que falla devuelve el saldo, y el reintento lo vuelve a usar", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, true);
+  await credit(A, 1500);
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  s.fake.nextChargeFails = "Fondos insuficientes";
+  assert.equal((await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000))).failed, 1);
+  assert.equal(await balance(A), 1500, "el saldo vuelve al fallar el cobro");
+  assert.equal((await sweep.sweep(new Date(sub0.periodEnd.getTime() + 3 * DAY + 60_000))).charged, 1);
+  assert.equal(await balance(A), 0);
+  assert.equal((await subA()).status, "active");
+});
+
+test("quote: la cifra antes de pagar, sin escribir nada", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const q = await s.inA(() => s.svc.quote({ ...PRO, method: "link" }));
+  assert.deepEqual(q, { action: "pay", description: "Plan Pro, 1 mes", priceCents: 4900, creditCents: 1500, chargeCents: 3400, currency: "USD", message: null });
+  assert.equal(await base.billingPayment.count(), 0);
+  assert.equal(await balance(A), 1500);
+
+  const pack = await s.inA(() => s.svc.quote({ kind: "pack", pack: "20m", method: "link" }));
+  assert.deepEqual([pack.priceCents, pack.creditCents, pack.chargeCents], [1200, 0, 1200], "a los tokens no se les aplica saldo");
+});
+
+test("quote: cuenta el saldo apartado por un pago a medias, que se soltará al pagar", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${A}_admin`));
+  assert.equal(await balance(A), 0);
+  const q = await s.inA(() => s.svc.quote({ ...PRO, method: "link" }));
+  assert.deepEqual([q.priceCents, q.creditCents, q.chargeCents], [4900, 1500, 3400]);
+});
+
+test("quote: bajar de plan no se cobra y no deja el cambio pedido", async () => {
+  const s = setup();
+  await subscribed(s, false);
+  const q = await s.inA(() => s.svc.quote({ kind: "plan", plan: "starter", period: "month", method: "link" }));
+  assert.deepEqual([q.action, q.chargeCents, q.message], ["scheduled", 0, "El cambio se aplica en tu próxima renovación."]);
+  assert.equal((await subA()).pendingPlan, null, "preguntar no cambia nada");
+  // Pedirlo de verdad sí lo deja pedido, como siempre.
+  await s.inA(() => s.svc.startCheckout({ kind: "plan", plan: "starter", period: "month", method: "link" }, `${A}_admin`));
+  assert.equal((await subA()).pendingPlan, "starter");
+});
+
+test("quote: subir de plan dice la diferencia, menos el saldo", async () => {
+  const s = setup();
+  const sub0 = await subscribed(s, false);
+  await credit(A, 1000);
+  const q = await s.inA(() => s.svc.quote({ kind: "plan", plan: "business", period: "month", method: "link" }));
+  assert.equal(q.action, "pay");
+  assert.equal(q.description, "Cambio a Empresa");
+  assert.ok(q.priceCents > 9000 && q.priceCents <= 10000, `casi todo el mes por delante: ${q.priceCents}`);
+  assert.equal(q.creditCents, 1000);
+  assert.equal(q.chargeCents, q.priceCents - 1000);
+  assert.equal((await subA()).plan, sub0.plan);
+});
+
+test("state: el saldo y lo que se cobrará en la próxima renovación", async () => {
+  const s = setup();
+  await subscribed(s, false);
+  await credit(A, 1500);
+  const st = await s.inA(() => s.svc.state());
+  assert.equal(st.creditCents, 1500);
+  assert.equal(st.subscription?.nextChargeCents, 3400);
+  await credit(A, 4000);
+  assert.equal((await s.inA(() => s.svc.state())).subscription?.nextChargeCents, 0, "el saldo cubre la renovación");
+});
+
+// ── El premio a quien recomendó ─────────────────────────────
+
+/** Acme recomendó a Globex. */
+const refer = () => base.referral.create({ data: { referrerOrgId: A, referredOrgId: B, code: "K7M2QXA" } });
+/** La empresa paga por enlace lo que pide, hasta confirmarse. */
+async function pays(s: ReturnType<typeof setup>, who: "A" | "B", input: Record<string, unknown> = PRO) {
+  const id = who === "A" ? A : B;
+  const run = who === "A" ? s.inA : s.inB;
+  const r = await run(() => s.svc.startCheckout({ ...(input as any), method: "link" }, `${id}_admin`));
+  if (r.status === "redirect") {
+    s.fake.payCheckout(tokenOf(r.url));
+    await s.svc.confirm(tokenOf(r.url));
+  }
+  return r;
+}
+
+test("el pago del referido da USD 5 de saldo a quien lo recomendó", async () => {
+  const s = setup();
+  const referral = await refer();
+  const r = await pays(s, "B");
+  assert.equal((await org(B)).plan, "pro");
+  assert.deepEqual((await creditRows(A, "reward")).map((c: any) => [c.cents, c.paymentId, c.referralId]), [[500, r.paymentId, referral.id]]);
+  assert.equal(await balance(A), 500);
+  assert.equal(await balance(B), 0, "el referido no gana nada por pagar");
+  assert.ok((await base.referral.findUnique({ where: { id: referral.id } })).firstPaidAt, "queda cuándo pagó por primera vez");
+});
+
+test("el premio es por cada mes que cubre el pago: 6 meses, USD 30; un año, USD 60", async () => {
+  for (const [period, cents] of [["half", 3000], ["year", 6000]] as const) {
+    for (const t of ["billing_credits", "referrals", "billing_events", "billing_payments", "billing_subscriptions"]) await base.$executeRawUnsafe(`DELETE FROM ${t}`);
+    await base.organization.updateMany({ where: { id: { in: [A, B] } }, data: { plan: "free", planExpiresAt: null } });
+    const s = setup();
+    await refer();
+    await pays(s, "B", { kind: "plan", plan: "pro", period });
+    assert.equal(await balance(A), cents, period);
+  }
+});
+
+test("un aviso repetido de la pasarela no da dos premios", async () => {
+  const s = setup();
+  await refer();
+  const r = await s.inB(() => s.svc.startCheckout({ ...PRO, method: "link" }, `${B}_admin`));
+  s.fake.payCheckout(tokenOf((r as any).url));
+  await Promise.all([s.svc.confirm(tokenOf((r as any).url)), s.svc.confirm(tokenOf((r as any).url))]);
+  await s.svc.confirm(tokenOf((r as any).url));
+  assert.equal((await creditRows(A, "reward")).length, 1);
+  assert.equal(await balance(A), 500);
+});
+
+test("la subida de plan y los paquetes de tokens no dan premio", async () => {
+  const s = setup();
+  await refer();
+  await pays(s, "B");
+  assert.equal(await balance(A), 500);
+  const up = await pays(s, "B", { kind: "plan", plan: "business", period: "month" });
+  assert.equal((await pay(up.paymentId!)).reason, "upgrade");
+  assert.equal((await org(B)).plan, "business");
+  await pays(s, "B", { kind: "pack", pack: "20m" });
+  assert.equal(await balance(A), 500, "solo el pago del plan dio premio");
+});
+
+test("el premio cuenta aunque el referido pague con su propio saldo", async () => {
+  const s = setup();
+  await refer();
+  await credit(B, 4900);
+  const r = await pays(s, "B");
+  assert.equal(r.status, "paid");
+  assert.equal((await pay(r.paymentId!)).method, "credit");
+  assert.equal(await balance(A), 500);
+});
+
+test("el premio usa el periodo del pago que se confirma, no el que tenía la suscripción", async () => {
+  const s = setup();
+  await refer();
+  await pays(s, "B");
+  assert.equal(await balance(A), 500);
+  // Globex pide pasar a pago anual y renueva en su última semana, sin tarjeta.
+  await base.billingSubscription.update({ where: { orgId: B }, data: { pendingPeriod: "year", periodEnd: new Date(Date.now() + 2 * DAY) } });
+  const renewal = await pays(s, "B", { kind: "plan", plan: "pro", period: "year" });
+  assert.deepEqual([(await pay(renewal.paymentId!)).reason, (await pay(renewal.paymentId!)).period], ["renewal", "year"]);
+  assert.equal(await balance(A), 500 + 6000);
+});
+
+test("quien recomendó está desactivada: el pago del referido se confirma igual y no hay premio", async () => {
+  const s = setup();
+  await refer();
+  await base.organization.update({ where: { id: A }, data: { isActive: false } });
+  await pays(s, "B");
+  assert.equal((await org(B)).plan, "pro");
+  assert.equal(await base.billingCredit.count({ where: { kind: "reward" } }), 0);
+});
+
+test("un fallo al dar el premio no cambia el pago del referido", async () => {
+  class Broken extends BillingService {
+    protected async awardReferral(): Promise<boolean> {
+      throw new Error("premio roto");
+    }
+  }
+  const fake = new FakeGateway("https://api.driony.test/api/v1/billing/gateway/fake");
+  const svc = new Broken(prisma, tenant, fake);
+  await refer();
+  const r = await ctx.runInOrg(B, () => svc.startCheckout({ ...PRO, method: "link" }, `${B}_admin`));
+  fake.payCheckout(tokenOf((r as any).url));
+  assert.deepEqual(await svc.confirm(tokenOf((r as any).url)), { orgSlug: "globex-b", paymentId: r.paymentId });
+  assert.equal((await pay(r.paymentId!)).status, "paid");
+  assert.equal((await org(B)).plan, "pro");
+});
+
+test("el barrido da el premio que faltó, una sola vez, y no premia pagos anteriores al referido", async () => {
+  const s = setup();
+  const paid = (id: string, paidAt: Date) =>
+    base.billingPayment.create({
+      data: { id, orgId: B, gateway: "fake", kind: "plan", reason: "renewal", plan: "pro", period: "month", amountCents: 4900, listCents: 4900, currency: "USD", status: "paid", method: "checkout", paidAt },
+    });
+  await paid("bp_antes", new Date(Date.now() - 3 * DAY));
+  await refer();
+  await paid("bp_despues", new Date(Date.now() + 60_000));
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  const out = await sweep.sweep(new Date(Date.now() + 120_000));
+  assert.equal(out.rewarded, 1);
+  assert.deepEqual((await creditRows(A, "reward")).map((c: any) => [c.cents, c.paymentId]), [[500, "bp_despues"]]);
+  assert.equal((await sweep.sweep(new Date(Date.now() + 180_000))).rewarded, 0, "no lo repite");
+  assert.equal(await balance(A), 500);
+});
+
+test("premio que llega en la gracia y salda la deuda: el siguiente barrido renueva a quien recomendó", async () => {
+  const s = setup();
+  await refer();
+  const STARTER = { kind: "plan", plan: "starter", period: "month" };
+  await pays(s, "A", STARTER);
+  const sub0 = await subA();
+  // Vence sin tarjeta y sin pago: queda pendiente, en la gracia.
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000));
+  assert.equal((await subA()).status, "past_due");
+  await credit(A, 1500);
+  // Su referido paga: con USD 5 más, el saldo ya cubre los USD 19 que debe.
+  await pays(s, "B");
+  assert.equal(await balance(A), 2000);
+  // El siguiente barrido la renueva, aunque la gracia no haya terminado ni toque reintento.
+  assert.equal((await sweep.sweep(new Date(sub0.periodEnd.getTime() + DAY))).charged, 1);
+  const sub1 = await subA();
+  assert.equal(sub1.status, "active");
+  assert.equal(sub1.periodStart.toISOString(), sub0.periodEnd.toISOString(), "el periodo nuevo cuenta desde el vencimiento");
+  assert.equal(await balance(A), 100);
+  assert.equal((await org(A)).plan, "starter");
+});
+
+test("un solo correo a quien recomendó, la primera vez que su referido paga", async () => {
+  const s = await setupWithMail();
+  await refer();
+  await pays(s as any, "B");
+  const avisos = () => s.box.sent.filter((m) => /ya paga su plan/.test(m.subject));
+  assert.deepEqual(avisos().map((m) => m.to), ["admin@acme-b.test"], "a los administradores de quien recomendó");
+  assert.match(avisos()[0]!.subject, /^Globex ya paga su plan: ganaste USD 5 de saldo$/);
+  assert.match(avisos()[0]!.text, /USD 5 por cada mes que siga pagando/);
+  // Su siguiente pago da saldo, pero no otro correo.
+  await base.billingSubscription.update({ where: { orgId: B }, data: { periodEnd: new Date(Date.now() + 2 * DAY) } });
+  await pays(s as any, "B");
+  assert.equal(await balance(A), 1000);
+  assert.equal(avisos().length, 1);
+});
+
+test("con otros importes en los ajustes del programa, el premio y su correo usan los de ahora, también con el programa apagado", async () => {
+  // Apagado solo cierra la entrada de referidos nuevos: el que ya existe sigue dando premio.
+  await base.referralSettings.create({ data: { id: "default", settings: { enabled: false, welcomeCents: 1000, rewardCentsPerMonth: 750 } } });
+  const s = await setupWithMail();
+  await refer();
+  await pays(s as any, "B", { kind: "plan", plan: "pro", period: "half" });
+  assert.equal(await balance(A), 4500, "USD 7.50 por cada uno de los 6 meses");
+  const aviso = s.box.sent.find((m) => /ya paga su plan/.test(m.subject))!;
+  assert.match(aviso.subject, /ganaste USD 45 de saldo$/);
+  assert.match(aviso.text, /USD 7,50 por cada mes que siga pagando/);
+});
+
+test("saldo que llega en la gracia por un ajuste o una devolución: el siguiente barrido renueva, sin «último día para pagar»", async () => {
+  const s = await setupWithMail();
+  const r = await s.inA(() => s.svc.startCheckout({ kind: "plan", plan: "starter", period: "month", method: "link" }, `${A}_admin`));
+  s.fake.payCheckout(tokenOf((r as any).url));
+  await s.svc.confirm(tokenOf((r as any).url));
+  const sub0 = await subA();
+  const sweep = new BillingRenewalsService(prisma, s.svc);
+  await sweep.sweep(new Date(sub0.periodEnd.getTime() + 60_000));
+  assert.equal((await subA()).status, "past_due", "venció sin tarjeta y sin pago");
+
+  // El operador le suma saldo que cubre lo que debe (no es un premio: nadie llama a la renovación).
+  await credit(A, 1900);
+  s.box.sent.length = 0;
+  // El último día de la gracia: antes de avisar de nada, el barrido la renueva con su saldo.
+  const lastDay = new Date(sub0.periodEnd.getTime() + 6.5 * DAY);
+  const out = await sweep.sweep(lastDay);
+  assert.equal(out.charged, 1);
+  const sub1 = await subA();
+  assert.equal(sub1.status, "active");
+  assert.equal(sub1.periodStart.toISOString(), sub0.periodEnd.toISOString());
+  assert.equal(await balance(A), 0);
+  assert.deepEqual(s.box.sent.map((m) => m.subject), ["Tu plan Inicial se pagó con tu saldo"], "ni «último día para pagar» ni «toca pagar»");
+});
+
+test("en la gracia y con saldo que cubre lo que debe no se manda «último día para pagar USD 0»", async () => {
+  const s = await setupWithMail();
+  const sub0 = await subscribed(s as any, false);
+  const graceEndsAt = new Date(sub0.periodEnd.getTime() + 7 * DAY);
+  await base.billingSubscription.update({ where: { orgId: A }, data: { status: "past_due", graceEndsAt } });
+  await credit(A, 4900);
+  s.box.sent.length = 0;
+  assert.equal(await s.svc.sendReminders(new Date(graceEndsAt.getTime() - 12 * 3_600_000)), 0);
+  assert.deepEqual(s.box.sent, []);
+});
+
+// ── Se cobra lo que se mostró ───────────────────────────────
+
+test("si el importe cambió desde que se mostró, no se crea el pago: se dice el importe de ahora", async () => {
+  const s = setup();
+  await credit(A, 1500);
+  const q = await s.inA(() => s.svc.quote({ ...PRO, method: "link" }));
+  assert.equal(q.chargeCents, 3400);
+  // Entre que vio la cifra y el clic, el saldo cambió (otro administrador, el operador, una renovación).
+  await credit(A, -1500);
+  await assert.rejects(
+    s.inA(() => s.svc.startCheckout({ ...PRO, method: "link", expectedChargeCents: q.chargeCents }, `${A}_admin`)),
+    (e: any) => e.getStatus?.() === 409 && /El importe cambió: ahora son USD 49\./.test(e.message),
+  );
+  assert.equal(await base.billingPayment.count(), 0, "no queda ningún pago creado");
+  assert.equal(await balance(A), 0, "ni saldo apartado");
+  // Con la cifra que ve ahora, sí.
+  const r = await s.inA(() => s.svc.startCheckout({ ...PRO, method: "link", expectedChargeCents: 4900 }, `${A}_admin`));
+  assert.equal(r.status, "redirect");
+});
+
+test("vio «Pagar con mi saldo» y el saldo ya no alcanza: no se le cobra la tarjeta guardada", async () => {
+  const s = setup();
+  const reg = await s.inA(() => s.svc.startCardRegistration(`${A}_admin`));
+  s.fake.completeCardRegistration(tokenOf(reg.url));
+  await s.svc.finishCardRegistration(tokenOf(reg.url), { c: (await base.billingCustomer.findFirst({ where: { orgId: A } })).id });
+  let charges = 0;
+  const chargeSavedCard = s.fake.chargeSavedCard.bind(s.fake);
+  s.fake.chargeSavedCard = async (a) => (charges++, chargeSavedCard(a));
+
+  await credit(A, 4900);
+  const q = await s.inA(() => s.svc.quote({ ...PRO, method: "card" }));
+  assert.equal(q.chargeCents, 0);
+  await credit(A, -4900);
+  await assert.rejects(
+    s.inA(() => s.svc.startCheckout({ ...PRO, method: "card", expectedChargeCents: 0 }, `${A}_admin`)),
+    (e: any) => e.getStatus?.() === 409 && /El importe cambió/.test(e.message),
+  );
+  assert.equal(charges, 0, "la tarjeta no se tocó");
+  assert.equal((await org(A)).plan, "free");
+});
+
+test("el importe cambió a favor: el saldo ahora cubre todo, y tampoco se paga sin que lo vea", async () => {
+  const s = setup();
+  const q = await s.inA(() => s.svc.quote({ ...PRO, method: "link" }));
+  assert.equal(q.chargeCents, 4900);
+  await credit(A, 4900);
+  await assert.rejects(
+    s.inA(() => s.svc.startCheckout({ ...PRO, method: "link", expectedChargeCents: 4900 }, `${A}_admin`)),
+    (e: any) => e.getStatus?.() === 409 && /tu saldo ya cubre este pago/.test(e.message),
+  );
+  assert.equal((await org(A)).plan, "free");
+  assert.equal(await balance(A), 4900);
+});
 
 test("cada parámetro opcional de los servicios del cobro dice qué se inyecta", async () => {
   // Escrito «Servicio | null», Nest lo ve como Object y lo deja vacío en

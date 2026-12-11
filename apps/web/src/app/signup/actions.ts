@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { AD_COOKIE, readAdCookie } from "@/lib/ad-touch";
+import { REF_COOKIE, readRefCookie } from "@/lib/referral-touch";
 import {
   registerOrgSchema,
   signupCodeRequestSchema,
@@ -59,7 +60,12 @@ export async function registerOrg(datos: unknown): Promise<SignupResult> {
     res = await fetch(`${API_URL}/api/v1/organizations/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...parsed.data, attribution: await adAttribution((datos as { eventId?: unknown } | null)?.eventId) }),
+      body: JSON.stringify({
+        ...parsed.data,
+        attribution: await adAttribution((datos as { eventId?: unknown } | null)?.eventId),
+        // El enlace de referido con el que llegó, de la cookie (nunca de lo que mande el navegador).
+        referralCode: readRefCookie((await cookies()).get(REF_COOKIE)?.value) ?? undefined,
+      }),
       cache: "no-store",
     });
   } catch {

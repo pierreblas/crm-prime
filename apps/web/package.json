@@ -20,6 +20,8 @@
     "test:flowad": "tsx --test test/flow-ad.test.ts",
     "test:tutorials": "tsx --test test/tutorials.test.ts",
     "test:adtouch": "tsx --test test/ad-touch.test.ts",
+    "test:reftouch": "tsx --test test/referral-touch.test.ts",
+    "test:refsettings": "tsx --test test/referral-settings.test.ts",
     "test:metapixel": "tsx --test test/meta-pixel.test.ts",
     "test:platformcsv": "tsx --test test/platform-csv.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",

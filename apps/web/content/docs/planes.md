@@ -121,3 +121,28 @@ El plan se activa **cuando Flow confirma el pago**, normalmente al momento. Si t
 **Cancelar la renovación:** desde Ajustes › Plan. No se cobra más; tu plan sigue hasta el final de lo pagado y ese día pasa a Gratis. Puedes reactivarla antes de esa fecha.
 
 Se cobra el precio publicado, en dólares, sin cargos aparte. Si tu tarjeta es de otra moneda (soles, por ejemplo), la conversión la hace tu banco. Si prefieres pagar por transferencia directa o necesitas factura, escríbenos desde **Ajustes › Plan** y lo activamos a mano.
+
+## Recomienda Driony
+
+Cada empresa tiene un enlace propio para recomendar Driony. Está en **Ajustes › Plan**, en **Recomienda Driony**, con botones para copiarlo o enviarlo por WhatsApp. Lo ven los administradores.
+
+- **Quien crea su cuenta con tu enlace** recibe **saldo de bienvenida**: se descuenta solo de su primer pago de un plan.
+- **Tú ganas saldo por cada mes de plan que esa empresa paga**, mientras siga pagando. Si paga 6 meses o un año de una vez, recibes el saldo de los 6 o los 12 meses de golpe. Con varios referidos pagando, tu plan puede salirte gratis.
+
+Los importes de hoy, tanto la bienvenida como lo que ganas por mes, están junto a tu enlace en **Ajustes › Plan**; quien llega con tu enlace ve el suyo antes de registrarse.
+
+El enlace sirve en cualquier página pública (por ejemplo `driony.com/precios?ref=TUCODIGO`) y se recuerda 30 días: cuenta aunque la persona se registre días después. Si alguien usa varios enlaces, vale el último.
+
+**El saldo se descuenta solo.** Al pagar o renovar tu plan se usa todo el saldo que quepa y se cobra el resto; antes de pagar ves el precio, el saldo y lo que pagas. Si el saldo cubre el periodo entero, se renueva solo, sin cobro y sin tarjeta. Si sobra, queda para el siguiente pago. Si un pago no se completa, el saldo que tenía apartado vuelve entero.
+
+En **Recomienda Driony** ves tu saldo, lo ganado hasta hoy y tus referidos con su estado (en prueba, pagando, dejó de pagar o en Gratis). De cada referido ves solo el nombre de la empresa y desde cuándo: nunca su plan ni lo que paga.
+
+### Condiciones
+
+- El saldo no es dinero: no se retira, no se transfiere a otra empresa y no se devuelve. Solo sirve para pagos de un plan; no se aplica a los tokens extra.
+- El saldo no caduca.
+- El premio se gana cuando el pago de tu referido está confirmado, nunca al registrarse. Cuentan los primeros pagos y las renovaciones de plan hechos en línea; las subidas de plan y los tokens extra no dan premio.
+- No vale recomendarse a uno mismo: una cuenta nueva creada por alguien que ya es de tu empresa no cuenta como referido.
+- Driony puede quitar un referido o restar saldo si detecta abuso del programa, y puede cambiar los importes hacia adelante; el saldo ya ganado se respeta.
+- Driony puede pausar el programa: mientras esté en pausa no hay enlaces ni entran referidos nuevos. Tu saldo se sigue descontando de tu plan y los referidos que ya tenías te siguen dando saldo.
+- El programa existe en la nube de Driony con el pago en línea activo. En la versión de código abierto no hay planes ni referidos.

@@ -131,9 +131,16 @@ export function formatCents(cents: number, currency: string): string {
 export const billingMethodSchema = z.enum(["card", "link"]);
 export type BillingMethod = z.infer<typeof billingMethodSchema>;
 
+/**
+ * Lo que la pantalla mostró que se iba a cobrar, en centavos (0: lo cubre el
+ * saldo). Si al pedir el pago el importe ya es otro, no se cobra nada y se
+ * avisa: nadie paga una cifra distinta de la que vio.
+ */
+const expectedChargeCents = z.number().int().min(0).optional();
+
 export const startCheckoutSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("plan"), plan: z.enum(PAID_PLAN_KEYS), period: z.enum(BILLING_PERIOD_KEYS), method: billingMethodSchema }),
-  z.object({ kind: z.literal("pack"), pack: z.enum(AI_PACK_KEYS), method: billingMethodSchema }),
+  z.object({ kind: z.literal("plan"), plan: z.enum(PAID_PLAN_KEYS), period: z.enum(BILLING_PERIOD_KEYS), method: billingMethodSchema, expectedChargeCents }),
+  z.object({ kind: z.literal("pack"), pack: z.enum(AI_PACK_KEYS), method: billingMethodSchema, expectedChargeCents }),
 ]);
 export type StartCheckoutInput = z.infer<typeof startCheckoutSchema>;
 
@@ -150,11 +157,16 @@ export const billingPaymentSchema = z.object({
   reason: z.enum(BILLING_PAYMENT_REASONS),
   /** «Plan Pro, 1 mes», «Tokens extra, 20 M». */
   description: z.string(),
+  /** Lo que se cobra en la pasarela, ya restado el saldo. */
   amountCents: z.number(),
+  /** El precio antes del saldo. */
+  listCents: z.number(),
+  /** Saldo de referidos usado en este pago. */
+  creditCents: z.number(),
   currency: z.string(),
   status: z.enum(BILLING_PAYMENT_STATUSES),
-  /** «auto»: cobro a la tarjeta guardada. «checkout»: pagado en la página de la pasarela. */
-  method: z.enum(["auto", "checkout"]),
+  /** «auto»: cobro a la tarjeta guardada. «checkout»: pagado en la página de la pasarela. «credit»: cubierto entero con saldo. */
+  method: z.enum(["auto", "checkout", "credit"]),
   /** Con qué se pagó, como lo dice la pasarela («Visa», «Yape»). */
   mediaLabel: z.string().nullable(),
   failureReason: z.string().nullable(),
@@ -167,6 +179,8 @@ export const billingStateSchema = z.object({
   /** Hay pasarela configurada en el servidor y la empresa puede pagar desde Ajustes. */
   enabled: z.boolean(),
   currency: z.string(),
+  /** Saldo de referidos de la empresa. */
+  creditCents: z.number(),
   subscription: z
     .object({
       plan: z.string(),
@@ -182,6 +196,8 @@ export const billingStateSchema = z.object({
       nextAttemptAt: z.string().nullable(),
       /** El motivo del último cobro fallido, como lo dio la pasarela. */
       lastFailure: z.string().nullable(),
+      /** Lo que se cobrará en la próxima renovación con el saldo de ahora (0: la cubre el saldo). */
+      nextChargeCents: z.number(),
     })
     .nullable(),
   card: z.object({ brand: z.string(), last4: z.string() }).nullable(),

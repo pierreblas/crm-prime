@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import {
   AI_PACK_MONTHS,
@@ -10,15 +10,18 @@ import {
   TRIAL_PLAN,
   formatCents,
   addCalendarMonths,
+  applyCredit,
   asSentence,
   formatTokens,
   inTrial,
   packPriceCents,
   packTokens,
   planPriceCents,
+  referralRewardCents,
   type AiPackKey,
   type BillingPaymentDto,
   type BillingPeriodKey,
+  type BillingQuoteDto,
   type BillingStateDto,
   type CheckoutResultDto,
   type PlanKey,
@@ -31,6 +34,8 @@ import { TenantService } from "../../infra/tenant/tenant.service";
 import { runInOrg, runUnscoped, tenancyMode } from "../../infra/tenant/tenant.context";
 import { orgWebUrl, webBaseUrl } from "../auth/system-email";
 import { SystemMailer } from "../auth/system-mailer";
+import { creditBalance, lockCredit } from "./billing-credit";
+import { readReferralSettings } from "./referral-settings";
 import { billingEmail, type BillingNoticeData, type BillingNoticeKind } from "./billing-emails";
 import { pastDueFields, paymentEffect, planChange, renewalAction, type SubState } from "./billing.logic";
 import { BILLING_GATEWAY, GatewayUnavailableError, type BillingGateway, type GatewayPayment } from "./gateway";
@@ -51,9 +56,17 @@ const STARTS_PER_HOUR = 10;
 const DAY_MS = 86_400_000;
 /** Un pago en la página de la pasarela que nadie termina caduca a las 24 horas. */
 const CHECKOUT_TTL_MS = DAY_MS;
+/** Hasta cuántos días atrás repasa el barrido los pagos confirmados sin premio de referido. */
+const REWARD_REPAIR_DAYS = 35;
 
 /** Lo que se decide ante un pedido: cobrar algo, o un cambio que no se cobra. */
 type Decision = NewPayment | { done: "scheduled" | "applied"; message: string };
+/**
+ * Lo mismo, antes de escribir nada: el pago que habría que crear, o el cambio
+ * que no se cobra («clear»: olvidar el cambio pedido; «at_renewal»: dejarlo
+ * para la renovación; «upgrade_free»: una subida de menos de un dólar).
+ */
+type Resolved = NewPayment | { change: "clear" | "at_renewal" | "upgrade_free"; message: string };
 
 /** La pasarela dijo que no (o no contestó) al empezar algo: un 400 con su motivo, no un error interno. */
 class GatewayRefused extends BadRequestException {
@@ -120,15 +133,18 @@ export class BillingService {
   /** Lo que ve Ajustes › Plan: la suscripción, la tarjeta y los últimos pagos. */
   async state(): Promise<BillingStateDto> {
     const orgId = this.tenant.orgId();
-    if (!this.enabled()) return { enabled: false, currency: this.currency(), subscription: null, card: null, payments: [] };
-    const [sub, customer, payments] = await Promise.all([
+    if (!this.enabled()) return { enabled: false, currency: this.currency(), creditCents: 0, subscription: null, card: null, payments: [] };
+    const [sub, customer, payments, creditCents] = await Promise.all([
       this.prisma.billingSubscription.findUnique({ where: { orgId } }),
       this.customer(orgId),
       this.prisma.billingPayment.findMany({ where: { orgId }, orderBy: { createdAt: "desc" }, take: 20 }),
+      creditBalance(this.prisma, orgId),
     ]);
+    const next = sub ? applyCredit({ priceCents: planPriceCents((sub.pendingPlan ?? sub.plan) as PlanKey, (sub.pendingPeriod ?? sub.period) as BillingPeriodKey), balanceCents: creditCents }) : null;
     return {
       enabled: true,
       currency: this.currency(),
+      creditCents,
       subscription: sub
         ? {
             plan: sub.plan,
@@ -141,6 +157,7 @@ export class BillingService {
             graceEndsAt: sub.graceEndsAt?.toISOString() ?? null,
             nextAttemptAt: sub.status === "past_due" ? (sub.nextAttemptAt?.toISOString() ?? null) : null,
             lastFailure: sub.lastFailure,
+            nextChargeCents: next!.chargeCents,
           }
         : null,
       card: customer?.cardLast4 ? { brand: customer.cardBrand ?? "Tarjeta", last4: customer.cardLast4 } : null,
@@ -152,6 +169,54 @@ export class BillingService {
     const p = await this.prisma.billingPayment.findFirst({ where: { id, orgId: this.tenant.orgId() } });
     if (!p) throw new NotFoundException("Pago no encontrado");
     return this.toDto(p);
+  }
+
+  /** El saldo de referidos de la empresa en curso, en centavos. */
+  creditBalance(): Promise<number> {
+    return creditBalance(this.prisma, this.tenant.orgId());
+  }
+
+  /** Lo que costaría ahora un plan de la empresa en curso: su precio, el saldo que se usaría y lo que queda por cobrar. */
+  async nextCharge(plan: PlanKey, period: BillingPeriodKey): Promise<{ priceCents: number; creditCents: number; chargeCents: number }> {
+    const priceCents = planPriceCents(plan, period);
+    return { priceCents, ...applyCredit({ priceCents, balanceCents: await this.creditBalance() }) };
+  }
+
+  /**
+   * La cifra antes de cobrar: qué se cobraría por este pedido con el saldo de
+   * ahora. No escribe nada. Cuenta también el saldo apartado por un pago que
+   * sigue a medias, porque pedir este lo anula y lo devuelve.
+   */
+  async quote(input: StartCheckoutInput): Promise<BillingQuoteDto> {
+    this.requireGateway();
+    const orgId = this.tenant.orgId();
+    const currency = this.currency();
+    const r = await this.resolve(orgId, input);
+    if ("change" in r) {
+      const description = input.kind === "plan" ? `Plan ${PLANS[input.plan].name}` : "";
+      return { action: r.change === "upgrade_free" ? "applied" : "scheduled", description, priceCents: 0, creditCents: 0, chargeCents: 0, currency, message: r.message };
+    }
+    let balanceCents = 0;
+    if (r.kind === "plan") {
+      const held = await this.stalePending(orgId);
+      balanceCents = (await creditBalance(this.prisma, orgId)) + held.reduce((n, p) => n + p.creditCents, 0);
+    }
+    const use = applyCredit({ priceCents: r.amountCents, balanceCents });
+    return { action: "pay", description: paymentDescription(r), priceCents: r.amountCents, creditCents: use.creditCents, chargeCents: use.chargeCents, currency, message: null };
+  }
+
+  /**
+   * Los pagos a medias que un pedido nuevo deja sin efecto: los de la página de
+   * la pasarela, los de cero que no llegaron a confirmarse y, sin tarjeta
+   * guardada, los «con tarjeta» (están esperando el registro de la tarjeta: no
+   * hay cobro en vuelo).
+   */
+  private async stalePending(orgId: string): Promise<{ id: string; creditCents: number }[]> {
+    const hasCard = !!(await this.customer(orgId))?.cardLast4;
+    return this.prisma.billingPayment.findMany({
+      where: { orgId, status: "pending", method: { in: hasCard ? ["checkout", "credit"] : ["checkout", "credit", "auto"] } },
+      select: { id: true, creditCents: true },
+    });
   }
 
   /**
@@ -168,14 +233,15 @@ export class BillingService {
     }
     const spec = decision;
 
-    // Pedir otro pago por lo mismo deja sin efecto el que seguía a medias en la pasarela.
-    await this.prisma.billingPayment.updateMany({
-      where: { orgId, status: "pending", method: "checkout" },
-      data: { status: "canceled", failureReason: "Se pidió otro pago" },
-    });
+    // Pedir otro pago deja sin efecto el que seguía a medias, y devuelve el saldo
+    // que tenía apartado.
+    for (const p of await this.stalePending(orgId)) await this.closePending(p.id, "canceled", "Se pidió otro pago");
+    const customer = await this.customer(orgId);
 
-    const customer = input.method === "card" ? await this.customer(orgId) : null;
-    const payment = await this.createPayment(orgId, spec, input.method === "card" ? "auto" : "checkout", userId);
+    // Si la pantalla dijo cuánto iba a cobrar y ya es otro importe, no se crea el pago.
+    const payment = await this.createPayment(orgId, spec, input.method === "card" ? "auto" : "checkout", userId, input.expectedChargeCents);
+    // El saldo lo cubre entero: no hay nada que cobrar ni tarjeta que pedir.
+    if (payment.method === "credit") return this.payWithCredit(payment);
     if (input.method === "card") {
       // Con tarjeta guardada se cobra ya; si no, primero se registra y se cobra al volver.
       if (customer?.cardLast4) return this.chargeCard(payment, customer.gatewayCustomerId);
@@ -293,15 +359,15 @@ export class BillingService {
       await this.event(owner.orgId, "card_saved", paymentId, { brand: result.brand, last4: result.last4 });
       if (paymentId) {
         const payment = await this.prisma.billingPayment.findFirst({ where: { id: paymentId, orgId: owner.orgId } });
+        // El pago que esperaba esta tarjeta ya se anuló al pedir otro: la tarjeta
+        // se guarda, pero no hay pago que mirar.
+        if (payment?.status === "canceled") return { orgSlug: owner.slug, paymentId: null, ok: true };
         if (payment?.status === "pending" && payment.method === "auto") {
           // Una página de tarjeta que quedó abierta y se termina después de pedir otro
           // pago: la tarjeta se guarda, pero cobrar sería cobrar dos veces.
           const newer = await this.prisma.billingPayment.count({ where: { orgId: owner.orgId, createdAt: { gt: payment.createdAt } } });
           if (newer) {
-            await this.prisma.billingPayment.updateMany({
-              where: { id: payment.id, status: "pending" },
-              data: { status: "canceled", failureReason: "Se pidió otro pago" },
-            });
+            await this.closePending(payment.id, "canceled", "Se pidió otro pago");
             return { orgSlug: owner.slug, paymentId: null, ok: true };
           }
           await this.chargeCard(payment, owner.customer.gatewayCustomerId);
@@ -418,10 +484,25 @@ export class BillingService {
     }
 
     const now = new Date();
-    const applied = await this.prisma.$transaction(async (tx) => {
+    const applied = await this.applyPaid(payment, now, { mediaLabel: g.mediaLabel, gatewayOrder: g.gatewayOrder ?? payment.gatewayOrder });
+    if (!applied) return "ignored";
+    this.logger.log(`Pago ${payment.id} confirmado: ${paymentDescription(payment)}`);
+    await this.onPaid(payment);
+    await this.rewardReferrer(payment, now);
+    return "paid";
+  }
+
+  /**
+   * `pending` → `paid` una sola vez y, en la misma operación de la base, todo lo
+   * que trae ese pago: el periodo de la suscripción, el plan de la empresa o
+   * los tokens. Devuelve false si el pago ya no estaba pendiente.
+   */
+  protected async applyPaid(payment: PaymentRow, now: Date, g: { mediaLabel: string | null; gatewayOrder: string | null }): Promise<boolean> {
+    const orgId = payment.orgId;
+    return this.prisma.$transaction(async (tx) => {
       const claimed = await tx.billingPayment.updateMany({
         where: { id: payment.id, orgId, status: "pending" },
-        data: { status: "paid", paidAt: now, mediaLabel: g.mediaLabel, gatewayOrder: g.gatewayOrder ?? payment.gatewayOrder },
+        data: { status: "paid", paidAt: now, mediaLabel: g.mediaLabel, gatewayOrder: g.gatewayOrder },
       });
       if (claimed.count !== 1) return false;
 
@@ -469,10 +550,124 @@ export class BillingService {
       });
       return true;
     });
-    if (!applied) return "ignored";
-    this.logger.log(`Pago ${payment.id} confirmado: ${paymentDescription(payment)}`);
-    await this.onPaid(payment);
-    return "paid";
+  }
+
+  /**
+   * Un pago que el saldo cubre entero: se confirma al momento, sin pasarela, y
+   * hace todo lo que hace un pago confirmado.
+   */
+  protected async payWithCredit(payment: PaymentRow): Promise<CheckoutResultDto> {
+    const now = new Date();
+    const applied = await this.applyPaid(payment, now, { mediaLabel: "Saldo", gatewayOrder: null });
+    if (applied) {
+      this.logger.log(`Pago ${payment.id} cubierto con saldo: ${paymentDescription(payment)}`);
+      await this.onPaid(payment);
+      await this.rewardReferrer(payment, now);
+    }
+    return { status: "paid", paymentId: payment.id };
+  }
+
+  // ── Referidos: el premio a quien recomendó ───────────────────
+
+  /**
+   * Tras un pago confirmado, el premio a quien recomendó a esta empresa. Va
+   * después y aparte del pago, que ya está aplicado: un fallo aquí se registra
+   * y no cambia nada del pago (el barrido lo repasa con `awardMissingRewards`).
+   */
+  private async rewardReferrer(payment: PaymentRow, now: Date): Promise<void> {
+    try {
+      await this.awardReferral(payment, now);
+    } catch (e) {
+      this.logger.error(`Premio de referido del pago ${payment.id} sin dar: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * Da a quien recomendó a la empresa de este pago su saldo: el importe por mes
+   * de los ajustes del programa (el de ahora, no el de cuando llegó el referido)
+   * por cada mes que cubre, solo por un primer pago o una renovación de plan, y
+   * solo si sigue activa. Con el programa apagado los referidos que ya existen
+   * siguen dando premio: apagarlo solo cierra la entrada de nuevos.
+   * Es una fila de OTRA empresa, por eso va fuera de la operación
+   * del pago y sin acotar; es única por pago, así que repetirlo no da dos.
+   * La primera vez que ese referido paga se avisa por correo. Si quien recomendó
+   * tenía su plan pendiente de pago y el saldo ya lo cubre, lo renueva el
+   * siguiente barrido: aquí no se toca la suscripción de otra empresa.
+   * Devuelve si dio el premio.
+   */
+  protected async awardReferral(payment: PaymentRow, now: Date): Promise<boolean> {
+    if (payment.kind !== "plan" || (payment.reason !== "first" && payment.reason !== "renewal") || !payment.period) return false;
+    const period = payment.period as BillingPeriodKey;
+    const given = await runUnscoped("referidos: premio por un pago confirmado", async () => {
+      const referral = await this.prisma.referral.findUnique({
+        where: { referredOrgId: payment.orgId },
+        select: { id: true, referrerOrgId: true, referrer: { select: { isActive: true } }, referred: { select: { name: true } } },
+      });
+      if (!referral || !referral.referrer.isActive) return null;
+      const perMonthCents = (await readReferralSettings(this.prisma)).settings.rewardCentsPerMonth;
+      const cents = referralRewardCents(period, perMonthCents);
+      try {
+        await this.prisma.billingCredit.create({
+          data: { orgId: referral.referrerOrgId, kind: "reward", cents, referralId: referral.id, paymentId: payment.id, createdBy: "system" },
+        });
+      } catch (e) {
+        // Ya se dio por este pago (otro aviso de la pasarela, o el barrido).
+        if ((e as { code?: string }).code === "P2002") return null;
+        throw e;
+      }
+      const first = await this.prisma.referral.updateMany({ where: { id: referral.id, firstPaidAt: null }, data: { firstPaidAt: now } });
+      return { referralId: referral.id, referrerOrgId: referral.referrerOrgId, referredName: referral.referred.name, first: first.count === 1, cents, perMonthCents };
+    });
+    if (!given) return false;
+    this.logger.log(`Premio de referido: ${formatCents(given.cents, payment.currency)} para ${given.referrerOrgId} por el pago ${payment.id}`);
+    if (given.first) {
+      await runInOrg(given.referrerOrgId, () =>
+        this.notify(given.referrerOrgId, "referral_first_paid", given.referralId, {
+          planName: "",
+          amount: formatCents(given.cents, payment.currency),
+          date: this.day(now),
+          referredName: given.referredName,
+          monthlyReward: formatCents(given.perMonthCents, payment.currency),
+        }),
+      );
+    }
+    return true;
+  }
+
+  /**
+   * El repaso del barrido: pagos de plan confirmados de empresas referidas que
+   * se quedaron sin premio (el paso de después del pago no llegó a correr). Solo
+   * los de los últimos REWARD_REPAIR_DAYS días y posteriores a que existiera el
+   * referido: poner un referido a mano no premia pagos anteriores. Devuelve
+   * cuántos dio.
+   */
+  async awardMissingRewards(now: Date = new Date()): Promise<number> {
+    if (!this.gateway) return 0;
+    const since = new Date(now.getTime() - REWARD_REPAIR_DAYS * DAY_MS);
+    const missing = await runUnscoped("referidos: premios que faltaron", async () => {
+      const referrals = await this.prisma.referral.findMany({ select: { referredOrgId: true, createdAt: true } });
+      if (!referrals.length) return [];
+      const from = new Map(referrals.map((r) => [r.referredOrgId, r.createdAt]));
+      const payments = await this.prisma.billingPayment.findMany({
+        where: { orgId: { in: [...from.keys()] }, status: "paid", kind: "plan", reason: { in: ["first", "renewal"] }, paidAt: { gte: since } },
+        orderBy: { paidAt: "asc" },
+        take: 500,
+      });
+      if (!payments.length) return [];
+      const done = new Set(
+        (await this.prisma.billingCredit.findMany({ where: { kind: "reward", paymentId: { in: payments.map((p) => p.id) } }, select: { paymentId: true } })).map((c) => c.paymentId),
+      );
+      return payments.filter((p) => !done.has(p.id) && p.paidAt! >= from.get(p.orgId)!);
+    });
+    let given = 0;
+    for (const p of missing) {
+      try {
+        if (await runInOrg(p.orgId, () => this.awardReferral(p, p.paidAt ?? now))) given++;
+      } catch (e) {
+        this.logger.error(`Premio de referido del pago ${p.id} sin dar: ${(e as Error).message}`);
+      }
+    }
+    return given;
   }
 
   // ── Puntos que completan las tareas siguientes ───────────────
@@ -487,6 +682,7 @@ export class BillingService {
       amount: formatCents(payment.amountCents, payment.currency),
       date: this.day(isPack ? addCalendarMonths(paidAt, AI_PACK_MONTHS) : (sub?.periodEnd ?? paidAt)),
       isPack,
+      ...(payment.creditCents > 0 ? { credit: formatCents(payment.creditCents, payment.currency), coveredByCredit: payment.method === "credit" } : {}),
     });
   }
 
@@ -615,13 +811,15 @@ export class BillingService {
     let sent = 0;
     for (const o of orgs) {
       try {
-        const fresh = await runInOrg(o.id, () =>
-          this.notify(o.id, "trial_ending", o.trialEndsAt!.toISOString(), {
+        const fresh = await runInOrg(o.id, async () => {
+          const saldo = await creditBalance(this.prisma, o.id);
+          return this.notify(o.id, "trial_ending", o.trialEndsAt!.toISOString(), {
             planName: plan.name,
             amount: `${formatCents(planPriceCents(TRIAL_PLAN, "month"), this.currency())} al mes`,
             date: this.day(o.trialEndsAt!),
-          }),
-        );
+            ...(saldo > 0 ? { credit: formatCents(saldo, this.currency()) } : {}),
+          });
+        });
         if (fresh) sent++;
       } catch (e) {
         this.logger.error(`Aviso de fin de prueba de ${o.id}: ${(e as Error).message}`);
@@ -634,7 +832,16 @@ export class BillingService {
     const hasCard = !!(await this.customer(sub.orgId))?.cardLast4;
     const plan = (sub.pendingPlan ?? sub.plan) as PlanKey;
     const period = (sub.pendingPeriod ?? sub.period) as BillingPeriodKey;
-    const data = { planName: PLANS[plan]?.name ?? plan, amount: formatCents(planPriceCents(plan, period), this.currency()) };
+    // Lo que se va a cobrar de verdad, con el saldo de ahora.
+    const next = await this.nextCharge(plan, period);
+    const data = {
+      planName: PLANS[plan]?.name ?? plan,
+      amount: formatCents(next.chargeCents, this.currency()),
+      ...(next.creditCents > 0 ? { credit: formatCents(next.creditCents, this.currency()) } : {}),
+    };
+    // El saldo cubre la renovación entera: se renueva sola (también en la gracia,
+    // en la siguiente pasada del barrido). No hay nada que pedir ni que avisar.
+    if (next.creditCents > 0 && next.chargeCents === 0 && !sub.cancelAtPeriodEnd) return 0;
     let sent = 0;
     if (sub.status === "past_due" && sub.graceEndsAt && sub.graceEndsAt > now && sub.graceEndsAt.getTime() - now.getTime() <= DAY_MS) {
       if (await this.notify(sub.orgId, "grace_last_day", sub.graceEndsAt.toISOString(), { ...data, date: this.day(sub.graceEndsAt) })) sent++;
@@ -656,7 +863,11 @@ export class BillingService {
     const sub = await this.prisma.billingSubscription.findUnique({ where: { orgId } });
     if (!sub || !this.gateway) return "none";
     const customer = await this.customer(orgId);
-    const action = renewalAction({ sub, hasCard: !!customer?.cardLast4, now, graceDays: this.graceDays() });
+    const plan = (sub.pendingPlan ?? sub.plan) as PlanKey;
+    const period = (sub.pendingPeriod ?? sub.period) as BillingPeriodKey;
+    const next = await this.nextCharge(plan, period);
+    const covered = next.creditCents > 0 && next.chargeCents === 0;
+    const action = renewalAction({ sub, hasCard: !!customer?.cardLast4, now, graceDays: this.graceDays(), covered });
     if (action.kind === "none") return "none";
     if (action.kind === "end") {
       await this.prisma.$transaction([
@@ -679,9 +890,22 @@ export class BillingService {
     // Un cobro de renovación cuyo resultado aún no se sabe: no se cobra otra vez.
     const inFlight = await this.prisma.billingPayment.findFirst({ where: { orgId, status: "pending", reason: "renewal", method: "auto" } });
     if (inFlight) return "none";
-    const plan = (sub.pendingPlan ?? sub.plan) as PlanKey;
-    const period = (sub.pendingPeriod ?? sub.period) as BillingPeriodKey;
     const payment = await this.createPayment(orgId, { kind: "plan", reason: "renewal", plan, period, amountCents: planPriceCents(plan, period) }, "auto", "system");
+    if (action.kind === "credit") {
+      // El saldo cubre la renovación entera: se renueva sin pasarela. Si entre
+      // medias dejó de cubrirla, se suelta y la siguiente pasada decide de nuevo.
+      if (payment.method !== "credit") {
+        await this.closePending(payment.id, "canceled", "El saldo ya no cubre la renovación");
+        return "none";
+      }
+      await this.payWithCredit(payment);
+      return "charged";
+    }
+    // Un saldo que acaba de llegar y cubre el cobro entero: tampoco se toca la tarjeta.
+    if (payment.method === "credit") {
+      await this.payWithCredit(payment);
+      return "charged";
+    }
     const r = await this.chargeCard(payment, customer!.gatewayCustomerId);
     return r.status === "paid" ? "charged" : r.status === "failed" ? "failed" : "none";
   }
@@ -705,11 +929,7 @@ export class BillingService {
       // La pasarela no conoce esa orden: nunca llegó a cobrarse.
     }
     if (!old) return "skipped";
-    const r = await this.prisma.billingPayment.updateMany({
-      where: { id: p.id, status: "pending" },
-      data: { status: "expired", failureReason: "El pago no se completó" },
-    });
-    return r.count ? "expired" : "skipped";
+    return (await this.closePending(p.id, "expired", "El pago no se completó")) ? "expired" : "skipped";
   }
 
   // ── Internos ────────────────────────────────────────────────
@@ -754,9 +974,10 @@ export class BillingService {
   /**
    * Qué se cobra y por qué, según lo pedido y la suscripción que hay; o un
    * cambio que no se cobra (bajar de plan o cambiar de periodo se deja para la
-   * renovación; una subida de menos de un dólar se aplica sin más).
+   * renovación; una subida de menos de un dólar se aplica sin más). Solo lee:
+   * lo usan igual la cifra previa (`quote`) y el pago (`decide`).
    */
-  private async decide(orgId: string, input: StartCheckoutInput): Promise<Decision> {
+  private async resolve(orgId: string, input: StartCheckoutInput): Promise<Resolved> {
     if (input.kind === "pack") {
       return { kind: "pack", reason: "pack", pack: input.pack, amountCents: packPriceCents(input.pack) };
     }
@@ -784,23 +1005,37 @@ export class BillingService {
     const change = planChange({ sub, to: input.plan, period: input.period, now });
     switch (change.kind) {
       case "same":
-        if (sub.pendingPlan || sub.pendingPeriod) {
-          await this.prisma.billingSubscription.update({ where: { orgId }, data: { pendingPlan: null, pendingPeriod: null } });
-          await this.event(orgId, "plan_change_cleared", null);
-          return { done: "scheduled", message: "Listo: seguirás con tu plan actual." };
-        }
+        if (sub.pendingPlan || sub.pendingPeriod) return { change: "clear", message: "Listo: seguirás con tu plan actual." };
         throw new BadRequestException("Ya tienes este plan.");
       case "blocked_past_due":
         throw new BadRequestException("Tienes un pago pendiente: primero paga la renovación de tu plan.");
+      case "at_renewal":
+        return { change: "at_renewal", message: "El cambio se aplica en tu próxima renovación." };
+      case "upgrade_free":
+        return { change: "upgrade_free", message: `Listo: ya tienes ${PLANS[input.plan].name}.` };
+      case "upgrade":
+        return { kind: "plan", reason: "upgrade", plan: input.plan, period: sub.period as BillingPeriodKey, amountCents: change.cents };
+    }
+  }
+
+  /** Lo que resuelve `resolve`, aplicando ya los cambios que no se cobran. */
+  private async decide(orgId: string, input: StartCheckoutInput): Promise<Decision> {
+    const r = await this.resolve(orgId, input);
+    if (!("change" in r)) return r;
+    if (input.kind !== "plan") return { done: "scheduled", message: r.message };
+    switch (r.change) {
+      case "clear":
+        await this.prisma.billingSubscription.update({ where: { orgId }, data: { pendingPlan: null, pendingPeriod: null } });
+        await this.event(orgId, "plan_change_cleared", null);
+        return { done: "scheduled", message: r.message };
       case "at_renewal": {
-        const samePlan = input.plan === sub.plan;
-        const samePeriod = input.period === sub.period;
+        const sub = await this.prisma.billingSubscription.findUnique({ where: { orgId } });
         await this.prisma.billingSubscription.update({
           where: { orgId },
-          data: { pendingPlan: samePlan ? null : input.plan, pendingPeriod: samePeriod ? null : input.period },
+          data: { pendingPlan: input.plan === sub?.plan ? null : input.plan, pendingPeriod: input.period === sub?.period ? null : input.period },
         });
         await this.event(orgId, "plan_change_scheduled", null, { plan: input.plan, period: input.period });
-        return { done: "scheduled", message: "El cambio se aplica en tu próxima renovación." };
+        return { done: "scheduled", message: r.message };
       }
       case "upgrade_free":
         await this.prisma.$transaction([
@@ -808,28 +1043,80 @@ export class BillingService {
           this.prisma.organization.update({ where: { id: orgId }, data: { plan: input.plan } }),
         ]);
         await this.event(orgId, "plan_upgraded", null, { plan: input.plan, cents: 0 });
-        return { done: "applied", message: `Listo: ya tienes ${PLANS[input.plan].name}.` };
-      case "upgrade":
-        return { kind: "plan", reason: "upgrade", plan: input.plan, period: sub.period as BillingPeriodKey, amountCents: change.cents };
+        return { done: "applied", message: r.message };
     }
   }
 
-  protected async createPayment(orgId: string, spec: NewPayment, method: "auto" | "checkout", createdBy: string): Promise<PaymentRow> {
-    return this.prisma.billingPayment.create({
-      data: {
-        orgId,
-        gateway: this.requireGateway().name,
-        kind: spec.kind,
-        reason: spec.reason,
-        plan: spec.plan ?? null,
-        period: spec.period ?? null,
-        pack: spec.pack ?? null,
-        amountCents: spec.amountCents,
-        currency: this.currency(),
-        status: "pending",
-        method,
-        createdBy,
-      },
+  /**
+   * Crea el pago y, si es de un plan, le aparta el saldo de referidos que
+   * quepa: `amountCents` queda en lo que hay que cobrar en la pasarela, y el
+   * precio y el saldo usado van aparte. Leer el saldo y apartarlo ocurre con el
+   * candado de la empresa: dos pagos a la vez no gastan el mismo saldo. Un pago
+   * que el saldo cubre entero nace con el medio «credit».
+   *
+   * `expectedChargeCents` es lo que la pantalla mostró que se iba a cobrar: si
+   * con el saldo de este momento el importe es otro, no se crea nada (409 con
+   * el importe de ahora). La comprobación va aquí, con el candado, para que
+   * entre mirar el saldo y crear el pago no pueda cambiar.
+   */
+  protected async createPayment(orgId: string, spec: NewPayment, method: "auto" | "checkout", createdBy: string, expectedChargeCents?: number): Promise<PaymentRow> {
+    const gateway = this.requireGateway().name;
+    const currency = this.currency();
+    return this.prisma.$transaction(async (tx) => {
+      let use = { creditCents: 0, chargeCents: spec.amountCents };
+      if (spec.kind === "plan") {
+        await lockCredit(tx, orgId);
+        use = applyCredit({ priceCents: spec.amountCents, balanceCents: await creditBalance(tx, orgId) });
+      }
+      if (expectedChargeCents !== undefined && expectedChargeCents !== use.chargeCents) {
+        throw new ConflictException(
+          use.chargeCents === 0
+            ? "El importe cambió: tu saldo ya cubre este pago. Revisa la cifra y vuelve a pulsar."
+            : `El importe cambió: ahora son ${formatCents(use.chargeCents, currency)}. Revisa la cifra y vuelve a pulsar.`,
+        );
+      }
+      const payment = await tx.billingPayment.create({
+        data: {
+          orgId,
+          gateway,
+          kind: spec.kind,
+          reason: spec.reason,
+          plan: spec.plan ?? null,
+          period: spec.period ?? null,
+          pack: spec.pack ?? null,
+          amountCents: use.chargeCents,
+          listCents: spec.amountCents,
+          creditCents: use.creditCents,
+          currency,
+          status: "pending",
+          method: use.creditCents > 0 && use.chargeCents === 0 ? "credit" : method,
+          createdBy,
+        },
+      });
+      if (use.creditCents > 0) {
+        await tx.billingCredit.create({ data: { orgId, kind: "applied", cents: -use.creditCents, paymentId: payment.id, createdBy } });
+      }
+      return payment;
+    });
+  }
+
+  /**
+   * Un pago pendiente que termina sin pagarse (rechazado, anulado por otro o
+   * caducado): cambia de estado una sola vez y, en la misma operación, devuelve
+   * el saldo que tenía apartado. Devuelve si lo cambió.
+   */
+  protected async closePending(paymentId: string, status: "failed" | "canceled" | "expired", reason: string, mediaLabel: string | null = null): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.billingPayment.updateMany({
+        where: { id: paymentId, status: "pending" },
+        data: { status, failureReason: reason.slice(0, 300), ...(mediaLabel ? { mediaLabel } : {}) },
+      });
+      if (r.count !== 1) return false;
+      const p = await tx.billingPayment.findFirst({ where: { id: paymentId }, select: { orgId: true, creditCents: true } });
+      if (p && p.creditCents > 0) {
+        await tx.billingCredit.create({ data: { orgId: p.orgId, kind: "returned", cents: p.creditCents, paymentId, createdBy: "system" } });
+      }
+      return true;
     });
   }
 
@@ -859,13 +1146,9 @@ export class BillingService {
     }
   }
 
-  /** `pending` → `failed` una sola vez. Devuelve si lo cambió. */
-  protected async markFailed(paymentId: string, reason: string, mediaLabel: string | null = null): Promise<boolean> {
-    const r = await this.prisma.billingPayment.updateMany({
-      where: { id: paymentId, status: "pending" },
-      data: { status: "failed", failureReason: reason.slice(0, 300), ...(mediaLabel ? { mediaLabel } : {}) },
-    });
-    return r.count === 1;
+  /** `pending` → `failed` una sola vez (y el saldo apartado vuelve). Devuelve si lo cambió. */
+  protected markFailed(paymentId: string, reason: string, mediaLabel: string | null = null): Promise<boolean> {
+    return this.closePending(paymentId, "failed", reason, mediaLabel);
   }
 
   protected async customer(orgId: string) {
@@ -912,9 +1195,11 @@ export class BillingService {
       reason: p.reason as BillingPaymentDto["reason"],
       description: paymentDescription(p),
       amountCents: p.amountCents,
+      listCents: p.listCents ?? p.amountCents,
+      creditCents: p.creditCents,
       currency: p.currency,
       status: p.status as BillingPaymentDto["status"],
-      method: p.method as "auto" | "checkout",
+      method: p.method as BillingPaymentDto["method"],
       mediaLabel: p.mediaLabel,
       failureReason: p.failureReason,
       createdAt: p.createdAt.toISOString(),

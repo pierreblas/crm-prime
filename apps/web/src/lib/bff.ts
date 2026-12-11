@@ -2317,6 +2317,20 @@ export async function startBillingCheckout(input: StartCheckoutInput): Promise<C
   return res.json();
 }
 
+/** La cifra antes de cobrar: precio, saldo de referidos y lo que queda por pagar. No cambia nada. */
+export async function fetchBillingQuote(input: StartCheckoutInput): Promise<import("@crm/shared").BillingQuoteDto> {
+  const res = await bffFetch("/api/bff/billing/quote", json(input));
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo calcular el importe"));
+  return res.json();
+}
+
+/** El bloque «Recomienda Driony»: el enlace, el saldo y los referidos de la empresa. */
+export async function fetchReferralState(): Promise<import("@crm/shared").ReferralStateDto> {
+  const res = await bffFetch("/api/bff/referrals");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron cargar tus referidos"));
+  return res.json();
+}
+
 export async function fetchBillingPayment(id: string): Promise<BillingPaymentDto> {
   const res = await bffFetch(`/api/bff/billing/payments/${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo consultar el pago"));
@@ -2432,6 +2446,45 @@ export async function updatePlatformOrg(id: string, input: UpdatePlatformOrgInpu
     body: JSON.stringify(input),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo guardar"));
+  return res.json();
+}
+
+// ── Referidos en la consola ────────────────────────────────
+
+export async function fetchPlatformReferrals(): Promise<import("@crm/shared").ReferralReportDto> {
+  const res = await bffFetch("/api/bff/platform/referrals");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron cargar los referidos"));
+  return res.json();
+}
+
+/** «Ajustes del programa» de referidos: encendido y los dos importes. Queda en el diario. */
+export async function savePlatformReferralSettings(input: import("@crm/shared").ReferralSettings): Promise<import("@crm/shared").ReferralProgramDto> {
+  const res = await bffFetch("/api/bff/platform/referrals/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron guardar los ajustes"));
+  return res.json();
+}
+
+export async function fetchPlatformOrgReferral(id: string): Promise<import("@crm/shared").PlatformReferralDto> {
+  const res = await bffFetch(`/api/bff/platform/orgs/${encodeURIComponent(id)}/referral`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron cargar sus referidos"));
+  return res.json();
+}
+
+/** Poner (o con null, quitar) a quien recomendó a una empresa. Queda en el diario. */
+export async function setPlatformReferrer(id: string, referrerOrgId: string | null): Promise<import("@crm/shared").PlatformReferralDto> {
+  const res = await bffFetch(`/api/bff/platform/orgs/${encodeURIComponent(id)}/referrer`, json({ referrerOrgId }));
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo guardar quién la recomendó"));
+  return res.json();
+}
+
+/** «Ajustar saldo»: centavos con signo y una nota. Queda en el diario. */
+export async function adjustPlatformCredit(id: string, input: import("@crm/shared").AdjustCreditInput): Promise<import("@crm/shared").PlatformReferralDto> {
+  const res = await bffFetch(`/api/bff/platform/orgs/${encodeURIComponent(id)}/credit`, json(input));
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo ajustar el saldo"));
   return res.json();
 }
 

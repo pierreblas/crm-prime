@@ -100,6 +100,8 @@
     "test:admincopilot": "tsx --test test/admin-copilot.test.ts",
     "test:copilotsales": "tsx --test test/copilot-sales.test.ts",
     "test:billingrules": "tsx --test test/billing-rules.test.ts",
+    "test:referralrules": "tsx --test test/referral-rules.test.ts",
+    "test:referrals": "tsx --test test/referrals.test.ts",
     "test:billinggateway": "tsx --test test/billing-gateway.test.ts",
     "test:billinglogic": "tsx --test test/billing-logic.test.ts",
     "test:billingservice": "tsx --test test/billing-service.test.ts test/billing-emails.test.ts",

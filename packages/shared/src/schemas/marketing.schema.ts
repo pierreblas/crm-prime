@@ -43,6 +43,8 @@ export const marketingRequestSchema = z.object({
   preferredSlot: z.enum(marketingSlots).optional(),
   message: optionalText(500),
   attribution: adAttributionSchema.optional(),
+  /** El código del enlace de referido con el que llegó, de la cookie de la web. */
+  referralCode: z.string().max(64).optional(),
 });
 export type MarketingRequestInput = z.infer<typeof marketingRequestSchema>;
 
@@ -73,6 +75,8 @@ export interface MarketingConversionDto {
   firstSeenAt: string | null;
   /** La oportunidad en el CRM propio, si sigue existiendo. */
   crmUrl: string | null;
+  /** La empresa que lo recomendó, si llegó con un enlace de referido. */
+  referredBy: { id: string; name: string } | null;
 }
 
 export const MARKETING_DAYS = [7, 30, 90] as const;

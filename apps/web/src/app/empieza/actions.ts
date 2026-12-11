@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { marketingRequestSchema } from "@crm/shared";
 import { AD_COOKIE, readAdCookie } from "@/lib/ad-touch";
+import { REF_COOKIE, readRefCookie } from "@/lib/referral-touch";
 
 const API_URL = process.env.API_URL ?? "http://localhost:3001";
 const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contacto@driony.com";
@@ -25,7 +26,10 @@ export async function sendAdRequest(data: unknown): Promise<AdRequestResult> {
     return { ok: false, error: first?.message ?? "Revisa los datos", field: first?.path[0] as string | undefined };
   }
 
-  const ad = readAdCookie((await cookies()).get(AD_COOKIE)?.value);
+  const jar = await cookies();
+  const ad = readAdCookie(jar.get(AD_COOKIE)?.value);
+  // Si llegó con el enlace de un cliente: se anota quién lo recomendó.
+  const referralCode = readRefCookie(jar.get(REF_COOKIE)?.value) ?? undefined;
   const eventId = typeof d.eventId === "string" && d.eventId.length <= 64 ? d.eventId : null;
   const attribution = ad || eventId ? { ...(ad ?? {}), eventId } : undefined;
 
@@ -34,7 +38,7 @@ export async function sendAdRequest(data: unknown): Promise<AdRequestResult> {
     res = await fetch(`${API_URL}/api/v1/marketing/requests`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...parsed.data, attribution }),
+      body: JSON.stringify({ ...parsed.data, attribution, referralCode }),
       cache: "no-store",
     });
   } catch {

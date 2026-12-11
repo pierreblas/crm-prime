@@ -1,8 +1,9 @@
-import { HttpException, HttpStatus, Injectable, Logger } from "@nestjs/common";
+import { HttpException, HttpStatus, Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import {
   BUSINESS_TYPES,
   CONTACT_EMAIL_KEY,
+  normalizeReferralCode,
   type AdAttribution,
   type BusinessType,
   type MarketingConversionDto,
@@ -16,6 +17,7 @@ import { PrismaService } from "../../infra/prisma/prisma.service";
 import { runInOrg, runUnscoped } from "../../infra/tenant/tenant.context";
 import { LeadService } from "../leads/lead.service";
 import { ImplementationsService } from "../platform/implementations.service";
+import { ReferralsService } from "../referrals/referrals.service";
 
 /** Más que esto en un minuto, entre todos, ya no es gente llenando un formulario. */
 const REQUESTS_PER_MINUTE = 20;
@@ -74,6 +76,8 @@ export class MarketingService {
     private readonly prisma: PrismaService,
     private readonly leads: LeadService,
     private readonly impl: ImplementationsService,
+    // Para anotar quién recomendó a quien manda una solicitud.
+    @Optional() @Inject(ReferralsService) private readonly referrals: ReferralsService | null = null,
   ) {}
 
   /**
@@ -93,6 +97,9 @@ export class MarketingService {
       if (recent) return { id: recent.id, duplicate: true };
 
       const crm = await this.toOwnCrm(input);
+      // Llegó con el enlace de un cliente: se anota quién lo recomendó. No da
+      // saldo; sirve para que el operador ponga el referido cuando cierre la venta.
+      const referrer = (await this.referrals?.lookup(input.referralCode).catch(() => null)) ?? null;
       const row = await this.prisma.marketingConversion.create({
         data: {
           kind: "request",
@@ -108,6 +115,8 @@ export class MarketingService {
           ...adColumns(input.attribution),
           crmContactId: crm.contactId,
           crmDealId: crm.dealId,
+          referralCode: referrer ? normalizeReferralCode(input.referralCode) : null,
+          referrerOrgId: referrer?.orgId ?? null,
         },
         select: { id: true },
       });
@@ -157,6 +166,10 @@ export class MarketingService {
       }
       const campaigns = [...groups.values()].sort((a, b) => b.signups + b.requests - (a.signups + a.requests));
 
+      const referrerIds = [...new Set(list.map((r) => r.referrerOrgId).filter((id): id is string => !!id))];
+      const referrers = referrerIds.length
+        ? new Map((await this.prisma.organization.findMany({ where: { id: { in: referrerIds } }, select: { id: true, name: true } })).map((o) => [o.id, o]))
+        : new Map<string, { id: string; name: string }>();
       const urls = await this.impl.ownDealUrls(list.map((r) => r.crmDealId).filter((id): id is string => !!id)).catch(() => new Map<string, string>());
       const conversions: MarketingConversionDto[] = list.map((r) => ({
         id: r.id,
@@ -182,6 +195,7 @@ export class MarketingService {
         referrer: r.referrer,
         firstSeenAt: r.firstSeenAt ? new Date(r.firstSeenAt).toISOString() : null,
         crmUrl: r.crmDealId ? (urls.get(r.crmDealId) ?? null) : null,
+        referredBy: (r.referrerOrgId && referrers.get(r.referrerOrgId)) || null,
       }));
       return { days, crmReady: !!own, campaigns, conversions };
     });

@@ -162,3 +162,22 @@ test("cambiar de plan: subir se cobra ya, bajar o cambiar de periodo espera a la
   assert.deepEqual(planChange({ sub: sub({ status: "past_due" }), to: "business", period: "month", now: mid }), { kind: "blocked_past_due" });
   assert.deepEqual(planChange({ sub: sub(), to: "pro", period: "month", now: mid }), { kind: "same" });
 });
+
+test("con saldo que cubre la renovación: se renueva con saldo, con o sin tarjeta, salvo que se haya cancelado", () => {
+  const now = d("2026-12-30T15:10:00Z");
+  const due = sub();
+  const act = (s: SubState, hasCard: boolean, covered: boolean) => renewalAction({ sub: s, hasCard, now, graceDays: 7, covered });
+  assert.deepEqual(act(due, false, true), { kind: "credit" }, "sin tarjeta, el saldo la renueva sola");
+  assert.deepEqual(act(due, true, true), { kind: "credit" }, "con tarjeta tampoco se cobra nada");
+  assert.deepEqual(act(sub({ cancelAtPeriodEnd: true }), false, true), { kind: "end", reason: "canceled" }, "cancelada: termina y no gasta saldo");
+  assert.deepEqual(act(sub({ periodEnd: d("2027-01-30T15:00:00Z") }), false, true), { kind: "none" }, "sin vencer no se toca");
+
+  const inGrace = sub({ status: "past_due", graceEndsAt: d("2027-01-06T15:00:00Z"), nextAttemptAt: null, attempts: 0 });
+  assert.deepEqual(act(inGrace, false, true), { kind: "credit" }, "en la gracia, en cuanto el saldo alcanza");
+  const graceOver = sub({ status: "past_due", graceEndsAt: d("2026-12-30T15:00:00Z") });
+  assert.deepEqual(act(graceOver, false, true), { kind: "credit" }, "antes de bajar a Gratis, se mira el saldo");
+
+  assert.deepEqual(act(due, false, false), { kind: "await_link" }, "sin saldo suficiente, como hoy");
+  assert.deepEqual(act(due, true, false), { kind: "charge", attempt: 1 });
+  assert.deepEqual(act(graceOver, false, false), { kind: "end", reason: "unpaid" });
+});
