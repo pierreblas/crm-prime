@@ -27,8 +27,12 @@ const INSTRUCTIONS_MAX = 9000;
  * de lo consultado (con gpt-4.1-mini, el del agente, marcaba como inventados
  * datos que sí estaban). Si la empresa usa otro proveedor, el proveedor lo
  * cambia por el de Ajustes; con la IA incluida va su modelo.
+ *
+ * Era gpt-5-mini hasta que OpenAI lo apagó el 11-12-2026; gpt-5.4-mini es el
+ * mini que razona de la misma familia. Estas llamadas no llevan herramientas,
+ * así que el razonamiento va por Chat Completions sin problema.
  */
-export const SIMULATION_REVIEW_MODEL = "gpt-5-mini";
+export const SIMULATION_REVIEW_MODEL = "gpt-5.4-mini";
 
 export const SIMULATION_REVIEW_SYSTEM = [
   "Revisas una conversación entre un cliente (real o simulado) y el agente de IA de un negocio, por WhatsApp u otro canal de mensajes. Juzgas solo al agente, como lo haría el dueño del negocio.",

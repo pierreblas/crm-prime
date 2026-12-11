@@ -19,6 +19,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { AI_INCLUDED_MODEL } from "@crm/shared";
 
 function corre(
   modo: "single" | "multi",
@@ -98,7 +99,7 @@ test("IA de Driony: sin key propia y con cupo, el agente usa la de la plataforma
   assert.equal(r.ready, true);
   assert.equal(r.statusSource, "included");
   assert.equal(r.active, "openai");
-  assert.equal(r.activeModel, "gpt-5-mini", "el modelo del bot o de la empresa no vale con la IA de Driony");
+  assert.equal(r.activeModel, AI_INCLUDED_MODEL, "el modelo del bot o de la empresa no vale con la IA de Driony");
   assert.equal(r.resolvedIncluded, true);
   assert.equal(r.resolvedIsPlatformKey, true);
   assert.equal(r.resolvedBaseUrl, null, "la clave de Driony nunca va al gateway de la empresa");

@@ -101,7 +101,7 @@ export class OpenAILLMProvider implements LLMProvider {
     const model = cfg.included ? cfg.model : this.resolveModel(req.model, cfg.model);
     const body: Record<string, unknown> = {
       model,
-      ...outputLimit(model, req.maxTokens ?? 1024, cfg.included ? "low" : req.effort),
+      ...outputLimit(model, req.maxTokens ?? 1024, cfg.included ? "low" : req.effort, !!req.tools?.length),
       messages,
       ...(req.cacheKey ? { prompt_cache_key: req.cacheKey } : {}),
     };
@@ -297,14 +297,27 @@ export class OpenAILLMProvider implements LLMProvider {
   }
 }
 
+/** Familias de razonamiento (gpt-5 en adelante y o1/o3/o4): rechazan max_tokens. */
+const REASONING = /^(gpt-(5|[6-9]|\d{2,})|o[134])/i;
 /**
- * Límite de salida según la familia del modelo. Los de razonamiento (gpt-5,
- * o1/o3/o4) rechazan max_tokens: piden max_completion_tokens, que además
- * incluye el razonamiento interno, así que se deja margen para que no se coma
- * la respuesta. El esfuerzo del bot (low…max) se traduce a reasoning_effort.
+ * Desde gpt-5.4, y en todo gpt-6, Chat Completions no admite herramientas con
+ * razonamiento («Function tools with reasoning_effort are not supported»): o
+ * se va por /v1/responses o se manda reasoning_effort «none». gpt-5.1 y
+ * gpt-5.2 sí lo admiten. Medido contra la API el 11-12-2026.
  */
-export function outputLimit(model: string, max: number, effort?: string): Record<string, unknown> {
-  if (!/^(gpt-5|o[134])/i.test(model)) return { max_tokens: max };
+const TOOLS_WITHOUT_REASONING = /^gpt-(5\.([4-9]|\d{2,})|[6-9]|\d{2,})/i;
+
+/**
+ * Límite de salida según la familia del modelo. Los de razonamiento rechazan
+ * max_tokens: piden max_completion_tokens, que además incluye el razonamiento
+ * interno, así que se deja margen para que no se coma la respuesta. El
+ * esfuerzo del bot (low…max) se traduce a reasoning_effort, salvo cuando la
+ * petición lleva herramientas y el modelo no las admite razonando: ahí va
+ * «none» y el límite es solo el de la respuesta.
+ */
+export function outputLimit(model: string, max: number, effort?: string, withTools = false): Record<string, unknown> {
+  if (!REASONING.test(model)) return { max_tokens: max };
+  if (withTools && TOOLS_WITHOUT_REASONING.test(model)) return { max_completion_tokens: max, reasoning_effort: "none" };
   const reasoning = effort === "low" ? "low" : effort === "high" || effort === "xhigh" || effort === "max" ? "high" : "medium";
   return { max_completion_tokens: max + 4096, reasoning_effort: reasoning };
 }

@@ -15,7 +15,7 @@ import {
   scoreImprovement,
   type ScoredConversation,
 } from "@crm/shared";
-import { parseSimulationReview, SIMULATION_REVIEW_SYSTEM } from "../src/modules/ai/simulation-review";
+import { parseSimulationReview, SIMULATION_REVIEW_MODEL, SIMULATION_REVIEW_SYSTEM } from "../src/modules/ai/simulation-review";
 import { applyProposal, CHAT_CASE_SYSTEM, chatCaseRequest, checkProposal, improveLine, parseChatCase, parseProposal, proposalRequest, PROPOSAL_SYSTEM } from "../src/modules/ai/agent-improve.logic";
 import { AgentImproveService } from "../src/modules/ai/agent-improve.service";
 import { recordPromptVersion } from "../src/modules/ai/prompt-versions";
@@ -725,13 +725,13 @@ test("la propuesta la redacta el modelo que razona; si la clave no lo tiene, el 
   const r = await t.svc.start("b1", { caseIds: [one.id], repetitions: 1, turns: 4, rounds: 1 });
   await t.svc.settled(r.id);
   const asks = t.calls.filter((c) => c.system === PROPOSAL_SYSTEM);
-  assert.deepEqual(asks.map((c) => [c.model, c.effort]), [["gpt-5-mini", "medium"]]);
+  assert.deepEqual(asks.map((c) => [c.model, c.effort]), [[SIMULATION_REVIEW_MODEL, "medium"]]);
 
-  const fallback = improve({ rejectModel: "gpt-5-mini" });
+  const fallback = improve({ rejectModel: SIMULATION_REVIEW_MODEL });
   const c = (await fallback.svc.overview("b1")).cases[0]!;
   const r2 = await fallback.svc.start("b1", { caseIds: [c.id], repetitions: 1, turns: 4, rounds: 1 });
   await fallback.svc.settled(r2.id);
-  assert.deepEqual(fallback.calls.filter((x) => x.system === PROPOSAL_SYSTEM).map((x) => x.model), ["gpt-5-mini", "gpt-test"]);
+  assert.deepEqual(fallback.calls.filter((x) => x.system === PROPOSAL_SYSTEM).map((x) => x.model), [SIMULATION_REVIEW_MODEL, "gpt-test"]);
   assert.equal((await fallback.svc.run("b1", r2.id)).variants[1]!.status, "done");
 });
 

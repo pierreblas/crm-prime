@@ -52,8 +52,14 @@ export const AI_FEATURE_LABELS: Record<AiFeature, string> = {
 /**
  * Modelo fijo de la IA incluida: barato y bueno. Quien quiera otro modelo
  * conecta su clave. El servidor lo puede cambiar con AI_INCLUDED_MODEL.
+ *
+ * OpenAI apagó gpt-5-mini el 11-12-2026 y la IA incluida dejó de responder.
+ * gpt-4.1-mini es el relevo probado ese día (40 respuestas de 40, con
+ * herramientas), pero OpenAI lo retira el 14-01-2027: antes de esa fecha hay
+ * que elegir su sucesor. Los modelos nuevos (gpt-5.4 en adelante, gpt-6) solo
+ * razonan con herramientas por /v1/responses; ver outputLimit en la API.
  */
-export const AI_INCLUDED_MODEL = "gpt-5-mini";
+export const AI_INCLUDED_MODEL = "gpt-4.1-mini";
 /**
  * Tokens que gasta de media una conversación atendida por el agente. En
  * producción (septiembre de 2026) ~5.000 conversaciones gastaron 86,8 M de
@@ -64,11 +70,12 @@ export const AI_INCLUDED_MODEL = "gpt-5-mini";
 export const AI_TOKENS_PER_CONVERSATION = 20_000;
 /**
  * Coste de lista de un token de la IA incluida, mezclando entrada y salida
- * como salen en producción (unos 95 % de entrada a 0,25 USD/M y 5 % de salida
- * a 2 USD/M con gpt-5-mini). ai_usage no descuenta la caché, así que el tope
- * se calcula con lo que ai_usage va a sumar, no con la factura.
+ * como salen en producción (unos 95 % de entrada a 0,40 USD/M y 5 % de salida
+ * a 1,60 USD/M con gpt-4.1-mini). ai_usage no descuenta la caché, así que el
+ * tope se calcula con lo que ai_usage va a sumar, no con la factura. Va con
+ * el modelo: si cambia AI_INCLUDED_MODEL, esto se recalcula con sus precios.
  */
-export const AI_TOKEN_COST_USD = 0.35 / 1_000_000;
+export const AI_TOKEN_COST_USD = 0.46 / 1_000_000;
 /** Margen del tope en dólares sobre el coste esperado del cupo. */
 export const AI_INCLUDED_SAFETY = 2;
 /**
@@ -197,6 +204,20 @@ const PRICES: Array<[RegExp, number, number]> = [
   [/^gpt-4\.1-nano/i, 0.1, 0.4],
   [/^gpt-4\.1-mini/i, 0.4, 1.6],
   [/^gpt-4\.1/i, 2, 8],
+  // Familias de 2026 (precios de lista del 11-12-2026). Las concretas van antes que /^gpt-5/.
+  [/^gpt-6\.2-astra/i, 8, 40],
+  [/^gpt-6-astra/i, 10, 50],
+  [/^gpt-6(\.\d+)?-sol/i, 2, 10],
+  [/^gpt-6\.1-terra/i, 1, 5],
+  [/^gpt-6-luna/i, 0.1, 0.5],
+  [/^gpt-5\.6-sol/i, 5, 30],
+  [/^gpt-5\.6-terra/i, 2, 12],
+  [/^gpt-5\.6-luna/i, 0.2, 1.2],
+  [/^gpt-5\.5/i, 5, 30],
+  [/^gpt-5\.4-mini/i, 0.75, 4.5],
+  [/^gpt-5\.4-nano/i, 0.2, 1.25],
+  [/^gpt-5\.4/i, 2.5, 15],
+  [/^gpt-5\.2/i, 1.75, 14],
   [/^gpt-5-nano/i, 0.05, 0.4],
   [/^gpt-5-mini/i, 0.25, 2],
   [/^gpt-5/i, 1.25, 10],

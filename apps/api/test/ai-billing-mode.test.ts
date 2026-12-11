@@ -17,6 +17,7 @@
  */
 import test, { before } from "node:test";
 import assert from "node:assert/strict";
+import { AI_INCLUDED_MODEL } from "@crm/shared";
 
 process.env.TENANCY_MODE = "multi";
 process.env.AI_SHARED_KEYS = "";
@@ -269,7 +270,7 @@ test("resolución: una empresa BYOK sin clave utilizable no cae sola en la IA de
   const g = await gestionada.svc.resolve();
   assert.equal(g.included, true);
   assert.equal(g.billingMode, "MANAGED");
-  assert.equal(g.model, "gpt-5-mini");
+  assert.equal(g.model, AI_INCLUDED_MODEL);
   assert.equal(g.baseUrl, null);
 
   // Con clave propia, BYOK y su estado.
@@ -308,7 +309,7 @@ test("el chat de una empresa con su clave nunca recibe la de Driony; sin clave, 
   const gestionada = empresa();
   const g = await gestionada.svc.resolveFor("openai", { purpose: "chat" });
   assert.equal(g.included, true, "sin clave propia, el chat va con la IA de Driony");
-  assert.equal(g.model, "gpt-5-mini");
+  assert.equal(g.model, AI_INCLUDED_MODEL);
   assert.deepEqual((await gestionada.svc.status()).keys, { openai: false, anthropic: false });
 });
 
