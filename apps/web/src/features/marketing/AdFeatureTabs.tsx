@@ -20,51 +20,55 @@ import { Pause, Play } from "./chrome";
  * Con «reducir movimiento» no arranca solo: queda el último cuadro y el botón de reproducir.
  */
 
-type Tab = {
-  key: string;
+export type FeatureTab = {
+  /** Nombre de la grabación en `BASE` (cada una tiene su versión de computadora y de teléfono). */
+  key: "bandeja" | "agente" | "embudo" | "flujos" | "panel";
   label: string;
   icon: "inbox" | "bot" | "pipeline" | "flow" | "chart";
   caption: string;
-  alt: string;
 };
 
 const BASE = "/landing/empieza/funciones/";
 
-const TABS: Tab[] = [
+/** Lo que se ve en cada grabación, para quien no la ve. */
+const ALT: Record<FeatureTab["key"], string> = {
+  bandeja: "La bandeja de Driony: se abre un chat sin asignar, se enciende el Autopilot y se asigna a una vendedora",
+  agente: "El probador de agentes de Driony: se le pregunta el precio de un departamento y el agente de IA responde con el precio y ofrece agendar una visita",
+  embudo: "El embudo de ventas de Driony: una oportunidad pasa de la etapa Contactado a Calificado",
+  flujos: "El editor de flujos de Driony: un seguimiento de propuestas con espera, botones y acciones, probado en el simulador",
+  panel: "El panel de Driony: ventas ganadas, ventas por anuncio, respuestas de la IA y de dónde vienen los leads",
+};
+
+const TABS: FeatureTab[] = [
   {
     key: "bandeja",
     label: "Bandeja",
     icon: "inbox",
     caption: "Los chats de todo tu equipo en un solo lugar. Enciendes el Autopilot en el que quieras y lo asignas a un vendedor.",
-    alt: "La bandeja de Driony: se abre un chat sin asignar, se enciende el Autopilot y se asigna a una vendedora",
   },
   {
     key: "agente",
     label: "Agentes IA",
     icon: "bot",
     caption: "Tu agente responde con tus precios y ofrece agendar la visita. Lo pruebas tú mismo antes de ponerlo a atender clientes.",
-    alt: "El probador de agentes de Driony: se le pregunta el precio de un departamento y el agente de IA responde con el precio y ofrece agendar una visita",
   },
   {
     key: "embudo",
     label: "Embudo",
     icon: "pipeline",
     caption: "Cada venta en su etapa, con su valor y su vendedor. La pasas a la siguiente en un segundo.",
-    alt: "El embudo de ventas de Driony: una oportunidad pasa de la etapa Contactado a Calificado",
   },
   {
     key: "flujos",
     label: "Flujos",
     icon: "flow",
     caption: "Seguimientos armados con bloques, sin programar. Los pruebas antes de activarlos, sin que le llegue nada a un cliente.",
-    alt: "El editor de flujos de Driony: un seguimiento de propuestas con espera, botones y acciones, probado en el simulador",
   },
   {
     key: "panel",
     label: "Panel",
     icon: "chart",
     caption: "Cuánto vendiste, qué anuncio trae las ventas y cuántas respuestas dio la IA.",
-    alt: "El panel de Driony: ventas ganadas, ventas por anuncio, respuestas de la IA y de dónde vienen los leads",
   },
 ];
 
@@ -81,7 +85,8 @@ function useMedia(query: string): boolean {
   return on;
 }
 
-export function AdFeatureTabs() {
+/** `tabs` cambia el orden y los textos (la portada las nombra por lo que resuelven); las grabaciones son las mismas. */
+export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" }: { tabs?: FeatureTab[]; label?: string }) {
   const [active, setActive] = useState(0);
   const [live, setLive] = useState(false); // la sección está a la vista
   const [seen, setSeen] = useState(false); // ya estuvo a la vista: se puede pedir el video
@@ -96,7 +101,7 @@ export function AdFeatureTabs() {
   const video = useRef<HTMLVideoElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
 
-  const tab = TABS[active]!;
+  const tab = list[active]!;
   // Cada pestaña tiene dos grabaciones: la de computadora y la de pantalla de teléfono («-movil»).
   const file = BASE + tab.key + (small ? "-movil" : "");
   // Con «reducir movimiento» nada arranca solo: hasta que la persona pulse reproducir, queda el último cuadro.
@@ -149,7 +154,7 @@ export function AdFeatureTabs() {
 
   const go = (i: number) => setActive(i);
   const keys = (e: KeyboardEvent) => {
-    const n = TABS.length;
+    const n = list.length;
     const to = e.key === "ArrowRight" ? (active + 1) % n : e.key === "ArrowLeft" ? (active - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;
     if (to === null) return;
     e.preventDefault();
@@ -163,8 +168,8 @@ export function AdFeatureTabs() {
 
   return (
     <div className="ft" ref={box}>
-      <div className="ft-tabs" role="tablist" aria-label="Lo que hace Driony" ref={strip}>
-        {TABS.map((t, i) => (
+      <div className="ft-tabs" role="tablist" aria-label={label} ref={strip}>
+        {list.map((t, i) => (
           <button
             key={t.key}
             ref={(el) => {
@@ -194,9 +199,9 @@ export function AdFeatureTabs() {
             onPointerLeave={() => setHover(false)}
           >
             {/* El primer cuadro (o el último, si nada arranca solo) mientras llega el video. */}
-            <img key={`still-${file}${waiting ? "-fin" : ""}`} src={`${file}${waiting ? "-fin" : ""}.webp`} alt={tab.alt} loading="lazy" decoding="async" />
+            <img key={`still-${file}${waiting ? "-fin" : ""}`} src={`${file}${waiting ? "-fin" : ""}.webp`} alt={ALT[tab.key]} loading="lazy" decoding="async" />
             {seen && !waiting && (
-              <video key={`clip-${file}`} ref={video} src={`${file}.mp4`} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} onEnded={() => go((active + 1) % TABS.length)} />
+              <video key={`clip-${file}`} ref={video} src={`${file}.mp4`} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} onEnded={() => go((active + 1) % list.length)} />
             )}
           </div>
         </div>

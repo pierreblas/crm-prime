@@ -2,82 +2,74 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Wordmark } from "../../components/BrandMark";
+import { MARK_STAR, Wordmark } from "../../components/BrandMark";
 import { formatAiIncluded, formatPlanLimit, PLAN_KEYS, PLANS, TRIAL_DAYS, type BillingPeriodKey } from "@crm/shared";
 import "./landing.css";
-import { Arrow, Check, GITHUB, IconGit, MarketingFooter, MarketingHeader, MetaMark, Minus, NAV } from "./chrome";
-import { HeroDemo } from "./HeroDemo";
-import { PlanPicker } from "./PlanPicker";
+import { Arrow, Check, MarketingFooter, MarketingHeader, NAV } from "./chrome";
+import { AdFeatureTabs, type FeatureTab } from "./AdFeatureTabs";
+import { HeroThread } from "./HeroThread";
 import { PeriodPrice, PeriodToggle } from "./BillingPeriod";
-import { AgentSimulator } from "./AgentSimulator";
-import { FeatureDoc } from "./FeatureDoc";
 import { FAQ } from "./faq";
 
-// La página explica en este orden: qué es (la demo y ARM), lo que Driony hace
-// (la bandeja y el LÉEME de FeatureDoc), cómo atendería en su rubro, cuánto
-// tarda en arrancar, qué cambia, cuánto cuesta y qué pasa si no le convence.
-// El estilo es el del panel.
+// La página va al grano, en este orden: qué resuelve (el titular y la conversación de la noche),
+// cómo se ve resuelto (una grabación del producto real por problema), cuánto tarda en arrancar,
+// cuánto cuesta y las dudas de siempre. Qué es ARM queda en el rótulo del titular y en las
+// preguntas; el detalle de precios y límites, en /precios.
 
-// Antes y después, emparejados: cada problema al lado de lo que lo resuelve.
-// Los globos de la portada: lo que llega de noche.
-const ASKS = [
-  ["11:52 p. m.", "Hola, ¿precio?"],
-  ["11:56 p. m.", "¿Hay cupo?"],
-  ["11:58 p. m.", "¿Hacen envíos?"],
-] as const;
-
-const COMPARE = [
-  ["El lead escribe a las 9 de la noche y lo lees a las 9 de la mañana", "Respuesta en segundos, también de madrugada y en feriado"],
-  ["Cinco vendedores con cinco celulares y nadie sabe quién atiende a quién", "Una sola bandeja, cada chat con dueño y el tiempo que lleva esperando"],
-  ["«¿Precio?» cuarenta veces al día, a mano", "El agente cotiza desde tu catálogo, en la moneda del cliente"],
-  ["Un vendedor nuevo tarda semanas en saber qué responder", "El copiloto le sugiere la respuesta y le resume al cliente en diez segundos"],
-  ["Algo falla y te enteras cuando un cliente se queja", "Le preguntas al copiloto «¿hubo algún problema esta semana?» y te dice qué y dónde"],
-  ["El comprobante llega en foto y se pierde entre los chats", "La IA lee la foto, registra el pago y avisa a tu equipo"],
-  ["Leads que se enfrían sin que nadie se dé cuenta", "Cada conversación entra al embudo y un flujo la retoma si pasan días"],
-  ["Anuncios que optimizan a clics y traen curiosos", "Meta aprende de tus ventas reales y trae gente que compra"],
-  ["Pagar por usuario y dudar antes de sumar a alguien", "Precio por empresa: invitas a tu equipo sin que suba la factura"],
+// Las soluciones, nombradas por lo que resuelven. Cada una es una grabación del panel real.
+const SOLUTIONS: FeatureTab[] = [
+  {
+    key: "bandeja",
+    label: "Responde al instante",
+    icon: "inbox",
+    caption: "Enciendes el Autopilot y tu agente contesta en segundos, a cualquier hora. Todo tu equipo lo ve en una sola bandeja.",
+  },
+  {
+    key: "agente",
+    label: "Sabe tus precios",
+    icon: "bot",
+    caption: "Le das tu catálogo y tus reglas: cotiza y ofrece agendar. Lo pruebas tú mismo antes de ponerlo a atender clientes.",
+  },
+  {
+    key: "embudo",
+    label: "Cada venta a la vista",
+    icon: "pipeline",
+    caption: "Cada cliente en su etapa, con su valor y su vendedor. Sabes qué está por cerrarse y qué se enfría.",
+  },
+  {
+    key: "flujos",
+    label: "Seguimiento automático",
+    icon: "flow",
+    caption: "Si el cliente deja de responder, un flujo lo retoma. Lo armas con bloques, sin programar.",
+  },
+  {
+    key: "panel",
+    label: "Qué anuncio vende",
+    icon: "chart",
+    caption: "Cuánto vendiste y qué anuncio trajo esas ventas, no solo los clics.",
+  },
 ];
 
 const STEPS = [
   {
     when: "Hoy, sin tarjeta",
-    title: "Crea tu espacio y conecta tu número",
-    text: `Tu panel en tu-empresa.driony.com en dos minutos. Enlazas tu WhatsApp Business desde el panel con la ventana oficial de Meta, sin tocar código ni cambiar de número.`,
+    title: "Conecta tu número",
+    text: "Creas tu espacio y enlazas tu WhatsApp Business con la ventana oficial de Meta. Sin código y sin cambiar de número.",
   },
   {
     when: "En minutos",
     title: "Entrena a tu agente",
-    text: "Le das tu catálogo, tu tono y tus reglas. Decides cuándo responde solo y cuándo pasa a una persona. Si no sabes por dónde empezar, el asistente redacta las instrucciones contigo.",
+    text: "Le das tu catálogo, tu tono y tus reglas. Tú decides cuándo responde solo y cuándo pasa a una persona.",
   },
   {
     when: "Desde el primer chat",
     title: "Él atiende, tú cierras",
-    text: "El agente responde, califica y agenda; cada lead entra al embudo con su etapa y su dueño. Tu equipo entra cuando hay que cerrar, y lo ve todo en la bandeja. Si prefieres ir con cuidado, arranca en Copiloto: la IA sugiere cada respuesta y tu equipo la envía.",
+    text: "El agente responde, califica y agenda. Tu equipo entra cuando hay que cerrar.",
   },
 ];
-
 
 /** Etiqueta corta de cada plan, encima del nombre. */
 const PLAN_TAG: Record<string, string> = { free: "Para probar", starter: "Para empezar", pro: "Más elegido", business: "Equipos grandes" };
-
-// Las tres claves del término, en el orden de las letras.
-const ARM_KEYS = [
-  {
-    letter: "A",
-    title: "Agentes",
-    text: "Responden en segundos, cotizan desde tu catálogo, leen audios, fotos y comprobantes, agendan y pasan el chat a una persona cuando toca. Siempre desde tu propio número.",
-  },
-  {
-    letter: "R",
-    title: "Relación",
-    text: "Recuerdan al cliente de una conversación a la siguiente, lo mueven de etapa en el embudo y lo retoman si pasan días sin respuesta. Ningún chat se queda sin dueño.",
-  },
-  {
-    letter: "M",
-    title: "Mando",
-    text: "Tú decides cuándo el agente responde solo y cuándo solo sugiere y tu equipo aprueba, con qué IA trabaja (la incluida en tu plan o tu propia clave), cuánto puede gastar al mes y qué puede contar. Cada respuesta queda registrada, y un copiloto te explica por qué pasó cada cosa.",
-  },
-];
 
 
 export function Landing() {
@@ -136,180 +128,78 @@ export function Landing() {
       <MarketingHeader active={active} home />
 
       <main id="contenido">
-        {/* ── Portada: los clientes preguntan, Driony contesta con el titular y debajo, la demo ── */}
-        <section className="lp-hero">
-          <div className="lp-hero__top lp-petrol">
-            <div className="lp-wrap lp-hero__grid">
-              <div className="lp-hero__side">
-                {/* El rótulo tacha CRM y sella ARM: la categoría en un vistazo. */}
-                <p className="lp-hero__kicker lp-anim" style={{ animationDelay: "0.02s" }}>
-                  <span className="lp-arm" role="img" aria-label="De CRM a ARM">
-                    <s>CRM</s>
-                    <b>ARM</b>
-                  </span>
-                  <span>Agentic Relationship Management</span>
-                </p>
-                <ul className="lp-asks" aria-label="Lo que escriben tus clientes de noche">
-                  {ASKS.map(([when, text], i) => (
-                    <li className="lp-bub lp-ask lp-anim" style={{ animationDelay: `${0.1 + i * 0.12}s` }} key={text}>
-                      <time>{when}</time>
-                      {text}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              {/* El dolor en una escena (el lead que escribe de noche) y quién contesta: una idea por línea. */}
-              <div className="lp-bub lp-say lp-lime lp-anim" style={{ animationDelay: "0.3s" }}>
-                <h1>
-                  <span className="lp-hero__line">Tus clientes escriben a medianoche.</span>{" "}
-                  <span className="lp-hero__line">Tu agente responde.</span>
-                </h1>
-                <p className="lp-hero__sub">
-                  Agentes de IA en tu propio número de WhatsApp que cotizan con tu catálogo, agendan y retoman al que se enfrió. Tu
-                  equipo lo ve todo y decide cuándo entrar.
-                </p>
-                <div className="lp-hero__cta">
-                  <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg">
-                    Probar {TRIAL_DAYS} días gratis <Arrow />
-                  </Link>
-                  <a href="#como" className="lp-btn lp-btn--ghost lp-btn--lg">
-                    Cómo funciona
-                  </a>
-                </div>
-                <ul className="lp-hero__proofs" aria-label="Lo que incluye la prueba">
-                  <li>
-                    <Check /> Sin tarjeta
-                  </li>
-                  <li>
-                    <Check /> Sin cobro por conversación
-                  </li>
-                  <li>
-                    <Check /> Listo en 2 minutos
-                  </li>
-                  <li>
-                    <Check /> IA incluida o tu propia clave
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
 
-          <div className="lp-hero__stage lp-band">
-            <div className="lp-wrap">
-              <div className="lp-hero__console lp-anim" style={{ animationDelay: "0.4s" }}>
-                <HeroDemo />
-              </div>
-              <div className="lp-hero__under">
-                <div className="lp-partner" title="Driony forma parte del programa de partners de Meta">
-                  <MetaMark />
-                  <span>
-                    <b>Meta Business Partner</b>
-                    <span className="lp-partner__sub">API oficial de WhatsApp Business</span>
-                  </span>
-                </div>
-                <p>Demo con datos de ejemplo. En tu cuenta responde la IA con tu catálogo, tu agenda y tus reglas.</p>
-              </div>
+        {/* ── Portada: la promesa a la izquierda y, a la derecha, la conversación de la noche con lo que
+            resuelve cada respuesta. Detrás, la estrella de la IA en grande, cortada por el borde. ── */}
+        <section className="lp-hh lp-petrol">
+          <div className="lp-hh__copy">
+            {/* El rótulo tacha CRM y sella ARM: la categoría en un vistazo. */}
+            <p className="lp-hero__kicker lp-anim" style={{ animationDelay: "0.02s" }}>
+              <span className="lp-arm" role="img" aria-label="De CRM a ARM">
+                <s>CRM</s>
+                <b>ARM</b>
+              </span>
+              <span>Agentic Relationship Management</span>
+            </p>
+            {/* El dolor en una escena (el lead que escribe de noche) y quién contesta: una idea por línea. */}
+            <h1 className="lp-anim" style={{ animationDelay: "0.08s" }}>
+              <span className="lp-hero__line">Tus clientes escriben a medianoche.</span>{" "}
+              <span className="lp-hero__line">Tu agente responde.</span>
+            </h1>
+            <p className="lp-hh__sub lp-anim" style={{ animationDelay: "0.16s" }}>
+              Agentes de IA en tu propio número de WhatsApp: cotizan, agendan y hacen el seguimiento. Tu equipo entra a cerrar.
+            </p>
+            <div className="lp-hero__cta lp-anim" style={{ animationDelay: "0.24s" }}>
+              <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg">
+                Probar {TRIAL_DAYS} días gratis <Arrow />
+              </Link>
+              <a href="#soluciones" className="lp-btn lp-btn--ghost lp-btn--lg">
+                Ver qué resuelve
+              </a>
             </div>
+            <ul className="lp-hero__proofs lp-anim" style={{ animationDelay: "0.3s" }} aria-label="Sin riesgo">
+              <li>
+                <Check /> Sin tarjeta
+              </li>
+              <li>
+                <Check /> Listo en 2 minutos
+              </li>
+              <li>
+                <Check /> Partner de Meta
+              </li>
+            </ul>
+          </div>
+          <div className="lp-hh__art">
+            <svg className="lp-hh__star" viewBox="127.5 372.9 46.5 46.5" aria-hidden="true">
+              <path d={MARK_STAR} fill="currentColor" />
+            </svg>
+            <HeroThread />
           </div>
         </section>
 
-        {/* ── Qué es ARM: el término en el que se basa todo, con sus tres claves ── */}
-        <section className="lp-section lp-arm-sec" id="arm">
+        {/* ── Soluciones: una pestaña por problema, cada una con su grabación del panel real ── */}
+        <section className="lp-section lp-band" id="soluciones">
           <div className="lp-wrap">
-            <div className="lp-arm-def lp-reveal">
-              <div className="lp-arm-def__word" aria-hidden="true">
-                <span>ARM</span>
-                <span className="lp-arm-def__sub">Agentic Relationship Management</span>
-              </div>
-              <div className="lp-head">
-                <h2>Un CRM guarda lo que pasó con el cliente. Un ARM pone agentes a atenderlo.</h2>
-                <p className="lp-lede">
-                  Agentic Relationship Management: la relación con cada cliente la trabajan agentes de IA desde tu propio WhatsApp, y tu equipo la supervisa. Driony está construido así: bandeja, embudo, flujos y agentes son un solo sistema.
-                </p>
-              </div>
-            </div>
-            <dl className="lp-arm-keys lp-reveal">
-              {ARM_KEYS.map((k, i) => (
-                <div className={`lp-bub lp-arm-key lp-arm-key--${i}`} key={k.letter}>
-                  <dt>
-                    {/* La letra, enorme y cortada por la esquina del bloque. */}
-                    <span className="lp-arm-key__big" aria-hidden="true">
-                      <span>{k.letter}</span>
-                    </span>
-                    {k.title}
-                  </dt>
-                  <dd>{k.text}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </section>
-
-        {/* ── Capacidades ── */}
-        <section className="lp-section lp-band" id="capacidades">
-          <div className="lp-wrap">
-            <div className="lp-head lp-reveal">
-              <h2>Todo lo que hace Driony mientras tú cierras.</h2>
-              <p className="lp-lede">
-                Deja de saltar entre el celular, hojas de cálculo y notas sueltas. Conversaciones, embudo y agentes en una sola pantalla, con cada lead a la vista.
-              </p>
-            </div>
-
-            <figure className="lp-stage lp-reveal">
-              <div className="lp-shot">
-                {/* Una por tema: la que no toca no se pinta y, al ser «lazy», no se descarga. */}
-                {(["dark", "light"] as const).map((theme) => (
-                  <img
-                    key={theme}
-                    className={`lp-shot__img lp-shot__img--${theme}`}
-                    src={theme === "dark" ? "/landing/bandeja.webp" : "/landing/bandeja-claro.webp"}
-                    alt="La bandeja de Driony: conversaciones de WhatsApp de varios números, con filtros de pendientes y el agente de IA en modo Copilot"
-                    width={2160}
-                    height={1350}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                ))}
-              </div>
-              <figcaption className="lp-stage__notes">
-                <p>
-                  <b>Todos tus números, una bandeja.</b> En vivo, con dueño claro y el tiempo que lleva esperando cada cliente.
-                </p>
-                <p>
-                  <b>La IA a tu ritmo.</b> Responde sola, te sugiere la respuesta o se aparta: lo eliges por conversación.
-                </p>
-                <p>
-                  <b>Nada se queda sin dueño.</b> Filtros de pendientes, sin asignar y míos, y avisos cuando alguien espera.
-                </p>
-              </figcaption>
-            </figure>
-
-            {/* Lo que hace, contado como un LÉEME: índice numerado y una muestra concreta por punto. */}
-            <FeatureDoc />
-          </div>
-        </section>
-
-        {/* ── Arma tu agente: rubro, misión y tono, y el chat que saldría; el botón lleva al alta con eso ── */}
-        <section className="lp-section" id="rubros">
-          <div className="lp-wrap">
-            <div className="lp-head lp-reveal">
-              <h2>Arma tu agente en 30 segundos y mira cómo atiende.</h2>
-              <p className="lp-lede">
-                Elige tu rubro, su misión y su tono. Lo que ves es un ejemplo escrito a mano; en tu cuenta lo hace la IA con tus precios, tus horarios y tus reglas, y arranca con esta misma configuración.
-              </p>
+            <div className="lp-head lp-ad-head lp-reveal">
+              <h2>Cada problema de vender por WhatsApp, resuelto.</h2>
             </div>
             <div className="lp-reveal">
-              <AgentSimulator />
+              <AdFeatureTabs tabs={SOLUTIONS} label="Lo que resuelve Driony" />
+            </div>
+            <div className="lp-inline-cta lp-reveal">
+              <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg">
+                Probar {TRIAL_DAYS} días gratis <Arrow />
+              </Link>
+              <span>Sin tarjeta. Tu agente atiende el primer chat hoy.</span>
             </div>
           </div>
         </section>
 
         {/* ── Cómo funciona: tres pasos, con lo que tardan ── */}
-        <section className="lp-section lp-band" id="como">
+        <section className="lp-section" id="como">
           <div className="lp-wrap">
             <div className="lp-head lp-reveal">
               <h2>Empiezas hoy, no en tres semanas.</h2>
-              <p className="lp-lede">Sin migraciones ni implementaciones eternas. Creas tu espacio, conectas tu número y el agente atiende el primer chat el mismo día.</p>
             </div>
             <ol className="lp-steps" style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {STEPS.map((s, i) => (
@@ -323,73 +213,17 @@ export function Landing() {
                 </li>
               ))}
             </ol>
-            <div className="lp-inline-cta lp-reveal">
-              <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg">
-                Crear mi espacio gratis <Arrow />
-              </Link>
-              <span>{TRIAL_DAYS} días de Pro, sin tarjeta. Si no te convence, no pagas nada.</span>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Por qué Driony ── */}
-        <section className="lp-section lp-petrol" id="porque">
-          <div className="lp-wrap">
-            <div className="lp-head lp-reveal">
-              <h2>Lo que cambia desde la primera semana.</h2>
-            </div>
-            <div className="lp-vs lp-reveal" role="table" aria-label="WhatsApp a mano frente a Driony">
-              <div className="lp-vs__row lp-vs__row--head" role="row">
-                <span role="columnheader">WhatsApp a mano</span>
-                <span role="columnheader">ARM con Driony</span>
-              </div>
-              {COMPARE.map(([bad, good]) => (
-                <div className="lp-vs__row" role="row" key={bad}>
-                  <span className="lp-bub lp-vs__bad" role="cell">
-                    <Minus />
-                    {bad}
-                  </span>
-                  <span className="lp-bub lp-bub--out lp-vs__good" role="cell">
-                    <Check />
-                    {good}
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
         </section>
 
         {/* ── Planes: el precio a la vista, del catálogo compartido ── */}
-        <section className="lp-section" id="planes">
+        <section className="lp-section lp-band" id="planes">
           <div className="lp-wrap">
             <div className="lp-head lp-reveal">
               <h2>Precio por empresa. Nunca por conversación.</h2>
               <p className="lp-lede">
-                Todos empiezan igual: {TRIAL_DAYS} días de Pro gratis, sin tarjeta. Después sigues en Gratis o eliges el plan que te toca. Invitar a alguien de tu equipo no sube la factura, y que te escriban más tampoco.
+                {TRIAL_DAYS} días de Pro gratis, sin tarjeta. Invitar a tu equipo no sube la factura, y que te escriban más tampoco.
               </p>
-            </div>
-            <div className="lp-pay lp-reveal" role="list" aria-label="Qué pagas y qué no">
-              <div className="lp-pay__cell lp-pay__cell--yes" role="listitem">
-                <h3>Pagas</h3>
-                <p>
-                  <span className="lp-pay__big">Tu plan, por empresa</span>
-                  Una cifra al mes. Las personas, los contactos y los chats que entren no la mueven.
-                </p>
-              </div>
-              <div className="lp-pay__cell" role="listitem">
-                <h3>No pagas</h3>
-                <p>
-                  <span className="lp-pay__big">Por conversación. Por mensaje. Por contacto. Por usuario.</span>
-                  Sin créditos, sin saldo que recargar, sin «agente adicional».
-                </p>
-              </div>
-              <div className="lp-pay__cell" role="listitem">
-                <h3>Aparte, y no pasa por Driony</h3>
-                <p>
-                  <span className="lp-pay__big">Lo de Meta</span>
-                  Los mensajes de WhatsApp los cobra Meta a tu cuenta, con un cupo gratis al mes por número. Sin billetera intermedia ni recargo. La IA va en el plan; con tu clave, sin límite de tokens.
-                </p>
-              </div>
             </div>
             <div className="lp-reveal">
               <PeriodToggle value={period} onChange={setPeriod} />
@@ -431,36 +265,26 @@ export function Landing() {
                 );
               })}
             </div>
-            <div className="lp-reveal">
-              <PlanPicker />
-            </div>
             <p className="lp-plans__note lp-reveal">
-              Sin permanencia: bajas o cancelas cuando quieras, y tus datos siguen siendo tuyos.{" "}
+              Sin permanencia: bajas o cancelas cuando quieras.{" "}
               <Link href="/precios" className="lp-plans__link">
                 Ver precios y límites de cada plan <Arrow />
               </Link>
             </p>
             <p className="lp-plans__note lp-plans__note--more lp-reveal">
-              ¿Más de {PLANS.business.limits.numbers} números, más de {PLANS.business.limits.users} personas o muchísimo volumen?{" "}
+              ¿Más de {PLANS.business.limits.numbers} números o más de {PLANS.business.limits.users} personas?{" "}
               <Link href="/precios#a-medida" className="lp-plans__link">
                 Hay plan a medida <Arrow />
               </Link>
             </p>
+          </div>
+        </section>
 
-            <div className="lp-oss lp-reveal">
-              <div>
-                <h3>¿Prefieres tu propio servidor?</h3>
-                <p>
-                  Driony es código abierto (AGPL-3.0). Lo instalas con Docker, sin planes ni límites, con tus datos en tu base y tus propias claves. Es el mismo esquema de datos que la nube: se migra, no se rehace.
-                </p>
-              </div>
-              <a href={GITHUB} target="_blank" rel="noopener noreferrer" className="lp-btn lp-btn--ghost">
-                <IconGit /> Ver en GitHub
-              </a>
-            </div>
-
-            <div className="lp-faq lp-reveal" id="preguntas">
-              <h3>Lo que preguntan antes de empezar</h3>
+        {/* ── Preguntas ── */}
+        <section className="lp-section" id="preguntas">
+          <div className="lp-wrap">
+            <div className="lp-faq lp-reveal">
+              <h2>Lo que preguntan antes de empezar</h2>
               {FAQ.map((f) => (
                 <details key={f.q}>
                   <summary>{f.q}</summary>

@@ -18,11 +18,10 @@ export const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contacto@driony
 
 // Secciones de la landing: la etiqueta coincide con el título al que lleva.
 export const NAV = [
-  { id: "arm", label: "Qué es ARM" },
-  { id: "capacidades", label: "Capacidades" },
+  { id: "soluciones", label: "Soluciones" },
   { id: "como", label: "Cómo funciona" },
-  { id: "porque", label: "Por qué Driony" },
   { id: "planes", label: "Planes" },
+  { id: "preguntas", label: "Preguntas" },
 ];
 
 /** Desde la landing los anclajes son locales; desde otra página, vuelven a ella. */
@@ -130,7 +129,7 @@ export function MarketingFooter({ home = false }: { home?: boolean }) {
           <span className="lp-foot__tag">Agentic Relationship Management</span>
         </span>
         <nav className="lp-foot__links" aria-label="Pie de página">
-          <a href={sectionHref("capacidades", home)}>Capacidades</a>
+          <a href={sectionHref("soluciones", home)}>Soluciones</a>
           <Link href="/precios">Precios</Link>
           <Link href="/blog">Blog</Link>
           <Link href="/docs">Documentación</Link>

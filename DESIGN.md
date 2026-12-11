@@ -135,8 +135,8 @@ se quedan (miles de usos): hoy valen petróleo, aguamarina y niebla.
 - Claro: lienzo #edf4f3, panel #ffffff, filete #cfdddb, texto #0b3a45, secundario #3f626a.
 
 ### Named Rules
-**La Regla de la Respuesta.** La lima grande (un bloque) solo aparece cuando Driony
-contesta: el globo del titular y el del cierre de la landing. En noviembre se quitaron
+**La Regla de la Respuesta.** La lima en bloque solo aparece cuando Driony contesta: los
+globos con los que responde el agente en el hero y el globo gigante del cierre de la landing. En noviembre se quitaron
 los bloques lima porque saturaban; no vuelven en ningún otro sitio.
 
 **La Regla de la Tinta Petróleo.** Sobre lima se escribe en petróleo, nunca en blanco.
@@ -282,28 +282,34 @@ una loseta petróleo redondeada para verse en pestañas claras. Se lee como «Dr
 (`role="img"`). El producto se sigue escribiendo «Driony» en el texto corrido.
 
 ### Portada
-Dos columnas: los globos de los clientes con su hora y el globo lima con el titular, el texto y
-los botones. El globo es gigante: pega con la cabecera, sale por el borde derecho y su cola cae
-sobre la demo (`HeroDemo.tsx`), que el visitante maneja y va con la etiqueta «Datos de ejemplo».
-En el celular los globos van en fila y el titular debajo, con la esquina del globo a la vista. El rótulo
-«CRM tachado → ARM» cae con el sello. La captura de la bandeja sigue al tema
-(`bandeja.webp` / `bandeja-claro.webp`).
+La portada va al grano: qué resuelve, cómo se ve resuelto, cuánto tarda en arrancar, cuánto
+cuesta y las dudas de siempre. Nada de explicar el producto por dentro: eso vive en `/precios`,
+el blog y la documentación.
 
-### Qué es ARM
-Las letras ARM en tinta con la sombra dura en lima, que se despega con el scroll, y las tres
-claves en globos altos, cada uno con su letra enorme cortada por la esquina: petróleo con la
-letra en lima, niebla con la letra en petróleo, petróleo con la letra en lima. Ninguno va en
-lima.
+El hero (`.lp-hh`) es un campo petróleo en degradado, igual en los dos temas. A la izquierda,
+el rótulo «CRM tachado → ARM» con su sello, el titular en blanco, una línea de apoyo y los
+botones. A la derecha, la conversación de la noche (`HeroThread.tsx`): la pregunta del cliente
+en niebla con su hora, «escribiendo…», la respuesta del agente en lima con la estrella y, debajo,
+lo que resolvió en una línea. Son tres casos que se turnan solos; sin animación queda el primero,
+completo. Detrás, la estrella de la IA enorme, en el tono del fondo y cortada por el borde: la
+forma grande de la sección. En el celular la conversación va debajo de los botones.
+
+### Soluciones
+Una pestaña por problema, nombrada por lo que resuelve («Responde al instante», «Cada venta a la
+vista»), cada una con su grabación del panel real: las mismas de `/empieza`
+(`AdFeatureTabs.tsx`), con otros rótulos y otro orden. Debajo, un solo botón.
 
 ### Cómo funciona
 Tres pasos con el número enorme sobre un filete de tinta; lo que tardan, en una etiqueta lima.
 
-### Antes y después
+### Antes y después (en `/empieza`)
 Una conversación en petróleo: «WhatsApp a mano» a la izquierda, «ARM con Driony» a la derecha en
 blanco con el visto en lima. Sigue siendo una tabla para lectores de pantalla.
 
 ### Planes
-Tarjetas blancas (o panel); el recomendado en petróleo con su rótulo en lima.
+Tarjetas blancas (o panel); el recomendado en petróleo con su rótulo en lima. En la portada van
+solo el selector de periodo, las cuatro tarjetas y dos enlaces a `/precios`. Las preguntas
+tienen su propia sección debajo.
 
 ### Cierre
 `.lp-end`: petróleo con el globo gigante lima cortado por el borde izquierdo, la cola a la
