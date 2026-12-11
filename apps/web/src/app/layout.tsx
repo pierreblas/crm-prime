@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { body, display, mono } from "./fonts";
+import { body, bodyExt, display, displayExt, mono, monoExt } from "./fonts";
 import { Providers } from "@/providers";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { getLocale, getMessages } from "@/i18n/server";
@@ -34,7 +34,7 @@ export default async function RootLayout({
 
   return (
     // El guion corrige el tema antes de pintar: en automático y en las páginas estáticas el servidor no lo sabe.
-    <html lang={locale} data-theme={serverTheme(pref)} data-theme-pref={pref} suppressHydrationWarning className={`${display.variable} ${body.variable} ${mono.variable}`}>
+    <html lang={locale} data-theme={serverTheme(pref)} data-theme-pref={pref} suppressHydrationWarning className={`${display.variable} ${displayExt.variable} ${body.variable} ${bodyExt.variable} ${mono.variable} ${monoExt.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
