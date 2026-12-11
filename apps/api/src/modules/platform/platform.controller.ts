@@ -20,6 +20,7 @@ import {
   updatePlatformOrgSchema,
   grantAiPackSchema,
   updatePlatformFeedbackSchema,
+  platformPaymentsQuerySchema,
   feedbackKinds,
   feedbackStatuses,
   type AuthTokens,
@@ -36,6 +37,8 @@ import {
   type PlatformOrg,
   type PlatformOrgDetail,
   type PlatformOverview,
+  type PlatformPaymentsDto,
+  type PlatformPaymentsQuery,
   type UpdatePlatformOrgInput,
   type PasswordResetLink,
 } from "@crm/shared";
@@ -190,6 +193,13 @@ export class PlatformController {
     @Req() req: Request,
   ): Promise<PlatformOrgDetail> {
     return this.platform.grantAiPack(id, body, this.actor(req));
+  }
+
+  /** La pestaña «Pagos»: los de todas las empresas en un periodo. */
+  @Get("payments")
+  @UseGuards(PlatformAdminGuard)
+  payments(@Query(new ZodValidationPipe(platformPaymentsQuerySchema)) query: PlatformPaymentsQuery): Promise<PlatformPaymentsDto> {
+    return this.platform.payments(query);
   }
 
   @Post("orgs/:id/billing/cancel")

@@ -24,6 +24,8 @@ import {
   type PlatformOrg,
   type PlatformOrgDetail,
   type PlatformOverview,
+  type PlatformPaymentsDto,
+  type PlatformPaymentsQuery,
   type UpdatePlatformOrgInput,
 } from "@crm/shared";
 import { env } from "../../common/utils/env";
@@ -515,6 +517,12 @@ export class PlatformService {
       expiresAt: expiresAt.toISOString(),
     });
     return this.detail(id);
+  }
+
+  /** Consola › Pagos: los pagos de todas las empresas en un periodo (sin periodo, el mes en curso). */
+  async payments(query: PlatformPaymentsQuery): Promise<PlatformPaymentsDto> {
+    if (!this.billing) throw new NotFoundException("El cobro en línea no está activo en este servidor");
+    return this.billing.operatorPayments(query.from && query.to ? { from: query.from, to: query.to } : undefined);
   }
 
   /** Cancelar la renovación de una empresa que paga en línea (sigue hasta lo pagado). */

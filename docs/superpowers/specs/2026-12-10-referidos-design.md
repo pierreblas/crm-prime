@@ -260,3 +260,24 @@ Decisiones de Claude en esta parte, para revisar:
 - El filtro por estado de la pestaña pasó a estar junto a la tabla que filtra.
 
 Verificado el 11-12-2026: API 1148/1148 (base RLS recién creada), web 107/107, tipos 4/4; recorrido en el navegador en una demo aislada, 32/32 (apagado de fábrica, encender con USD 10 y USD 7,50, franja, alta, pago, premio, diario, apagar con un referido existente). La prueba del rol restringido de la base escribe y lee los ajustes.
+
+## Lista general de pagos en la consola (11-12-2026)
+
+Quedaba abierta la pregunta de si «facturaciones» era una lista de todos los pagos. El dueño contestó «general también» el 11-12-2026: además de los pagos dentro de la ficha de cada empresa, una lista general.
+
+Lo que decidió el dueño: que exista la lista general en la consola.
+
+Cómo quedó (decisiones de Claude, para revisar):
+
+- Pestaña **«Pagos»**, la segunda, después de «Empresas». Va **mes a mes** (flechas de mes anterior y siguiente; no deja pasar del mes en curso), en la hora del navegador del operador.
+- Un pago cuenta en el día en que **se confirmó**; si no se confirmó, en el que se pidió.
+- Cifras del mes: **Cobrado** (lo que entró por la pasarela, ya restado el saldo) con el número de pagos confirmados, **Descontado por saldo** de referidos, **Fallidos** y **Por confirmar**.
+- Lista del más reciente al más antiguo: fecha y hora, empresa (abre su ficha), qué se pagó, precio, saldo usado y cobrado (las columnas de precio y saldo solo si algún pago de la lista usó saldo), estado con el motivo del fallo a la vista, y medio.
+- Filtros por estado (Todos, Pagados, Fallidos, Por confirmar, Sin terminar: anulados y caducados) y búsqueda por empresa. **CSV** de lo que se ve, con día y hora y los importes con punto, para contabilidad.
+- Solo lectura: desde aquí no se anula ni se devuelve nada. Sin emisión de comprobantes (sigue en pie «que se contacten si necesitan factura»).
+- Tope de 1 000 pagos por mes en la lista; si un mes tiene más, lo avisa y las cifras cuentan todos.
+- Si el servidor no tiene el cobro en línea activo, la pestaña lo dice y enseña los pagos que hubo.
+
+Por dentro: `GET /platform/payments?from&to` (las dos fechas o ninguna: el mes en curso), `BillingService.operatorPayments` con `runUnscoped`, `PaymentsPanel.tsx` y sus funciones puras en `platformFormat.ts`.
+
+Verificado el 11-12-2026: API 1153/1153 (base RLS recién creada; la prueba del rol restringido falla si se le quita `runUnscoped`), web 117/117, tipos 4/4; recorrido en el navegador en una demo aislada con pagos de ejemplo de tres empresas, 37/37 y, tras quitar una etiqueta repetida, 35/35 (entre medias un 24/35 por el límite de altas por hora de la demo: el guion daba de alta las empresas otra vez). Sin revisión independiente de este añadido.

@@ -9,12 +9,13 @@ import { fetchPlatformAudit, fetchPlatformHealth, fetchPlatformOrgs, fetchPlatfo
 import { OrgDrawer } from "./OrgDrawer";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { MarketingPanel } from "./MarketingPanel";
+import { PaymentsPanel } from "./PaymentsPanel";
 import { ReferralsPanel } from "./ReferralsPanel";
 import { ImplementationsPanel } from "./implementations/ImplementationsPanel";
 import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, prettyPhone, relative, toCsv, trialTag, waLink } from "./platformFormat";
 
 type SortKey = "created" | "activity" | "messages" | "name" | "expiry";
-type Tab = "orgs" | "ads" | "refs" | "impl" | "health" | "audit" | "feedback";
+type Tab = "orgs" | "pay" | "ads" | "refs" | "impl" | "health" | "audit" | "feedback";
 type StateFilter = "all" | "active" | "suspended" | "paying" | "trial" | "expiring" | "quiet" | "problems" | "limit" | "overuse" | "ai" | "onboarding";
 
 const STATE_LABEL: Record<StateFilter, string> = {
@@ -234,6 +235,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
           {(
             [
               ["orgs", "Empresas"],
+              ["pay", "Pagos"],
               ["ads", "Publicidad"],
               ["refs", "Referidos"],
               ["impl", "Implementaciones"],
@@ -515,6 +517,8 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
           </section>
         </>
       )}
+
+      {tab === "pay" && <PaymentsPanel onOpenOrg={setOpenOrg} />}
 
       {tab === "ads" && <MarketingPanel onOpenOrg={setOpenOrg} />}
 

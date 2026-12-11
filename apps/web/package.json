@@ -24,6 +24,7 @@
     "test:refsettings": "tsx --test test/referral-settings.test.ts",
     "test:metapixel": "tsx --test test/meta-pixel.test.ts",
     "test:platformcsv": "tsx --test test/platform-csv.test.ts",
+    "test:platformpayments": "tsx --test test/platform-payments.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",
     "test:attach": "tsx --test test/inbox-attach.test.ts",
     "test:realtime": "tsx --test test/realtime-retry.test.ts"

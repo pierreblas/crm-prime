@@ -3532,6 +3532,30 @@ test("cobros: con el rol restringido cada empresa ve y escribe solo sus cobros",
   }
 });
 
+test("la lista general de pagos de la consola se lee con el rol restringido y trae los de todas las empresas", async () => {
+  const { BillingService } = await import("../src/modules/billing/billing.service");
+  const { FakeGateway } = await import("../src/modules/billing/gateway/fake.gateway");
+  const tenant = { orgId: () => ctx.currentOrgId()! } as any;
+  const svc = new BillingService(prisma, tenant, new FakeGateway());
+  const pagado = new Date("2026-12-05T15:00:00Z");
+  const pago = (id: string, orgId: string, amountCents: number) =>
+    ctx.runInOrg(orgId, () =>
+      prisma.billingPayment.create({
+        data: { id, orgId, gateway: "fake", kind: "plan", reason: "first", plan: "pro", period: "month", amountCents, currency: "USD", status: "paid", method: "checkout", createdAt: pagado, paidAt: pagado },
+      }),
+    );
+  await pago("bp_lista_a", "o_a", 4900);
+  await pago("bp_lista_b", "o_b", 1900);
+  try {
+    // Fuera de cualquier empresa: es la consola.
+    const r = await svc.operatorPayments({ from: new Date("2026-12-01T00:00:00Z"), to: new Date("2027-01-01T00:00:00Z") });
+    assert.deepEqual(r.rows.map((p) => [p.id, p.org.id]).sort(), [["bp_lista_a", "o_a"], ["bp_lista_b", "o_b"]]);
+    assert.deepEqual([r.totals.paidCount, r.totals.paidCents], [2, 6800]);
+  } finally {
+    for (const [id, orgId] of [["bp_lista_a", "o_a"], ["bp_lista_b", "o_b"]]) await ctx.runInOrg(orgId, () => prisma.billingPayment.deleteMany({ where: { id } }));
+  }
+});
+
 test("cobros: un pago se aplica una sola vez y un importe distinto no activa nada", async () => {
   const { BillingService } = await import("../src/modules/billing/billing.service");
   const { FakeGateway } = await import("../src/modules/billing/gateway/fake.gateway");

@@ -20,7 +20,7 @@ import {
   setPlatformReferrer,
   updatePlatformOrg,
 } from "@/lib/bff";
-import { STEP_LABEL, businessLabel, date, dateTime, describeAudit, expiry, fromDateInput, goalLabel, money, orgAiCapUsd, prettyPhone, relative, stepNote, toDateInput, toneLabel, waLink, websiteHref } from "./platformFormat";
+import { PAY_STATUS, STEP_LABEL, businessLabel, date, dateTime, describeAudit, expiry, fromDateInput, goalLabel, money, orgAiCapUsd, prettyPhone, relative, stepNote, toDateInput, toneLabel, waLink, websiteHref } from "./platformFormat";
 
 const FEATURE_LABEL: Record<string, string> = {
   agent: "Agente",
@@ -592,7 +592,6 @@ function ActivityBars({ data }: { data: { day: string; inbound: number; outbound
   );
 }
 
-const PAY_STATUS: Record<string, string> = { pending: "por confirmar", paid: "pagado", failed: "falló", canceled: "anulado", expired: "sin terminar" };
 const SUB_STATUS: Record<string, string> = { active: "Activa", past_due: "Pendiente de pago", ended: "Terminada" };
 
 /**

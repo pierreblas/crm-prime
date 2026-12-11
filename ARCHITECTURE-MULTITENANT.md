@@ -529,6 +529,10 @@ de `runUnscoped`, todos acotados a mano:
   para la consola): la tabla `referrals` es de la plataforma, sin RLS, como
   `marketing_conversions`. La empresa lee solo las filas donde ella recomienda,
   y de la otra empresa solo nombre, fecha y estado.
+- **La lista general de pagos de la consola** (`BillingService.operatorPayments`,
+  Consola › Pagos): lee `billing_payments` de todas las empresas en un periodo,
+  con el nombre de cada una. Solo lectura, solo detrás del guardia de la cuenta
+  maestra, con tope de filas; los totales salen de la misma consulta agrupada.
 
 Los ajustes del programa (`referral_settings`: si está encendido y los dos
 importes) son una sola fila de la plataforma, sin `orgId` ni RLS, como

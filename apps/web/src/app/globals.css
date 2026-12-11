@@ -5973,6 +5973,15 @@ code {
 .pc-refs__amounts .pc-input { max-width: 140px; }
 .pc-refs__amounts .pc-input[aria-invalid="true"] { border-color: var(--danger); }
 .pc-refs__filter { margin: 0 0 10px; }
+/* Consola › Pagos */
+.pc-pay__kpis { margin: 4px 0 14px; }
+.pc-pay__month { display: flex; align-items: center; gap: 6px; }
+.pc-pay__month-label { display: inline-block; min-width: 150px; text-align: center; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pc-pay__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+.pc-pay__search { min-width: 200px; margin-left: auto; }
+.pc-pay__failed { color: var(--danger); font-weight: 600; }
+.pc-pay__table td.num { white-space: nowrap; }
+@media (max-width: 720px) { .pc-pay__search { margin-left: 0; flex: 1; } }
 .pc-refs__amounts small { font-size: 12px; line-height: 1.4; }
 .pc-refs__program-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; }
 .pc-ads__list { container: ads / inline-size; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }

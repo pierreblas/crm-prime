@@ -205,6 +205,47 @@ export const billingStateSchema = z.object({
 });
 export type BillingStateDto = z.infer<typeof billingStateSchema>;
 
+/** Un pago en la lista general de la consola: el de la empresa, con ella. */
+export interface PlatformPaymentDto extends BillingPaymentDto {
+  org: { id: string; name: string };
+}
+
+/** Cuántos pagos devuelve como mucho la lista general de la consola. */
+export const PLATFORM_PAYMENTS_LIMIT = 1000;
+
+/**
+ * Consola › Pagos: los pagos de todas las empresas en un periodo. Un pago cuenta
+ * en el día en que se confirmó; si no se confirmó, en el que se pidió.
+ */
+export interface PlatformPaymentsDto {
+  /** Hay pasarela configurada en el servidor. */
+  available: boolean;
+  currency: string;
+  from: string;
+  to: string;
+  /** De todo el periodo, aunque la lista se corte en el tope. */
+  totals: {
+    /** Lo que entró por la pasarela: los pagos confirmados, ya restado el saldo. */
+    paidCents: number;
+    paidCount: number;
+    /** Saldo de referidos usado en los pagos confirmados. */
+    creditCents: number;
+    failedCount: number;
+    pendingCount: number;
+  };
+  /** Del más reciente al más antiguo. */
+  rows: PlatformPaymentDto[];
+  /** El periodo tiene más pagos de los que se devuelven. */
+  truncated: boolean;
+}
+
+/** El periodo de Consola › Pagos: las dos fechas o ninguna (el mes en curso). */
+export const platformPaymentsQuerySchema = z
+  .object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() })
+  .refine((q) => (q.from === undefined) === (q.to === undefined), { message: "El periodo necesita las dos fechas" })
+  .refine((q) => !q.from || !q.to || q.from < q.to, { message: "El periodo termina antes de empezar" });
+export type PlatformPaymentsQuery = z.infer<typeof platformPaymentsQuerySchema>;
+
 export type CheckoutResultDto =
   | { status: "redirect"; url: string; paymentId: string }
   | { status: "paid" | "failed" | "pending" | "scheduled"; paymentId: string | null; message?: string };

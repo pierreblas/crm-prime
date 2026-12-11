@@ -2457,6 +2457,13 @@ export async function fetchPlatformReferrals(): Promise<import("@crm/shared").Re
   return res.json();
 }
 
+/** Consola › Pagos: los pagos de todas las empresas entre dos instantes (ISO). */
+export async function fetchPlatformPayments(from: string, to: string): Promise<import("@crm/shared").PlatformPaymentsDto> {
+  const res = await bffFetch(`/api/bff/platform/payments?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron cargar los pagos"));
+  return res.json();
+}
+
 /** «Ajustes del programa» de referidos: encendido y los dos importes. Queda en el diario. */
 export async function savePlatformReferralSettings(input: import("@crm/shared").ReferralSettings): Promise<import("@crm/shared").ReferralProgramDto> {
   const res = await bffFetch("/api/bff/platform/referrals/settings", {

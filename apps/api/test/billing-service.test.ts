@@ -1175,3 +1175,92 @@ test("cada parámetro opcional de los servicios del cobro dice qué se inyecta",
     assert.deepEqual(bare, [], `${f}: opcional sin @Inject`);
   }
 });
+
+// ── La lista general de pagos de la consola ─────────────────────────────
+
+const DIC = { from: new Date("2026-12-01T00:00:00.000Z"), to: new Date("2027-01-01T00:00:00.000Z") };
+let nPago = 0;
+/** Un pago puesto directo en la base, con sus fechas. */
+function pago(orgId: string, o: Record<string, unknown> = {}) {
+  nPago += 1;
+  return base.billingPayment.create({
+    data: {
+      orgId,
+      gateway: "fake",
+      kind: "plan",
+      reason: "first",
+      plan: "pro",
+      period: "month",
+      amountCents: 4900,
+      currency: "USD",
+      status: "paid",
+      method: "checkout",
+      gatewayToken: `lista-${Date.now()}-${nPago}`,
+      ...o,
+    },
+  });
+}
+
+test("la consola ve los pagos de todas las empresas en el periodo, del más reciente al más antiguo, con su empresa y los totales", async () => {
+  const s = setup();
+  const d = (iso: string) => new Date(iso);
+  await pago(A, { createdAt: d("2026-12-05T15:00:00Z"), paidAt: d("2026-12-05T15:02:00Z"), mediaLabel: "Yape" });
+  await pago(B, { createdAt: d("2026-12-08T10:00:00Z"), paidAt: d("2026-12-08T10:01:00Z"), listCents: 4900, creditCents: 500, amountCents: 4400, mediaLabel: "Visa" });
+  await pago(A, { createdAt: d("2026-12-09T09:00:00Z"), status: "failed", method: "auto", reason: "renewal", failureReason: "Fondos insuficientes" });
+  await pago(B, { createdAt: d("2026-12-10T12:00:00Z"), status: "pending", kind: "pack", reason: "pack", plan: null, period: null, pack: "20m", amountCents: 1900 });
+  await pago(B, { createdAt: d("2026-12-02T08:00:00Z"), status: "canceled" });
+  // Se pidió en noviembre y se confirmó ya en diciembre: cuenta en diciembre.
+  await pago(A, { createdAt: d("2026-11-30T23:50:00Z"), paidAt: d("2026-12-01T00:10:00Z") });
+  // Fuera del periodo.
+  await pago(A, { createdAt: d("2026-11-20T10:00:00Z"), paidAt: d("2026-11-20T10:01:00Z") });
+  await pago(B, { createdAt: d("2027-01-01T00:00:00Z"), paidAt: d("2027-01-01T00:01:00Z") });
+
+  // Fuera de cualquier empresa: es la consola.
+  const r = await s.svc.operatorPayments(DIC);
+  assert.deepEqual(
+    r.rows.map((p: any) => [p.org.name, p.status, p.amountCents, p.description]),
+    [
+      ["Globex", "pending", 1900, "Tokens extra, 20 M"],
+      ["Acme", "failed", 4900, "Plan Pro, 1 mes"],
+      ["Globex", "paid", 4400, "Plan Pro, 1 mes"],
+      ["Acme", "paid", 4900, "Plan Pro, 1 mes"],
+      ["Globex", "canceled", 4900, "Plan Pro, 1 mes"],
+      ["Acme", "paid", 4900, "Plan Pro, 1 mes"],
+    ],
+  );
+  const conSaldo = r.rows[2];
+  assert.deepEqual([conSaldo.org.id, conSaldo.listCents, conSaldo.creditCents, conSaldo.mediaLabel], [B, 4900, 500, "Visa"]);
+  assert.equal(r.rows[1].failureReason, "Fondos insuficientes");
+  assert.equal(r.rows[3].listCents, 4900, "sin precio guardado, el precio es lo cobrado");
+  assert.deepEqual(r.totals, { paidCents: 14200, paidCount: 3, creditCents: 500, failedCount: 1, pendingCount: 1 });
+  assert.deepEqual([r.available, r.currency, r.truncated, r.from, r.to], [true, "USD", false, DIC.from.toISOString(), DIC.to.toISOString()]);
+});
+
+test("la lista de pagos de la consola tiene tope: da los más recientes, lo avisa y los totales cuentan todos", async () => {
+  const s = setup();
+  for (const dia of ["03", "04", "05"]) await pago(A, { createdAt: new Date(`2026-12-${dia}T10:00:00Z`), paidAt: new Date(`2026-12-${dia}T10:01:00Z`) });
+  const r = await s.svc.operatorPayments(DIC, 2);
+  assert.deepEqual(r.rows.map((p: any) => p.paidAt.slice(0, 10)), ["2026-12-05", "2026-12-04"]);
+  assert.equal(r.truncated, true);
+  assert.deepEqual([r.totals.paidCount, r.totals.paidCents], [3, 14700]);
+});
+
+test("la lista de pagos de la consola, sin periodo, es el mes en curso", async () => {
+  const s = setup();
+  const ahora = new Date();
+  await pago(A, { createdAt: ahora, paidAt: ahora });
+  await pago(B, { createdAt: new Date(ahora.getTime() - 40 * 86_400_000), paidAt: new Date(ahora.getTime() - 40 * 86_400_000) });
+  const r = await s.svc.operatorPayments();
+  assert.deepEqual(r.rows.map((p: any) => p.org.name), ["Acme"]);
+  const inicio = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1));
+  const fin = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth() + 1, 1));
+  assert.deepEqual([r.from, r.to], [inicio.toISOString(), fin.toISOString()]);
+});
+
+test("sin pasarela en el servidor, la consola sigue viendo los pagos que hubo y sabe que el cobro no está activo", async () => {
+  await pago(A, { createdAt: new Date("2026-12-05T15:00:00Z"), paidAt: new Date("2026-12-05T15:02:00Z") });
+  const sinPasarela = new BillingService(prisma, tenant, null);
+  const r = await sinPasarela.operatorPayments(DIC);
+  assert.equal(r.available, false);
+  assert.equal(r.rows.length, 1);
+});

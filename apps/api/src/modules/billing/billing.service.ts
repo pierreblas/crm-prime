@@ -6,6 +6,7 @@ import {
   BILLING_GRACE_DAYS,
   BILLING_LINK_REMINDER_DAYS,
   PLANS,
+  PLATFORM_PAYMENTS_LIMIT,
   TRIAL_NOTICE_DAYS,
   TRIAL_PLAN,
   formatCents,
@@ -25,6 +26,7 @@ import {
   type BillingStateDto,
   type CheckoutResultDto,
   type PlanKey,
+  type PlatformPaymentsDto,
   type StartCheckoutInput,
 } from "@crm/shared";
 import { env } from "../../common/utils/env";
@@ -419,6 +421,51 @@ export class BillingService {
   async forOperator(orgId: string): Promise<BillingStateDto | null> {
     if (!this.enabled()) return null;
     return runInOrg(orgId, () => this.state());
+  }
+
+  /**
+   * La consola del operador: los pagos de todas las empresas en un periodo
+   * (sin periodo, el mes en curso), del más reciente al más antiguo. Un pago
+   * cuenta en el día en que se confirmó; si no se confirmó, en el que se pidió.
+   * Los totales son de todo el periodo aunque la lista se corte en el tope.
+   */
+  async operatorPayments(range?: { from: Date; to: Date }, limit = PLATFORM_PAYMENTS_LIMIT): Promise<PlatformPaymentsDto> {
+    const now = new Date();
+    const from = range?.from ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const to = range?.to ?? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    const within = { gte: from, lt: to };
+    const where = { OR: [{ paidAt: within }, { paidAt: null, createdAt: within }] };
+    return runUnscoped("consola de plataforma: pagos", async () => {
+      const [found, byStatus] = await Promise.all([
+        this.prisma.billingPayment.findMany({
+          where,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: limit + 1,
+          include: { org: { select: { id: true, name: true } } },
+        }),
+        this.prisma.billingPayment.groupBy({ by: ["status"], where, _sum: { amountCents: true, creditCents: true }, _count: { _all: true } }),
+      ]);
+      const of = (status: string) => byStatus.find((g) => g.status === status);
+      const when = (p: PaymentRow) => (p.paidAt ?? p.createdAt).getTime();
+      return {
+        available: this.enabled(),
+        currency: this.currency(),
+        from: from.toISOString(),
+        to: to.toISOString(),
+        totals: {
+          paidCents: of("paid")?._sum.amountCents ?? 0,
+          paidCount: of("paid")?._count._all ?? 0,
+          creditCents: of("paid")?._sum.creditCents ?? 0,
+          failedCount: of("failed")?._count._all ?? 0,
+          pendingCount: of("pending")?._count._all ?? 0,
+        },
+        rows: found
+          .slice(0, limit)
+          .sort((a, b) => when(b) - when(a))
+          .map((p) => ({ ...this.toDto(p), org: p.org })),
+        truncated: found.length > limit,
+      };
+    });
   }
 
   /** La consola cancela la renovación de una empresa; queda en su bitácora con el operador. */

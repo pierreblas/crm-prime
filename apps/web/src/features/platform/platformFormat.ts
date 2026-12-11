@@ -13,6 +13,7 @@ import { formatCents,
   type OnboardingStepKey,
   type PlatformAuditEntry,
   type PlatformOrg,
+  type PlatformPaymentDto,
 } from "@crm/shared";
 
 export const money = (n: number) => `USD ${n.toFixed(2)}`;
@@ -142,6 +143,87 @@ export function fromDateInput(v: string): string | null {
   if (!v) return null;
   const d = new Date(`${v}T23:59:59`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+// ── Consola › Pagos ──
+export const PAY_STATUS: Record<string, string> = { pending: "por confirmar", paid: "pagado", failed: "falló", canceled: "anulado", expired: "sin terminar" };
+export const PAY_REASON: Record<string, string> = { first: "Alta", renewal: "Renovación", upgrade: "Cambio de plan", pack: "Tokens extra" };
+
+/** Con qué se pagó: lo que dijo la pasarela, o cómo se cobró si no dijo nada. */
+export function payMedia(p: Pick<PlatformPaymentDto, "method" | "mediaLabel">): string {
+  if (p.method === "credit") return "Pagado con saldo";
+  return p.mediaLabel ?? (p.method === "auto" ? "Tarjeta guardada" : "");
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** El mes de una fecha como «2026-12», en la hora del operador. */
+export function currentMonth(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+}
+
+function parseMonth(value: string): { year: number; month: number } | null {
+  const m = /^(\d{4})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  const month = Number(m[2]);
+  return month >= 1 && month <= 12 ? { year: Number(m[1]), month } : null;
+}
+
+/** «2026-12» → del primer día de ese mes al primero del siguiente, en la hora del operador. */
+export function monthRange(value: string): { from: string; to: string } | null {
+  const ym = parseMonth(value);
+  if (!ym) return null;
+  return { from: new Date(ym.year, ym.month - 1, 1).toISOString(), to: new Date(ym.year, ym.month, 1).toISOString() };
+}
+
+/** El mes de antes (−1) o el de después (+1). */
+export function shiftMonth(value: string, delta: number): string {
+  const ym = parseMonth(value);
+  return ym ? currentMonth(new Date(ym.year, ym.month - 1 + delta, 1)) : value;
+}
+
+/** «diciembre de 2026». */
+export function monthLabel(value: string): string {
+  const ym = parseMonth(value);
+  return ym ? new Date(ym.year, ym.month - 1, 1).toLocaleDateString("es", { month: "long", year: "numeric" }) : value;
+}
+
+export const PAYMENT_FILTERS = ["all", "paid", "failed", "pending", "dropped"] as const;
+export type PaymentFilter = (typeof PAYMENT_FILTERS)[number];
+export const PAYMENT_FILTER_LABEL: Record<PaymentFilter, string> = { all: "Todos", paid: "Pagados", failed: "Fallidos", pending: "Por confirmar", dropped: "Sin terminar" };
+
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+
+/** La lista de pagos por estado («sin terminar»: anulados y caducados) y por nombre de empresa. */
+export function filterPayments(rows: PlatformPaymentDto[], f: { status: PaymentFilter; q: string }): PlatformPaymentDto[] {
+  const q = plain(f.q);
+  return rows.filter((p) => {
+    const status = f.status === "all" || (f.status === "dropped" ? p.status === "canceled" || p.status === "expired" : p.status === f.status);
+    return status && (!q || plain(p.org.name).includes(q));
+  });
+}
+
+/** Los pagos como filas para el CSV de contabilidad: día y hora del operador, importes en la moneda con punto. */
+export function paymentCsvRows(rows: PlatformPaymentDto[]): Record<string, string>[] {
+  const amount = (cents: number) => (cents / 100).toFixed(2);
+  return rows.map((p) => {
+    const when = new Date(p.paidAt ?? p.createdAt);
+    return {
+      fecha: `${when.getFullYear()}-${pad2(when.getMonth() + 1)}-${pad2(when.getDate())}`,
+      hora: `${pad2(when.getHours())}:${pad2(when.getMinutes())}`,
+      empresa: p.org.name,
+      concepto: p.description,
+      tipo: PAY_REASON[p.reason] ?? p.reason,
+      precio: amount(p.listCents),
+      saldo_usado: amount(p.creditCents),
+      cobrado: amount(p.amountCents),
+      moneda: p.currency,
+      estado: PAY_STATUS[p.status] ?? p.status,
+      medio: payMedia(p),
+      motivo: p.failureReason ?? "",
+      id: p.id,
+    };
+  });
 }
 
 const PLAN_NAMES: Record<string, string> = Object.fromEntries(ASSIGNABLE_PLAN_KEYS.map((k) => [k, planFor(k).name]));
