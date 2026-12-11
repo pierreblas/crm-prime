@@ -299,6 +299,20 @@ Una pestaña por problema, nombrada por lo que resuelve («Responde al instante�
 vista»), cada una con su grabación del panel real: las mismas de `/empieza`
 (`AdFeatureTabs.tsx`), con otros rótulos y otro orden. Debajo, un solo botón.
 
+### El recorrido
+Cuatro frases, una por pieza del sistema («Te escriben.», «Tu agente responde.», «Todo queda en tu
+embudo.», «El Copiloto te dice qué sigue.»): la frase en grande a la izquierda y lo que hay detrás a
+la derecha, con filetes entre filas. Sin tarjetas ni números; sobre fondo liso.
+
+### Copiloto
+Petróleo en degradado. Arriba, el titular y lo que se le puede preguntar, en globos niebla como
+quien escribe; debajo, la grabación del Copiloto real respondiendo (la misma pieza de las pestañas,
+con una sola grabación que se repite). Nada dibujado.
+
+### Se conecta
+Dos listas con filetes sobre un lavado: «Donde te escriben» y «Con tu negocio». Cada fila, su icono,
+el nombre y una línea. Solo lo que existe hoy; lo que aún no está abierto lleva la píldora «Pronto».
+
 ### Cómo funciona
 Tres pasos con el número enorme sobre un filete de tinta; lo que tardan, en una etiqueta lima.
 

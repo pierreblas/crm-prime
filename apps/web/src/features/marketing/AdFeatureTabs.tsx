@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { NavIcon } from "@/components/NavIcons";
 import { Pause, Play } from "./chrome";
 
@@ -22,9 +22,9 @@ import { Pause, Play } from "./chrome";
 
 export type FeatureTab = {
   /** Nombre de la grabación en `BASE` (cada una tiene su versión de computadora y de teléfono). */
-  key: "bandeja" | "agente" | "embudo" | "flujos" | "panel";
+  key: "bandeja" | "agente" | "embudo" | "flujos" | "panel" | "copiloto";
   label: string;
-  icon: "inbox" | "bot" | "pipeline" | "flow" | "chart";
+  icon: "inbox" | "bot" | "pipeline" | "flow" | "chart" | "sparkles";
   caption: string;
 };
 
@@ -37,6 +37,8 @@ const ALT: Record<FeatureTab["key"], string> = {
   embudo: "El embudo de ventas de Driony: una oportunidad pasa de la etapa Contactado a Calificado",
   flujos: "El editor de flujos de Driony: un seguimiento de propuestas con espera, botones y acciones, probado en el simulador",
   panel: "El panel de Driony: ventas ganadas, ventas por anuncio, respuestas de la IA y de dónde vienen los leads",
+  copiloto:
+    "El Copiloto de Driony: se le pregunta a quién hay que escribirle hoy y responde con cinco clientes, cuánto llevan esperando, lo que vale cada oportunidad y el enlace a su chat",
 };
 
 const TABS: FeatureTab[] = [
@@ -85,8 +87,13 @@ function useMedia(query: string): boolean {
   return on;
 }
 
-/** `tabs` cambia el orden y los textos (la portada las nombra por lo que resuelven); las grabaciones son las mismas. */
+/**
+ * `tabs` cambia el orden y los textos (la portada las nombra por lo que resuelven); las grabaciones son las
+ * mismas. Con una sola no hay pestañas: queda la grabación, que se repite, con su texto y su botón de pausa.
+ */
 export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" }: { tabs?: FeatureTab[]; label?: string }) {
+  const uid = useId();
+  const single = list.length === 1;
   const [active, setActive] = useState(0);
   const [live, setLive] = useState(false); // la sección está a la vista
   const [seen, setSeen] = useState(false); // ya estuvo a la vista: se puede pedir el video
@@ -168,6 +175,7 @@ export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" 
 
   return (
     <div className="ft" ref={box}>
+      {!single && (
       <div className="ft-tabs" role="tablist" aria-label={label} ref={strip}>
         {list.map((t, i) => (
           <button
@@ -177,9 +185,9 @@ export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" 
             }}
             type="button"
             role="tab"
-            id={`ft-tab-${t.key}`}
+            id={`${uid}-tab-${t.key}`}
             aria-selected={i === active}
-            aria-controls="ft-panel"
+            aria-controls={`${uid}-panel`}
             tabIndex={i === active ? 0 : -1}
             className={`ft-tab${i === active ? " is-on" : ""}`}
             onClick={() => go(i)}
@@ -191,7 +199,8 @@ export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" 
           </button>
         ))}
       </div>
-      <div className="ft-panel" id="ft-panel" role="tabpanel" aria-labelledby={`ft-tab-${tab.key}`}>
+      )}
+      <div className="ft-panel" id={`${uid}-panel`} {...(single ? { role: "group", "aria-label": label } : { role: "tabpanel", "aria-labelledby": `${uid}-tab-${tab.key}` })}>
         <div className={`ft-screen${small ? " is-phone" : ""}`}>
           <div
             className={`ft-video${small ? " is-phone" : ""}`}
@@ -201,7 +210,7 @@ export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" 
             {/* El primer cuadro (o el último, si nada arranca solo) mientras llega el video. */}
             <img key={`still-${file}${waiting ? "-fin" : ""}`} src={`${file}${waiting ? "-fin" : ""}.webp`} alt={ALT[tab.key]} loading="lazy" decoding="async" />
             {seen && !waiting && (
-              <video key={`clip-${file}`} ref={video} src={`${file}.mp4`} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} onEnded={() => go((active + 1) % list.length)} />
+              <video key={`clip-${file}`} ref={video} src={`${file}.mp4`} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} loop={single} onEnded={() => go((active + 1) % list.length)} />
             )}
           </div>
         </div>

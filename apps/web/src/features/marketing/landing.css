@@ -2694,6 +2694,129 @@
   margin-top: 0;
 }
 
+/* ── Portada: el recorrido en cuatro frases. En cada fila, la frase en grande y al lado lo que hay
+   detrás; filetes entre filas, sin tarjetas. ── */
+.lp-path {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+}
+.lp-path__step {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 10px clamp(24px, 5vw, 72px);
+  align-items: baseline;
+  padding: clamp(20px, 2.6vw, 34px) 0;
+  border-top: 1px solid var(--border);
+}
+.lp .lp-path__step h3 {
+  font-size: clamp(1.6rem, 1.05rem + 2vw, 2.7rem);
+  line-height: 1.04;
+  letter-spacing: -0.028em;
+}
+.lp-path__step p {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: clamp(1.02rem, 0.98rem + 0.3vw, 1.15rem);
+  line-height: 1.6;
+}
+
+/* ── Portada: el Copiloto. Arriba, el titular y lo que se le pregunta (en globos, como quien
+   escribe); debajo, la grabación del Copiloto real. ── */
+.lp-cop {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 32px clamp(24px, 5vw, 72px);
+  align-items: end;
+  margin-bottom: clamp(32px, 4vw, 52px);
+}
+.lp-cop .lp-head {
+  margin-bottom: 0;
+}
+/* La cola de cada globo cuelga por debajo: el hueco entre globos la deja respirar. */
+.lp-cop__asks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 24px;
+  margin: 0;
+  padding: 0 0 16px;
+  list-style: none;
+}
+.lp-cop__ask {
+  --fill: #e3edec;
+  --b1: 14px;
+  --b2: 26px;
+  --t: 18px;
+  padding: 11px 18px 12px;
+  color: #0b3a45;
+  font: 600 16px/1.35 var(--font-sans);
+}
+
+/* ── Portada: con qué se conecta. Dos listas con filetes: por dónde escriben y lo que el negocio
+   ya usa. ── */
+.lp-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px clamp(32px, 6vw, 88px);
+}
+.lp .lp-links h3 {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.lp-links dl {
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+.lp-links__item {
+  padding: 16px 0 17px;
+  border-top: 1px solid var(--border);
+}
+.lp-links dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.lp-links dt svg {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
+.lp-links dd {
+  max-width: 48ch;
+  margin: 6px 0 0 28px;
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.lp-links__soon {
+  padding: 2px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--muted);
+  font: 600 12px/1.4 var(--font-sans);
+}
+@media (max-width: 760px) {
+  .lp-path__step,
+  .lp-cop,
+  .lp-links {
+    grid-template-columns: 1fr;
+  }
+  .lp-cop {
+    align-items: start;
+  }
+}
+
 /* ── Fondos en degradado: landing de anuncios y portada ──────────────────────
    Pedido del 10-12-2026 («aplicamos degradados, quiero que se vea más moderno»; el fondo niebla liso
    se veía pálido) y, al día siguiente, «la landing principal también». Los colores planos de las
@@ -2775,6 +2898,20 @@
   background:
     radial-gradient(50% 38% at 96% 2%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 74%),
     linear-gradient(180deg, var(--wash-a) 0%, color-mix(in srgb, var(--wash-a) 45%, var(--wash-b)) 34%, var(--wash-b) 78%);
+}
+/* «Copiloto»: la luz, del lado de la grabación; la esquina de abajo se hunde. */
+.lp-home #copiloto {
+  background:
+    radial-gradient(48% 56% at 90% 30%, rgb(var(--glow-teal) / 0.55) 0%, rgb(var(--glow-teal) / 0) 76%),
+    radial-gradient(50% 56% at 0% 100%, rgb(var(--glow-deep) / 0.8) 0%, rgb(var(--glow-deep) / 0) 72%),
+    #0b3a45;
+}
+/* «Se conecta»: como «Planes», con las luces del otro lado. */
+.lp-home #conecta {
+  background:
+    radial-gradient(46% 52% at 6% 30%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 76%),
+    radial-gradient(44% 46% at 98% 80%, rgb(var(--wash-glow) / calc(var(--wash-glow-a) * 0.6)) 0%, rgb(var(--wash-glow) / 0) 74%),
+    linear-gradient(180deg, var(--wash-b) 0%, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 30%, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 70%, var(--wash-b) 100%);
 }
 /* «Planes»: entra y sale en el color de sus vecinas, con la luz alternando de lado. */
 .lp-home #planes {

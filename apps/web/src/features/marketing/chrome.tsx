@@ -19,6 +19,7 @@ export const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contacto@driony
 // Secciones de la landing: la etiqueta coincide con el título al que lleva.
 export const NAV = [
   { id: "soluciones", label: "Soluciones" },
+  { id: "copiloto", label: "Copiloto" },
   { id: "como", label: "Cómo funciona" },
   { id: "planes", label: "Planes" },
   { id: "preguntas", label: "Preguntas" },

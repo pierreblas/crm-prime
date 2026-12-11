@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { MARK_STAR, Wordmark } from "../../components/BrandMark";
+import { NavIcon } from "../../components/NavIcons";
 import { formatAiIncluded, formatPlanLimit, PLAN_KEYS, PLANS, TRIAL_DAYS, type BillingPeriodKey } from "@crm/shared";
 import "./landing.css";
 import { Arrow, Check, MarketingFooter, MarketingHeader, NAV } from "./chrome";
@@ -12,8 +13,9 @@ import { PeriodPrice, PeriodToggle } from "./BillingPeriod";
 import { FAQ } from "./faq";
 
 // La página va al grano, en este orden: qué resuelve (el titular y la conversación de la noche),
-// cómo se ve resuelto (una grabación del producto real por problema), cuánto tarda en arrancar,
-// cuánto cuesta y las dudas de siempre. Qué es ARM queda en el rótulo del titular y en las
+// cómo se ve resuelto (una grabación del producto real por problema), el recorrido completo en cuatro
+// frases, el Copiloto respondiendo con los datos de la cuenta, con qué se conecta, cuánto tarda en
+// arrancar, cuánto cuesta y las dudas de siempre. Qué es ARM queda en el rótulo del titular y en las
 // preguntas; el detalle de precios y límites, en /precios.
 
 // Las soluciones, nombradas por lo que resuelven. Cada una es una grabación del panel real.
@@ -48,6 +50,41 @@ const SOLUTIONS: FeatureTab[] = [
     icon: "chart",
     caption: "Cuánto vendiste y qué anuncio trajo esas ventas, no solo los clics.",
   },
+];
+
+// El recorrido de un cliente, de punta a punta: cada frase es una pieza del sistema.
+const JOURNEY = [
+  ["Te escriben.", "Por WhatsApp, Instagram o Messenger. Todos tus números y todo tu equipo, en una sola bandeja."],
+  ["Tu agente responde.", "En segundos y a cualquier hora: cotiza con tu catálogo, agenda citas y pasa el chat a una persona cuando hace falta."],
+  ["Todo queda en tu embudo.", "Cada cliente con su historial, su etapa, su valor y su vendedor. Si se enfría, un flujo lo retoma."],
+  ["El Copiloto te dice qué sigue.", "Le preguntas a quién escribirle hoy o cómo va el mes, y responde con nombres y cifras de tu cuenta."],
+] as const;
+
+// La grabación del Copiloto (una sola, sin pestañas) y lo que el propio Copiloto propone preguntarle.
+const COPILOT_CLIP: FeatureTab[] = [
+  {
+    key: "copiloto",
+    label: "Copiloto",
+    icon: "sparkles",
+    caption: "Le preguntas a quién escribirle hoy y te ordena lo urgente: cuánto lleva esperando cada cliente, lo que vale su oportunidad y el enlace a su chat.",
+  },
+];
+const COPILOT_ASKS = ["¿A quién hay que escribirle hoy?", "¿Cómo va el equipo este mes?", "¿Hubo algún problema esta semana?", "¿Qué le respondo a este cliente?"];
+
+// Con qué se conecta: por dónde escriben los clientes y lo que el negocio ya usa. Solo lo que existe hoy.
+type Hookup = { icon: "whatsapp" | "message" | "mail" | "phone" | "video" | "megaphone" | "tag" | "sparkles" | "plug"; name: string; text: string; soon?: boolean };
+const CHANNELS: Hookup[] = [
+  { icon: "whatsapp", name: "WhatsApp", text: "Con la API oficial de Meta. Puedes seguir usando la app del celular en el mismo número." },
+  { icon: "message", name: "Instagram y Messenger", text: "Los mensajes directos entran a la misma bandeja, con el mismo agente." },
+  { icon: "mail", name: "Correo", text: "Escribes desde tu propio buzón (Gmail, Microsoft 365 u otro), a mano o desde un flujo." },
+  { icon: "phone", name: "Llamadas", text: "Llamas y recibes desde el navegador con tu número de Twilio. Cada llamada queda en el chat." },
+  { icon: "video", name: "TikTok", text: "Los mensajes directos, en la misma bandeja.", soon: true },
+];
+const TOOLS: Hookup[] = [
+  { icon: "megaphone", name: "Anuncios de Meta", text: "Sabes qué anuncio trajo a cada cliente, y Meta aprende de tus ventas reales." },
+  { icon: "tag", name: "Tu catálogo", text: "Lo cargas a mano, desde Excel o conectando tu tienda. El agente cotiza con él." },
+  { icon: "sparkles", name: "Claude", text: "Conectas tu asistente de IA con una clave y le preguntas por tus ventas. Lee y redacta; no envía mensajes. Desde el plan Pro." },
+  { icon: "plug", name: "API y webhooks", text: "Tu sistema lee y escribe en Driony, y Driony le avisa cuando entra un mensaje o se mueve una venta. Desde el plan Pro." },
 ];
 
 const STEPS = [
@@ -192,6 +229,86 @@ export function Landing() {
               </Link>
               <span>Sin tarjeta. Tu agente atiende el primer chat hoy.</span>
             </div>
+          </div>
+        </section>
+
+        {/* ── El recorrido: del primer mensaje a la venta, en cuatro frases ── */}
+        <section className="lp-section" id="recorrido">
+          <div className="lp-wrap">
+            <div className="lp-head lp-reveal">
+              <h2>Del primer mensaje a la venta, en un solo lugar.</h2>
+            </div>
+            <ol className="lp-path">
+              {JOURNEY.map(([title, text]) => (
+                <li className="lp-path__step lp-reveal" key={title}>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* ── El Copiloto: lo que se le pregunta y la grabación del real respondiendo ── */}
+        <section className="lp-section lp-petrol" id="copiloto">
+          <div className="lp-wrap">
+            <div className="lp-cop lp-reveal">
+              <div className="lp-head">
+                <h2>Pregúntale al Copiloto cómo van tus ventas.</h2>
+                <p className="lp-lede">
+                  Está en la cabecera del panel, para todo tu equipo. Responde mirando tu cuenta y, si le pides un mensaje, te lo deja escrito. Enviarlo lo decides tú.
+                </p>
+              </div>
+              <ul className="lp-cop__asks" aria-label="Preguntas que puedes hacerle">
+                {COPILOT_ASKS.map((q) => (
+                  <li className="lp-bub lp-cop__ask" key={q}>
+                    {q}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="lp-reveal">
+              <AdFeatureTabs tabs={COPILOT_CLIP} label="El Copiloto respondiendo a quién escribirle hoy" />
+            </div>
+          </div>
+        </section>
+
+        {/* ── Se conecta: por dónde te escriben y lo que tu negocio ya usa ── */}
+        <section className="lp-section lp-band" id="conecta">
+          <div className="lp-wrap">
+            <div className="lp-head lp-reveal">
+              <h2>Se conecta con lo que ya usas.</h2>
+            </div>
+            <div className="lp-links lp-reveal">
+              {(
+                [
+                  ["Donde te escriben", CHANNELS],
+                  ["Con tu negocio", TOOLS],
+                ] as const
+              ).map(([title, items]) => (
+                <div key={title}>
+                  <h3>{title}</h3>
+                  <dl>
+                    {items.map((h) => (
+                      <div className="lp-links__item" key={h.name}>
+                        <dt>
+                          <NavIcon name={h.icon} size={18} />
+                          {h.name}
+                          {h.soon && <span className="lp-links__soon">Pronto</span>}
+                        </dt>
+                        <dd>{h.text}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+            <p className="lp-plans__note lp-reveal">
+              Cada conexión tiene su guía paso a paso.{" "}
+              <Link href="/docs" className="lp-plans__link">
+                Ver la documentación <Arrow />
+              </Link>
+            </p>
           </div>
         </section>
 
