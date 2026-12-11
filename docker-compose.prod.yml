@@ -119,6 +119,18 @@ services:
       # Vacías = el canal sale como «Pronto» y no se puede conectar.
       TIKTOK_APP_ID: ${TIKTOK_APP_ID:-}
       TIKTOK_APP_SECRET: ${TIKTOK_APP_SECRET:-}
+      # Cobro de los planes en línea (Flow). Sin BILLING_GATEWAY y las dos
+      # claves, Ajustes › Plan sigue como antes (escribir para cambiar de plan)
+      # y el programa de referidos no se ofrece. BILLING_FLOW_API_URL vacía =
+      # el entorno de pruebas de Flow; para cobrar: https://www.flow.cl/api.
+      BILLING_GATEWAY: ${BILLING_GATEWAY:-}
+      BILLING_FLOW_API_KEY: ${BILLING_FLOW_API_KEY:-}
+      BILLING_FLOW_SECRET_KEY: ${BILLING_FLOW_SECRET_KEY:-}
+      BILLING_FLOW_API_URL: ${BILLING_FLOW_API_URL:-}
+      BILLING_CURRENCY: ${BILLING_CURRENCY:-}
+      BILLING_GRACE_DAYS: ${BILLING_GRACE_DAYS:-}
+      BILLING_TIME_ZONE: ${BILLING_TIME_ZONE:-}
+      BILLING_SWEEP: ${BILLING_SWEEP:-}
       # Credenciales del admin inicial (las usa el seed).
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@crm.local}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-admin1234}
