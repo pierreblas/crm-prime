@@ -3854,6 +3854,83 @@ test("referidos: el saldo de una empresa no lo ve ni lo toca otra", async () => 
   }
 });
 
+test("referidos: las invitaciones por correo de una empresa no las ve ni las toca otra", async () => {
+  await ctx.runInOrg("o_a", () => prisma.referralInvite.create({ data: { id: "ri_a", orgId: "o_a", email: "ana@clinica.test" } }));
+  try {
+    await ctx.runInOrg("o_b", async () => {
+      // Deliberadamente sin WHERE.
+      const filas: any[] = await prisma.$queryRawUnsafe(`SELECT email FROM referral_invites`);
+      assert.equal(filas.length, 0, "RLS: a quién invitó otra empresa no se ve");
+      assert.equal(await prisma.referralInvite.count(), 0);
+      assert.equal(await prisma.$executeRawUnsafe(`DELETE FROM referral_invites WHERE "orgId" = 'o_a'`), 0, "RLS: no se borran las de otra");
+      await assert.rejects(
+        prisma.$executeRawUnsafe(`INSERT INTO referral_invites (id, "orgId", email) VALUES ('ri_x', 'o_a', 'x@x.test')`),
+        /row-level security/,
+        "no se apunta una invitación a nombre de otra empresa",
+      );
+      // La misma dirección sí la puede invitar otra empresa: cada una lleva las suyas.
+      await prisma.referralInvite.create({ data: { id: "ri_b", orgId: "o_b", email: "ana@clinica.test" } });
+    });
+    await ctx.runInOrg("o_a", async () => {
+      await assert.rejects(prisma.referralInvite.create({ data: { id: "ri_a2", orgId: "o_a", email: "ana@clinica.test" } }), "una empresa no invita dos veces a la misma dirección");
+      assert.equal(await prisma.referralInvite.count(), 1);
+    });
+    // El tope de toda la plataforma se cuenta sin empresa, a propósito.
+    const todas = await ctx.runUnscoped("prueba: invitaciones de todas las empresas", () => prisma.referralInvite.count({ where: { id: { in: ["ri_a", "ri_b"] } } }));
+    assert.equal(todas, 2);
+  } finally {
+    await ctx.runInOrg("o_a", () => prisma.referralInvite.deleteMany({}));
+    await ctx.runInOrg("o_b", () => prisma.referralInvite.deleteMany({}));
+  }
+});
+
+test("referidos: «Invitar» funciona con el rol restringido: aparta con el candado, manda, desapunta lo que falla y no ve lo de otra empresa", async () => {
+  const { ReferralsService } = await import("../src/modules/referrals/referrals.service");
+  const tenant = { orgId: () => ctx.currentOrgId()! } as any;
+  const sent: string[] = [];
+  const mailer = {
+    enabled: () => true,
+    send: async (m: any) => {
+      if (/falla@/.test(m.to)) throw new Error("SMTP caído");
+      sent.push(m.to);
+    },
+  } as any;
+  const referrals = new ReferralsService(prisma, tenant, { enabled: () => true, currency: () => "USD" } as any, mailer);
+  try {
+    for (const org of ["o_a", "o_b"]) {
+      await ctx.runInOrg(org, () => prisma.user.create({ data: { id: `inv_admin_${org}`, orgId: org, email: `inv-admin@${org}.test`, name: "Admin", role: "ADMIN", passwordHash: "x" } }));
+    }
+    await referrals.updateSettings({ enabled: true, welcomeCents: 500, rewardCentsPerMonth: 500 }, "op@driony.test");
+
+    const a = await ctx.runInOrg("o_a", () => referrals.invite({ emails: ["ana@clinica.test", "falla@x.test", "inv-admin@o_a.test"] }, "inv_admin_o_a"));
+    assert.deepEqual(a, { sent: ["ana@clinica.test"], skipped: [{ email: "falla@x.test", reason: "failed" }, { email: "inv-admin@o_a.test", reason: "team" }], leftToday: 19 });
+    // Varias a la vez, bajo RLS: el candado de la empresa sigue mandando.
+    const tandas = await Promise.all([0, 1, 2].map((n) => ctx.runInOrg("o_a", () => referrals.invite({ emails: Array.from({ length: 10 }, (_, i) => `r${n}-${i}@x.test`) }, "inv_admin_o_a"))));
+    assert.equal(tandas.flatMap((t) => t.sent).length, 19, "las 19 que quedaban, ni una más");
+    // Globex (o_b) tiene su propio cupo; al buzón al que Acme acaba de escribir no se le manda otra (se mira sin empresa, a propósito).
+    const b = await ctx.runInOrg("o_b", () => referrals.invite({ emails: ["ana+globex@clinica.test", "socio@taller.test"] }, "inv_admin_o_b"));
+    assert.deepEqual(b, { sent: ["socio@taller.test"], skipped: [{ email: "ana+globex@clinica.test", reason: "recent" }], leftToday: 19 });
+    // Alguien de otra empresa no invita a nombre de esta.
+    await assert.rejects(ctx.runInOrg("o_a", () => referrals.invite({ emails: ["x@x.test"] }, "inv_admin_o_b")), (e: any) => e.getStatus?.() === 404);
+
+    assert.equal(sent.length, 21);
+    assert.deepEqual([(await ctx.runInOrg("o_a", () => referrals.state())).invitesSent, (await ctx.runInOrg("o_b", () => referrals.state())).invitesSent], [20, 1]);
+    await ctx.runInOrg("o_b", async () => {
+      const filas: any[] = await prisma.$queryRawUnsafe(`SELECT "orgId" FROM referral_invites`);
+      assert.deepEqual(filas.map((f) => f.orgId), ["o_b"], "Globex solo ve la suya");
+    });
+    assert.equal((await referrals.forOperator("o_a")).invitesSent, 20, "y la consola las cuenta");
+  } finally {
+    await ctx.runUnscoped("prueba: limpiar", async () => {
+      await prisma.referralInvite.deleteMany({});
+      await prisma.platformAuditLog.deleteMany({ where: { action: "referral_settings_changed" } });
+      await prisma.referralSettings.deleteMany({});
+      await prisma.user.deleteMany({ where: { id: { in: ["inv_admin_o_a", "inv_admin_o_b"] } } });
+      await prisma.organization.updateMany({ where: { id: { in: ["o_a", "o_b"] } }, data: { referralCode: null } });
+    });
+  }
+});
+
 test("referidos: el alta de la empresa nueva puede escribir quién la recomendó y su saldo de bienvenida", async () => {
   // La tabla de referidos es de la plataforma (une dos empresas): se escribe
   // desde la transacción del alta, que corre acotada a la empresa nueva.

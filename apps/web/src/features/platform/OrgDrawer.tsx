@@ -742,7 +742,11 @@ function ReferralSection({ orgId }: { orgId: string }) {
         ) : (
           "Aún no ha abierto su enlace · "
         )}
-        Recomendó a {d.referredCount} {d.referredCount === 1 ? "empresa" : "empresas"} · Saldo: <strong data-org-credit>{money(d.balanceCents)}</strong>
+        Recomendó a {d.referredCount} {d.referredCount === 1 ? "empresa" : "empresas"} ·{" "}
+        <span data-org-invites>
+          {d.invitesSent} {d.invitesSent === 1 ? "invitación" : "invitaciones"} por correo
+        </span>{" "}
+        · Saldo: <strong data-org-credit>{money(d.balanceCents)}</strong>
       </p>
 
       <p style={{ margin: "0 0 10px", fontSize: 13 }}>

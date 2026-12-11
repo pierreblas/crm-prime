@@ -8,6 +8,7 @@ import { useT } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/translate";
 import { OnboardingNavCard } from "@/features/onboarding/OnboardingNavCard";
 import { TrialNavChip } from "@/features/plans/TrialNavChip";
+import { InviteButton } from "@/features/plans/InviteButton";
 import { useRealtimeCtx } from "./RealtimeProvider";
 import { useQuery } from "@tanstack/react-query";
 import type { PermissionSection } from "@crm/shared";
@@ -264,7 +265,10 @@ export function SideNav({
           );
         })}
       </nav>
-      {/* En el celular la cabecera no tiene sitio para el tema: va aquí. */}
+      {/* En el celular la cabecera no tiene sitio para «Invitar» ni para el tema: van aquí. */}
+      <div className="side-nav__invite">
+        <InviteButton role={role} />
+      </div>
       <div className="side-nav__theme">
         <ThemeSwitcher />
       </div>

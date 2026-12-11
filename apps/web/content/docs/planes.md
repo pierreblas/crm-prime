@@ -126,6 +126,8 @@ Se cobra el precio publicado, en dólares, sin cargos aparte. Si tu tarjeta es d
 
 Cada empresa tiene un enlace propio para recomendar Driony. Está en **Ajustes › Plan**, en **Recomienda Driony**, con botones para copiarlo o enviarlo por WhatsApp. Lo ven los administradores.
 
+También está en el botón **Invitar** de la barra de arriba, en cualquier pantalla. Desde ahí copias el enlace, lo mandas por WhatsApp o escribes los correos de tus conocidos y Driony les manda la invitación con tu enlace: hasta 10 correos por envío y 20 al día.
+
 - **Quien crea su cuenta con tu enlace** recibe **saldo de bienvenida**: se descuenta solo de su primer pago de un plan.
 - **Tú ganas saldo por cada mes de plan que esa empresa paga**, mientras siga pagando. Si paga 6 meses o un año de una vez, recibes el saldo de los 6 o los 12 meses de golpe. Con varios referidos pagando, tu plan puede salirte gratis.
 
@@ -143,6 +145,7 @@ En **Recomienda Driony** ves tu saldo, lo ganado hasta hoy y tus referidos con s
 - El saldo no caduca.
 - El premio se gana cuando el pago de tu referido está confirmado, nunca al registrarse. Cuentan los primeros pagos y las renovaciones de plan hechos en línea; las subidas de plan y los tokens extra no dan premio.
 - No vale recomendarse a uno mismo: una cuenta nueva creada por alguien que ya es de tu empresa no cuenta como referido.
+- Las invitaciones por correo son para personas que conoces. Driony le escribe a cada dirección una sola vez, le dice qué empresa la invita y no la usa para nada más. Si a esa persona ya le llegó hace poco una invitación a Driony, no se le manda otra: pásale tu enlace.
 - Driony puede quitar un referido o restar saldo si detecta abuso del programa, y puede cambiar los importes hacia adelante; el saldo ya ganado se respeta.
 - Driony puede pausar el programa: mientras esté en pausa no hay enlaces ni entran referidos nuevos. Tu saldo se sigue descontando de tu plan y los referidos que ya tenías te siguen dando saldo.
 - El programa existe en la nube de Driony con el pago en línea activo. En la versión de código abierto no hay planes ni referidos.

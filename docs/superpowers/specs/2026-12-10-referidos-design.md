@@ -281,3 +281,46 @@ Cómo quedó (decisiones de Claude, para revisar):
 Por dentro: `GET /platform/payments?from&to` (las dos fechas o ninguna: el mes en curso), `BillingService.operatorPayments` con `runUnscoped`, `PaymentsPanel.tsx` y sus funciones puras en `platformFormat.ts`.
 
 Verificado el 11-12-2026: API 1153/1153 (base RLS recién creada; la prueba del rol restringido falla si se le quita `runUnscoped`), web 117/117, tipos 4/4; recorrido en el navegador en una demo aislada con pagos de ejemplo de tres empresas, 37/37 y, tras quitar una etiqueta repetida, 35/35 (entre medias un 24/35 por el límite de altas por hora de la demo: el guion daba de alta las empresas otra vez). Sin revisión independiente de este añadido.
+
+## Botón «Invitar» e invitaciones por correo (11-12-2026)
+
+El dueño mandó una captura de referencia (un botón «Invite» en la barra de arriba que abre una ventana con un campo de correos, «Send Invite» e «Invite Link») y dijo: «en referencia puede funcionar así también, con botón arriba que diga invitar».
+
+Lo que decidió el dueño: un botón **«Invitar»** arriba que abra una ventana como la de la referencia.
+
+Cómo quedó (decisiones de Claude, para revisar):
+
+- El botón va en la cabecera del panel, el primero del grupo de la derecha. Lo ven **solo los administradores** (como el plan y el cobro) y **solo con el programa encendido**. En el celular la cabecera no tiene sitio: el mismo botón sale en el menú lateral, con su texto.
+- La ventana «Invita a otro negocio»: «Copiar enlace», qué gana cada uno con los importes de hoy, el campo «Correos separados por coma» con «Enviar invitación», el enlace a la vista, «Enviar por WhatsApp» y un enlace a sus referidos. En Ajustes › Plan hay un botón «Invitar por correo» que abre la misma ventana.
+- **El correo lo manda Driony** por el correo del sistema (el mismo de los códigos del alta y las contraseñas), con un texto fijo en el idioma del panel de quien invita (español o inglés). Lo único que viene de fuera es el nombre de la empresa, en una línea y recortado a 80 caracteres. Dice qué empresa recomienda, lleva su enlace y el descuento de bienvenida de hoy, y en el pie dice que **alguien de esa empresa** escribió la dirección. No da el correo de quien invita: el de un usuario añadido a mano nadie lo ha confirmado. Sin correo del sistema en el servidor, la ventana sale sin el campo de correos.
+- **Topes**, porque el correo sale del dominio de Driony hacia direcciones que escribe un cliente:
+  - 10 direcciones por envío y **20 por empresa cada 24 horas**.
+  - A un mismo buzón una empresa lo invita **una sola vez**; nunca a alguien de su propio equipo. Las variantes con «+etiqueta» o con puntos de Gmail son el mismo buzón.
+  - A un buzón le llega como mucho **una invitación a Driony por semana**, la mande la empresa que la mande. A la segunda empresa se le dice que pase su enlace.
+  - 300 por hora entre todas las empresas (protege la entrega de los códigos del alta).
+  - 40 intentos por empresa al día, salgan o no: un correo que falla no gasta cupo y se puede reintentar, pero no sin fin.
+- El cupo se aparta con un candado por empresa: varios envíos a la vez no se lo saltan (sin el candado, seis envíos de diez a la vez mandaban 59).
+- No dice si una dirección ya es cliente de Driony: no hace de buscador de clientes.
+- Sin interruptor propio en la consola: sigue al del programa. La ficha de cada empresa en la consola dice cuántas invitaciones por correo lleva.
+- La ventana está solo en español, como el resto de Ajustes › Plan; el botón de la cabecera sí sigue el idioma del panel.
+
+Abierto para el dueño (no decidido):
+
+- **Quién puede mandar correos.** Hoy cualquier empresa con el programa a la vista, también una en prueba creada hace un minuto. El nombre de la empresa lo escribe el cliente y sale en el asunto y en el título del correo. Con el texto fijo, 20 al día por empresa y una invitación por buzón a la semana el daño posible es pequeño, y el operador puede desactivar la empresa. Si se quiere cerrar más: dejar el correo solo a empresas que ya pagaron alguna vez (las demás siguen con el enlace y WhatsApp), o darles a las que no pagan un cupo menor.
+- La revisión independiente avisó de que 15 empresas creadas a propósito podrían gastar el tope de 300 por hora y dejar a las demás sin correos durante esa hora (el enlace y WhatsApp siguen).
+
+Dejado como está, a sabiendas (menores de la revisión):
+
+- El tope por hora de toda la plataforma se lee antes del candado de cada empresa: varias empresas a la vez pueden pasarlo por unas pocas.
+- El tope de intentos vive en la memoria del proceso: se reinicia con cada despliegue.
+- Si el servidor se cae entre apuntar las invitaciones y mandar los correos, esas direcciones quedan como «ya la habías invitado» sin haber recibido nada.
+- Cuando lo que recorta un envío es el tope por hora, la ventana dice «se acabó el cupo de hoy».
+- La ventana no atrapa el foco del teclado (como las demás ventanas del panel).
+
+Verificado el 11-12-2026: API 1179/1179 (base RLS recién creada), web 122/122, tipos 4/4. Recorrido en el navegador en una demo aislada con un buzón de mentira que guarda los correos: 41/41 (botón, ventana, tres invitaciones pegadas con nombres, el correo en español y en inglés, repetidas y variantes con «+», equipo propio, cupo del día, tres envíos a la vez, una vendedora sin botón, celular, consola, programa apagado). Antes de llegar ahí: una pasada se cortó porque el guion iba a una página que no existe; otra dio 37/38 por una medición mal hecha del guion; otra se cortó por un estilo que en el celular no ocultaba el botón de la cabecera (corregido) y un selector del guion; y otra más se cortó porque la regla nueva de «una por semana» vio las invitaciones de las pasadas anteriores (el guion ahora empieza limpio).
+
+Las pruebas escritas después del código se comprobaron rompiéndolo a propósito: sin las reglas del envío fallan cinco; sin RLS en la tabla falla la de aislamiento; sin el candado, la del rol restringido manda 28 en vez de 19.
+
+Revisión independiente (un revisor, solo lectura): aislamiento entre empresas, inyección en el correo y la migración, sin hallazgos. Corregido a raíz de ella, cada cosa con su prueba: las variantes de un mismo buzón, el límite por buzón entre empresas, el correo de quien invita en el pie, las listas pegadas con nombres que perdían direcciones, y dos detalles de la ventana (no se cierra al soltar una selección fuera; el campo se bloquea mientras envía). Por mi cuenta, antes de que llegara: el cupo que varios envíos a la vez se saltaban y el tope de intentos fallidos.
+
+Por dentro: tabla `referral_invites` (por empresa, con RLS; tercera migración de referidos, `20261211130000_referral_invites`), `POST /referrals/invites` (solo administradores), `ReferralsService.invite`, `referral-invite-email.ts`, y en la web `InviteButton.tsx`, `InviteDialog.tsx` e `inviteFormat.ts`. Producción no necesita variables nuevas: usa las `MAIL_SMTP_*` que el compose ya pasa.

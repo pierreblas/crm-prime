@@ -52,6 +52,8 @@ export const en = {
     language: "Language",
     gettingStarted: "Getting started",
     dashboard: "Dashboard",
+    invite: "Invite",
+    inviteHint: "Recommend Driony and earn credit toward your plan",
     help: "Help",
     helpTour: "Tour of this screen",
     helpVideos: "Video tutorials",

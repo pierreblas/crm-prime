@@ -230,6 +230,7 @@ model Organization {
   // Referidos: las empresas que trajo y quién la trajo a ella.
   referralsMade        Referral[]       @relation("ReferralsMade")
   referredBy           Referral?        @relation("ReferredBy")
+  referralInvites      ReferralInvite[]
 
   @@map("organizations")
 }
@@ -2804,6 +2805,26 @@ model Referral {
 
   @@index([referrerOrgId, createdAt])
   @@map("referrals")
+}
+
+/// «Invitar»: una invitación por correo del programa de referidos. A quién
+/// escribió la empresa y cuándo; una por empresa y dirección, no se insiste.
+/// De aquí salen el cupo del día y el tope de toda la plataforma por hora.
+model ReferralInvite {
+  id        String   @id @default(cuid())
+  orgId     String
+  /// El buzón (inviteMailboxKey): sin «+etiqueta» y, en Gmail, sin puntos.
+  email     String
+  /// El usuario que la mandó.
+  sentById  String?
+  createdAt DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, email])
+  @@index([orgId, createdAt])
+  @@index([createdAt])
+  @@map("referral_invites")
 }
 
 /// Una cuenta creada o una solicitud de la landing de anuncios, con el anuncio

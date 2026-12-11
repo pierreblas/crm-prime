@@ -126,6 +126,94 @@ export function referralStatus(a: { subStatus: string | null; inTrial: boolean; 
   return a.firstPaidAt ? "stopped" : "free";
 }
 
+// ── Invitar por correo ──────────────────────────────────────
+
+/**
+ * «Invitar»: la empresa escribe los correos de sus conocidos y Driony les manda
+ * su enlace. El correo sale del servidor de Driony, así que va con topes: da
+ * para invitar a conocidos, no para una campaña. A una misma dirección una
+ * empresa la invita una sola vez.
+ */
+export const REFERRAL_INVITE_MAX_PER_SEND = 10;
+/** Invitaciones por empresa cada 24 horas. */
+export const REFERRAL_INVITE_MAX_PER_DAY = 20;
+
+/** Un correo, con la misma vara en la ventana y en la API: lo que una da por bueno, la otra no lo rechaza. */
+const inviteEmail = z.string().max(254).email("No es un correo válido");
+
+/**
+ * Lo que se escribe o se pega en «Invitar», repartido en correos válidos (en
+ * minúsculas y sin repetir) y trozos que no lo son, tal como se escribieron.
+ * Separan la coma, el punto y coma, el tabulador, el salto de línea y el
+ * espacio. De una lista pegada de la libreta («Ana Ruiz <ana@clinica.com>»)
+ * quedan las direcciones: con alguna entre ángulos, lo de fuera son nombres y
+ * solo se mira lo que lleve arroba.
+ */
+export function parseInviteEmails(raw: string): { valid: string[]; invalid: string[] } {
+  const valid: string[] = [];
+  const invalid: string[] = [];
+  const take = (piece: string) => {
+    const email = piece.toLowerCase();
+    if (inviteEmail.safeParse(email).success) {
+      if (!valid.includes(email)) valid.push(email);
+    } else if (!invalid.includes(piece)) invalid.push(piece);
+  };
+  const withNames = /<[^<>]*>/.test(raw);
+  for (const m of raw.matchAll(/<([^<>]*)>|[^\s,;<>]+/g)) {
+    if (m[1] !== undefined) {
+      if (m[1].trim()) take(m[1].trim());
+    } else if (!withNames || m[0].includes("@")) take(m[0]);
+  }
+  return { valid, invalid };
+}
+
+/** Días que tienen que pasar para que a un mismo buzón le llegue otra invitación a Driony, la mande la empresa que la mande. */
+export const REFERRAL_INVITE_MAILBOX_DAYS = 7;
+
+/**
+ * El buzón al que llega una dirección: sin la etiqueta tras el «+» y, en
+ * Gmail, sin los puntos (`ana.ruiz+promo@gmail.com` llega a `anaruiz@gmail.com`).
+ * Por esta clave se cuenta «ya la invitaste»: con variantes no se le escribe
+ * veinte veces a la misma persona.
+ */
+export function inviteMailboxKey(email: string): string {
+  const e = email.trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return e;
+  let local = e.slice(0, at);
+  let domain = e.slice(at + 1);
+  const plus = local.indexOf("+");
+  if (plus > 0) local = local.slice(0, plus);
+  if (domain === "googlemail.com") domain = "gmail.com";
+  if (domain === "gmail.com") local = local.replace(/\./g, "");
+  return `${local}@${domain}`;
+}
+
+export const referralInviteSchema = z.object({
+  emails: z
+    .array(z.string().trim().toLowerCase().pipe(inviteEmail))
+    .min(1, "Escribe al menos un correo")
+    .max(REFERRAL_INVITE_MAX_PER_SEND, `Como mucho ${REFERRAL_INVITE_MAX_PER_SEND} correos por envío`),
+  /** El idioma del correo: el del panel de quien invita. */
+  locale: z.enum(["es", "en"]).optional(),
+});
+export type ReferralInviteInput = z.infer<typeof referralInviteSchema>;
+
+/**
+ * Por qué no salió una invitación: ya la invitó esta empresa, es alguien de su
+ * propio equipo, a ese buzón ya le llegó hace poco una invitación a Driony (de
+ * quien sea), se acabó el cupo del día o el correo no se pudo mandar.
+ */
+export const REFERRAL_INVITE_SKIPS = ["already", "team", "recent", "limit", "failed"] as const;
+export type ReferralInviteSkip = (typeof REFERRAL_INVITE_SKIPS)[number];
+
+export interface ReferralInviteResultDto {
+  sent: string[];
+  skipped: { email: string; reason: ReferralInviteSkip }[];
+  /** Invitaciones que le quedan a la empresa en las próximas 24 horas. */
+  leftToday: number;
+}
+
 // ── Lo que ve el cliente ────────────────────────────────────
 
 /** El bloque «Recomienda Driony» de Ajustes › Plan. */
@@ -145,6 +233,11 @@ export interface ReferralStateDto {
   welcomeCents: number;
   /** De cada referido, solo esto: nunca su plan ni lo que paga. */
   referrals: { name: string; since: string; status: ReferralStatus }[];
+  /** Este servidor puede mandar las invitaciones por correo (tiene correo del sistema) y el programa está encendido. */
+  emailInvites: boolean;
+  /** Invitaciones por correo que le quedan hoy y las que lleva mandadas desde siempre. */
+  invitesLeftToday: number;
+  invitesSent: number;
 }
 
 /** Lo que se va a cobrar por un pedido, antes de cobrarlo. */
@@ -179,6 +272,8 @@ export interface PlatformReferralDto {
   url: string | null;
   referredBy: { id: string; name: string; byOperator: boolean } | null;
   referredCount: number;
+  /** Invitaciones por correo que ha mandado desde su panel. */
+  invitesSent: number;
   balanceCents: number;
   currency: string;
   movements: CreditMovementDto[];

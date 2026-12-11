@@ -63,7 +63,7 @@ before(async () => {
 });
 
 beforeEach(async () => {
-  for (const t of ["billing_credits", "referrals", "marketing_conversions", "billing_payments", "billing_subscriptions", "platform_audit_log", "referral_settings"]) {
+  for (const t of ["referral_invites", "billing_credits", "referrals", "marketing_conversions", "billing_payments", "billing_subscriptions", "platform_audit_log", "referral_settings"]) {
     await base.$executeRawUnsafe(`DELETE FROM ${t}`);
   }
   await ajustes(ENCENDIDO);
@@ -257,7 +257,7 @@ test("state: el enlace, el saldo, lo ganado y los referidos con solo nombre, fec
   });
   const st = await ctx.runInOrg(A, () => conCobro().state());
   const { referrals: lista, ...resto } = st;
-  assert.deepEqual(resto, { enabled: true, code: CODE, url: "https://driony.test/?ref=K7M2QXA", currency: "USD", welcomeOfferCents: 500, rewardCentsPerMonth: 500, balanceCents: 700, earnedCents: 1000, welcomeCents: 0 });
+  assert.deepEqual(resto, { enabled: true, code: CODE, url: "https://driony.test/?ref=K7M2QXA", currency: "USD", welcomeOfferCents: 500, rewardCentsPerMonth: 500, balanceCents: 700, earnedCents: 1000, welcomeCents: 0, emailInvites: false, invitesLeftToday: 20, invitesSent: 0 });
   assert.equal(lista.length, 1);
   assert.deepEqual(Object.keys(lista[0]!).sort(), ["name", "since", "status"], "del referido, nada más que esto");
   assert.deepEqual([lista[0]!.name, lista[0]!.status], ["Clínica Sonrisa", "paying"]);
@@ -303,7 +303,7 @@ test("state: en prueba, pagando, dejó de pagar y en Gratis", async () => {
 test("state: sin cobro en línea el programa no existe, y no se crea ningún código", async () => {
   const off = new ReferralsService(prisma, tenant, { enabled: () => false, currency: () => "USD" } as any);
   const st = await ctx.runInOrg(B, () => off.state());
-  assert.deepEqual(st, { enabled: false, code: null, url: null, currency: "USD", welcomeOfferCents: 500, rewardCentsPerMonth: 500, balanceCents: 0, earnedCents: 0, welcomeCents: 0, referrals: [] });
+  assert.deepEqual(st, { enabled: false, code: null, url: null, currency: "USD", welcomeOfferCents: 500, rewardCentsPerMonth: 500, balanceCents: 0, earnedCents: 0, welcomeCents: 0, referrals: [], emailInvites: false, invitesLeftToday: 0, invitesSent: 0 });
   assert.equal((await base.organization.findUnique({ where: { id: B } })).referralCode, null);
 });
 
@@ -553,4 +553,203 @@ test("report: los totales del mes y una fila por referido con lo que le generó 
     ],
     "lo más nuevo primero",
   );
+});
+
+// ── Invitar por correo ──────────────────────────────────────
+
+/** Un correo del sistema de mentira: guarda lo que sale y falla con las direcciones que se le digan. */
+const buzon = (falla: RegExp | null = null) => {
+  const sent: { to: string; subject: string; text: string; html: string }[] = [];
+  const mailer = {
+    enabled: () => true,
+    send: async (m: any) => {
+      if (falla?.test(m.to)) throw new Error("SMTP caído");
+      sent.push(m);
+    },
+  } as any;
+  return { sent, mailer };
+};
+const conCorreo = (mailer: any, billing: any = billingOn) => new ReferralsService(prisma, tenant, billing, mailer);
+const invitadas = async (orgId: string): Promise<string[]> => (await base.referralInvite.findMany({ where: { orgId }, orderBy: { email: "asc" } })).map((i: any) => i.email);
+const es400 = (re: RegExp) => (e: any) => e.getStatus?.() === 400 && re.test(e.message);
+
+test("invite: manda a cada dirección el enlace de la empresa, dice quién invita y lo deja apuntado", async () => {
+  const { sent, mailer } = buzon();
+  const r = await ctx.runInOrg(A, () => conCorreo(mailer).invite({ emails: ["ana@clinica.test", "luis@estudio.test"] }, `${A}_admin`));
+  assert.deepEqual(r, { sent: ["ana@clinica.test", "luis@estudio.test"], skipped: [], leftToday: 18 });
+  assert.deepEqual(sent.map((m) => m.to).sort(), ["ana@clinica.test", "luis@estudio.test"]);
+  for (const m of sent) {
+    assert.equal(m.subject, "Ferretería Lima te recomienda Driony");
+    assert.match(m.text, /https:\/\/driony\.test\/\?ref=K7M2QXA/, "su enlace");
+    assert.match(m.text, /USD 5 menos/, "la bienvenida de hoy");
+    assert.match(m.text, /alguien de Ferretería Lima escribió tu dirección/, "de qué empresa viene");
+    assert.doesNotMatch(m.text + m.html, /dueno@ferreteria\.test/, "sin el correo de quien invita");
+  }
+  const filas = await base.referralInvite.findMany({ where: { orgId: A }, orderBy: { email: "asc" } });
+  assert.deepEqual(filas.map((f: any) => [f.email, f.sentById]), [["ana@clinica.test", `${A}_admin`], ["luis@estudio.test", `${A}_admin`]]);
+});
+
+test("invite: usa los importes de hoy, crea el código si la empresa no tenía y respeta el idioma", async () => {
+  await ajustes({ enabled: true, welcomeCents: 1000, rewardCentsPerMonth: 500 });
+  const { sent, mailer } = buzon();
+  await ctx.runInOrg(B, () => conCorreo(mailer).invite({ emails: ["socio@taller.test"], locale: "en" }, `${B}_admin`));
+  const code = (await base.organization.findUnique({ where: { id: B } })).referralCode;
+  assert.ok(code, "se le crea el código al invitar");
+  assert.equal(sent[0]!.subject, "Clínica Sonrisa recommends Driony");
+  assert.match(sent[0]!.text, new RegExp(`\\?ref=${code}`));
+  assert.match(sent[0]!.text, /USD 10 off/);
+});
+
+test("invite: a una misma dirección no se la invita dos veces, ni a alguien del propio equipo", async () => {
+  const { sent, mailer } = buzon();
+  const s = conCorreo(mailer);
+  await ctx.runInOrg(A, () => s.invite({ emails: ["ana@clinica.test"] }, `${A}_admin`));
+  const r = await ctx.runInOrg(A, () => s.invite({ emails: ["ana@clinica.test", "Vendedor@Ferreteria.test", "nueva@tienda.test", "nueva@tienda.test"] }, `${A}_admin`));
+  assert.deepEqual(r.sent, ["nueva@tienda.test"]);
+  assert.deepEqual(r.skipped, [
+    { email: "ana@clinica.test", reason: "already" },
+    { email: "vendedor@ferreteria.test", reason: "team" },
+  ]);
+  assert.equal(r.leftToday, 18);
+  assert.deepEqual(sent.map((m) => m.to), ["ana@clinica.test", "nueva@tienda.test"], "ni un correo de más");
+  // Para otra empresa, ana es de su propio equipo; cada una lleva las suyas.
+  const b = await ctx.runInOrg(B, () => s.invite({ emails: ["ana@clinica.test", "socio@taller.test"] }, `${B}_admin`));
+  assert.deepEqual([b.sent, b.skipped], [["socio@taller.test"], [{ email: "ana@clinica.test", reason: "team" }]], "ana es de la propia Clínica Sonrisa");
+});
+
+test("invite: las variantes de un mismo buzón (+etiqueta, puntos de Gmail) son la misma dirección", async () => {
+  const { sent, mailer } = buzon();
+  const s = conCorreo(mailer);
+  await ctx.runInOrg(A, () => s.invite({ emails: ["victima@gmail.com"] }, `${A}_admin`));
+  const r = await ctx.runInOrg(A, () =>
+    s.invite({ emails: ["victima+1@gmail.com", "v.ictima@gmail.com", "v.i.c.t.i.m.a+x@googlemail.com", "otra+1@x.test", "otra+2@x.test", "dueno+yo@ferreteria.test"] }, `${A}_admin`),
+  );
+  assert.deepEqual(r.sent, ["otra+1@x.test"], "se le escribe a la dirección tal como se escribió");
+  assert.deepEqual(r.skipped, [
+    { email: "victima+1@gmail.com", reason: "already" },
+    { email: "v.ictima@gmail.com", reason: "already" },
+    { email: "v.i.c.t.i.m.a+x@googlemail.com", reason: "already" },
+    { email: "otra+2@x.test", reason: "already" },
+    { email: "dueno+yo@ferreteria.test", reason: "team" },
+  ]);
+  assert.deepEqual(sent.map((m) => m.to), ["victima@gmail.com", "otra+1@x.test"], "un correo por buzón");
+  assert.deepEqual(await invitadas(A), ["otra@x.test", "victima@gmail.com"], "se apunta el buzón, no la variante");
+});
+
+test("invite: a un mismo buzón le llega como mucho una invitación a Driony por semana, la mande la empresa que la mande", async () => {
+  const hace = (dias: number) => new Date(Date.now() - dias * DAY);
+  await base.referralInvite.createMany({
+    data: [
+      { orgId: B, email: "reciente@x.test", createdAt: hace(2) },
+      { orgId: B, email: "antigua@x.test", createdAt: hace(8) },
+    ],
+  });
+  const { sent, mailer } = buzon();
+  const r = await ctx.runInOrg(A, () => conCorreo(mailer).invite({ emails: ["reciente+a@x.test", "antigua@x.test"] }, `${A}_admin`));
+  assert.deepEqual(r, { sent: ["antigua@x.test"], skipped: [{ email: "reciente+a@x.test", reason: "recent" }], leftToday: 19 });
+  assert.deepEqual(sent.map((m) => m.to), ["antigua@x.test"]);
+  assert.deepEqual(await invitadas(A), ["antigua@x.test"], "la que no salió no gasta su cupo ni queda apuntada");
+});
+
+test("invite: 20 por empresa cada 24 horas; las de antes no cuentan y cada empresa tiene su cupo", async () => {
+  const hace = (h: number) => new Date(Date.now() - h * 3_600_000);
+  await base.referralInvite.createMany({
+    data: [
+      ...Array.from({ length: 19 }, (_, i) => ({ orgId: A, email: `hoy${i}@x.test`, createdAt: hace(2) })),
+      ...Array.from({ length: 5 }, (_, i) => ({ orgId: A, email: `ayer${i}@x.test`, createdAt: hace(30) })),
+    ],
+  });
+  const { sent, mailer } = buzon();
+  const s = conCorreo(mailer);
+  assert.equal((await ctx.runInOrg(A, () => s.state())).invitesLeftToday, 1);
+  const r = await ctx.runInOrg(A, () => s.invite({ emails: ["uno@x.test", "dos@x.test", "tres@x.test"] }, `${A}_admin`));
+  assert.deepEqual(r, { sent: ["uno@x.test"], skipped: [{ email: "dos@x.test", reason: "limit" }, { email: "tres@x.test", reason: "limit" }], leftToday: 0 });
+  assert.equal(sent.length, 1);
+  const b = await ctx.runInOrg(B, () => s.invite({ emails: ["dos@x.test"] }, `${B}_admin`));
+  assert.deepEqual([b.sent, b.leftToday], [["dos@x.test"], 19], "el cupo de una empresa no gasta el de otra");
+});
+
+test("invite: muchas peticiones a la vez no se saltan el cupo del día ni escriben dos veces a la misma dirección", async () => {
+  const { sent, mailer } = buzon();
+  const s = conCorreo(mailer);
+  const tanda = (n: number) => Array.from({ length: 10 }, (_, i) => `t${n}-${i}@x.test`);
+  // Seis envíos de diez a la vez (60 direcciones) y, además, la misma dirección en todos... en dos de ellos.
+  const pedidos = [0, 1, 2, 3, 4, 5].map((n) => ctx.runInOrg(A, () => s.invite({ emails: n < 2 ? ["repetida@x.test", ...tanda(n).slice(1)] : tanda(n) }, `${A}_admin`)));
+  const r = await Promise.all(pedidos);
+  const enviadas = r.flatMap((x) => x.sent);
+  assert.equal(enviadas.length, 20, "ni una más de las 20 del día");
+  assert.equal(sent.length, 20, "ni un correo de más");
+  assert.equal(new Set(sent.map((m) => m.to)).size, 20, "ninguna dirección recibe dos");
+  assert.equal((await invitadas(A)).length, 20);
+  assert.ok(r.flatMap((x) => x.skipped).every((k) => k.reason === "limit" || k.reason === "already"));
+  assert.equal((await ctx.runInOrg(A, () => s.state())).invitesLeftToday, 0);
+});
+
+test("invite: los intentos que fallan también tienen tope, para no martillar el servidor de correo", async () => {
+  const roto = buzon(/./);
+  const s = conCorreo(roto.mailer);
+  const pedir = (n: number) => ctx.runInOrg(A, () => s.invite({ emails: Array.from({ length: 10 }, (_, i) => `f${n}-${i}@x.test`) }, `${A}_admin`));
+  for (const n of [0, 1, 2, 3]) assert.equal((await pedir(n)).skipped.filter((k) => k.reason === "failed").length, 10, "cuatro tandas que fallan enteras");
+  await assert.rejects(pedir(4), (e: any) => e.getStatus?.() === 429 && /Demasiados intentos/.test(e.message));
+  assert.deepEqual(await invitadas(A), [], "nada quedó apuntado");
+  // Otra empresa no paga por los intentos de esta.
+  const ok = buzon();
+  const b = await ctx.runInOrg(B, () => conCorreo(ok.mailer).invite({ emails: ["socio@taller.test"] }, `${B}_admin`));
+  assert.deepEqual(b.sent, ["socio@taller.test"]);
+});
+
+test("invite: si entre todas las empresas ya salieron demasiadas en una hora, se frena y no manda nada", async () => {
+  await base.referralInvite.createMany({ data: Array.from({ length: 300 }, (_, i) => ({ orgId: B, email: `masivo${i}@x.test` })) });
+  const { sent, mailer } = buzon();
+  await assert.rejects(
+    ctx.runInOrg(A, () => conCorreo(mailer).invite({ emails: ["ana@clinica.test"] }, `${A}_admin`)),
+    (e: any) => e.getStatus?.() === 429 && /demasiadas invitaciones/.test(e.message),
+  );
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await invitadas(A), []);
+});
+
+test("invite: si un correo no sale, esa invitación no queda apuntada y se puede reintentar", async () => {
+  const roto = buzon(/malo@/);
+  const r = await ctx.runInOrg(A, () => conCorreo(roto.mailer).invite({ emails: ["malo@x.test", "bueno@x.test"] }, `${A}_admin`));
+  assert.deepEqual(r, { sent: ["bueno@x.test"], skipped: [{ email: "malo@x.test", reason: "failed" }], leftToday: 19 });
+  assert.deepEqual(await invitadas(A), ["bueno@x.test"]);
+  const ok = buzon();
+  const otra = await ctx.runInOrg(A, () => conCorreo(ok.mailer).invite({ emails: ["malo@x.test"] }, `${A}_admin`));
+  assert.deepEqual(otra.sent, ["malo@x.test"]);
+});
+
+test("invite: sin correo del sistema, con el programa apagado o sin cobro en línea no se manda nada", async () => {
+  const { sent, mailer } = buzon();
+  const pedir = (s: any) => ctx.runInOrg(A, () => s.invite({ emails: ["ana@clinica.test"] }, `${A}_admin`));
+  await assert.rejects(pedir(conCobro()), es400(/no manda correos/));
+  await assert.rejects(pedir(conCorreo({ enabled: () => false, send: mailer.send })), es400(/no manda correos/));
+  await assert.rejects(pedir(conCorreo(mailer, { enabled: () => false, currency: () => "USD" })), es400(/no está activo/));
+  await ajustes({ ...ENCENDIDO, enabled: false });
+  await assert.rejects(pedir(conCorreo(mailer)), es400(/no está activo/));
+  assert.equal(sent.length, 0);
+  assert.deepEqual(await invitadas(A), []);
+  assert.equal((await ctx.runInOrg(A, () => conCorreo(mailer).state())).emailInvites, false, "apagado, tampoco se ofrece");
+});
+
+test("invite: quien invita tiene que ser de la empresa", async () => {
+  const { sent, mailer } = buzon();
+  await assert.rejects(ctx.runInOrg(A, () => conCorreo(mailer).invite({ emails: ["ana@clinica.test"] }, `${B}_admin`)), (e: any) => e.getStatus?.() === 404);
+  assert.equal(sent.length, 0);
+});
+
+test("state: dice si se puede invitar por correo, cuántas quedan hoy y cuántas lleva; forOperator las cuenta", async () => {
+  const { mailer } = buzon();
+  const s = conCorreo(mailer);
+  await base.referralInvite.createMany({
+    data: [
+      { orgId: A, email: "hoy@x.test" },
+      { orgId: A, email: "vieja@x.test", createdAt: new Date(Date.now() - 40 * DAY) },
+      { orgId: B, email: "de-otra@x.test" },
+    ],
+  });
+  const st = await ctx.runInOrg(A, () => s.state());
+  assert.deepEqual([st.emailInvites, st.invitesLeftToday, st.invitesSent], [true, 19, 2]);
+  assert.equal((await s.forOperator(A)).invitesSent, 2);
+  assert.equal((await s.forOperator(OFF)).invitesSent, 0);
 });

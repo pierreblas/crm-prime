@@ -15,6 +15,7 @@ import { TourHost } from "@/features/onboarding/TourHost";
 import { AiQuotaNotice, AiUsageMeter, AiUsageRing } from "@/features/plans/AiUsageMeter";
 import { AdminCopilot } from "@/features/copilot/AdminCopilot";
 import { BillingNotice } from "@/features/plans/BillingPanel";
+import { InviteButton } from "@/features/plans/InviteButton";
 import { NativeApp } from "@/features/mobile/NativeApp";
 import { platformConsoleUrl } from "@/lib/org";
 import { getTranslator } from "@/i18n/server";
@@ -90,6 +91,9 @@ export async function AppShell({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span className="topbar-invite">
+              <InviteButton role={role} />
+            </span>
             <AdminCopilot role={role} />
             <AiUsageMeter isAdmin={role === "ADMIN"} />
             <AlertsBell />

@@ -1,13 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { formatCents, type ReferralStatus } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { fetchReferralState } from "@/lib/bff";
 import { toast } from "@/lib/toast";
+import { InviteDialog } from "./InviteDialog";
+import { inviteShareText } from "./inviteFormat";
+import { REFERRALS_KEY } from "./referralQuery";
 
-export const REFERRALS_KEY = ["referrals", "me"] as const;
+export { REFERRALS_KEY };
 
 /**
  * Bajo el plan actual: la línea que lleva al bloque «Recomienda Driony», que
@@ -43,6 +47,7 @@ export function ReferralJump() {
  */
 export function ReferralPanel() {
   const { data } = useQuery({ queryKey: REFERRALS_KEY, queryFn: fetchReferralState, retry: false });
+  const [inviting, setInviting] = useState(false);
   if (!data) return null;
   const url = data.enabled ? data.url : null;
   if (!url && data.balanceCents <= 0 && data.earnedCents <= 0 && data.referrals.length === 0) return null;
@@ -56,7 +61,7 @@ export function ReferralPanel() {
     stopped: "Dejó de pagar",
     free: "En Gratis",
   };
-  const share = `https://wa.me/?text=${encodeURIComponent(`Te recomiendo Driony para atender tu WhatsApp con IA. Con este enlace pagas ${welcome} menos en tu primer pago: ${url ?? ""}`)}`;
+  const share = `https://wa.me/?text=${encodeURIComponent(inviteShareText(url ?? "", welcome))}`;
   const copy = () =>
     navigator.clipboard.writeText(url ?? "").then(
       () => toast.success("Enlace copiado"),
@@ -85,6 +90,11 @@ export function ReferralPanel() {
             <a className="btn btn-ghost btn-sm" href={share} target="_blank" rel="noreferrer">
               Enviar por WhatsApp
             </a>
+            {data.emailInvites && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setInviting(true)} data-referral-invite>
+                Invitar por correo
+              </button>
+            )}
           </div>
           <p className="plan-ref__how">
             Quien cree su cuenta con tu enlace paga {welcome} menos en su primer pago. Tú ganas {monthly} de saldo por cada mes que esa empresa pague su plan. El saldo se
@@ -122,6 +132,7 @@ export function ReferralPanel() {
       ) : url ? (
         <p className="plan-ref__empty">Todavía no ha entrado nadie con tu enlace.</p>
       ) : null}
+      {inviting && url && <InviteDialog state={data} onClose={() => setInviting(false)} />}
     </section>
   );
 }

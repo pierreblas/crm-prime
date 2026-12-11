@@ -22,6 +22,7 @@
     "test:adtouch": "tsx --test test/ad-touch.test.ts",
     "test:reftouch": "tsx --test test/referral-touch.test.ts",
     "test:refsettings": "tsx --test test/referral-settings.test.ts",
+    "test:refinvite": "tsx --test test/referral-invite.test.ts",
     "test:metapixel": "tsx --test test/meta-pixel.test.ts",
     "test:platformcsv": "tsx --test test/platform-csv.test.ts",
     "test:platformpayments": "tsx --test test/platform-payments.test.ts",

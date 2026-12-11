@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
+import { SystemMailer } from "../auth/system-mailer";
 import { BillingModule } from "../billing/billing.module";
 import { PlatformAdminGuard } from "../platform/platform-admin.guard";
 import { PlatformReferralsController } from "./platform-referrals.controller";
@@ -16,7 +17,8 @@ import { ReferralsService } from "./referrals.service";
   // JwtModule: el guardia de la consola (PlatformAdminGuard) se instancia aquí y lee el token.
   imports: [JwtModule.register({}), BillingModule],
   controllers: [ReferralsController, PlatformReferralsController],
-  providers: [ReferralsService, PlatformAdminGuard],
+  // SystemMailer: el correo del sistema, por el que salen las invitaciones de «Invitar».
+  providers: [ReferralsService, PlatformAdminGuard, SystemMailer],
   exports: [ReferralsService],
 })
 export class ReferralsModule {}

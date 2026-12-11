@@ -533,6 +533,14 @@ de `runUnscoped`, todos acotados a mano:
   Consola › Pagos): lee `billing_payments` de todas las empresas en un periodo,
   con el nombre de cada una. Solo lectura, solo detrás del guardia de la cuenta
   maestra, con tope de filas; los totales salen de la misma consulta agrupada.
+- **Las invitaciones por correo de «Invitar»** (`ReferralsService.invite`):
+  la tabla `referral_invites` sí es de una empresa (lleva `orgId`, RLS y está
+  en `TENANT_MODELS`): cada empresa ve y cuenta solo las suyas, para su cupo
+  del día y para no escribir dos veces al mismo buzón. Dos cosas se miran sin
+  empresa, con `runUnscoped`, a propósito: el tope por hora de toda la
+  plataforma (un número) y si a un buzón ya le escribió otra empresa esta
+  semana (un sí o un no, sin decir cuál). Ninguna deja ver a quién invitó
+  nadie.
 
 Los ajustes del programa (`referral_settings`: si está encendido y los dos
 importes) son una sola fila de la plataforma, sin `orgId` ni RLS, como

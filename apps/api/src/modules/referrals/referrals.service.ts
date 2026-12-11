@@ -1,13 +1,20 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
+import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
 import {
+  REFERRAL_INVITE_MAILBOX_DAYS,
+  REFERRAL_INVITE_MAX_PER_DAY,
   REFERRAL_PARAM,
+  formatCents,
   inTrial,
+  inviteMailboxKey,
   newReferralCode,
   normalizeReferralCode,
   referralStatus,
   type AdjustCreditInput,
   type BillingCreditKind,
   type PlatformReferralDto,
+  type ReferralInviteInput,
+  type ReferralInviteResultDto,
+  type ReferralInviteSkip,
   type ReferralProgramDto,
   type ReferralReportDto,
   type ReferralSettings,
@@ -18,9 +25,27 @@ import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
 import { runUnscoped } from "../../infra/tenant/tenant.context";
 import { webBaseUrl } from "../auth/system-email";
+import { SystemMailer } from "../auth/system-mailer";
 import { creditBalance, lockCredit } from "../billing/billing-credit";
 import { BillingService } from "../billing/billing.service";
 import { REFERRAL_SETTINGS_ID, readReferralSettings } from "../billing/referral-settings";
+import { referralInviteEmail } from "./referral-invite-email";
+
+/**
+ * Invitaciones por correo entre todas las empresas en una hora. El correo sale
+ * del mismo servidor que los códigos del alta y las contraseñas: si alguien
+ * abusa, que no se lleve por delante la entrega de esos.
+ */
+export const REFERRAL_INVITE_MAX_ALL_HOUR = 300;
+/**
+ * Intentos de envío por empresa cada 24 horas, salgan o no. Un correo que no
+ * sale no gasta el cupo del día (se puede reintentar), pero sin este tope se
+ * podría reintentar sin fin contra el servidor de correo.
+ */
+export const REFERRAL_INVITE_MAX_ATTEMPTS_DAY = 2 * REFERRAL_INVITE_MAX_PER_DAY;
+const HOUR_MS = 3_600_000;
+/** Correos que se mandan a la vez en un mismo envío. */
+const INVITE_BATCH = 5;
 
 /**
  * Referidos: el código de cada empresa, quién recomendó a quién y lo que ven
@@ -38,11 +63,14 @@ import { REFERRAL_SETTINGS_ID, readReferralSettings } from "../billing/referral-
 @Injectable()
 export class ReferralsService {
   private readonly log = new Logger("Referidos");
+  /** Cuándo intentó mandar invitaciones cada empresa (en memoria; ver {@link REFERRAL_INVITE_MAX_ATTEMPTS_DAY}). */
+  private readonly inviteAttempts = new Map<string, number[]>();
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenant: TenantService,
     @Optional() @Inject(BillingService) private readonly billing: BillingService | null = null,
+    @Optional() @Inject(SystemMailer) private readonly mailer: SystemMailer | null = null,
   ) {}
 
   /** El servidor puede ofrecer el programa: la nube con el cobro en línea activo. */
@@ -76,14 +104,18 @@ export class ReferralsService {
     const currency = this.currency();
     const { settings } = await readReferralSettings(this.prisma);
     const offer = { welcomeOfferCents: settings.welcomeCents, rewardCentsPerMonth: settings.rewardCentsPerMonth };
-    if (!this.available()) return { enabled: false, code: null, url: null, currency, ...offer, balanceCents: 0, earnedCents: 0, welcomeCents: 0, referrals: [] };
+    if (!this.available()) {
+      return { enabled: false, code: null, url: null, currency, ...offer, balanceCents: 0, earnedCents: 0, welcomeCents: 0, referrals: [], emailInvites: false, invitesLeftToday: 0, invitesSent: 0 };
+    }
     const orgId = this.tenant.orgId();
     const sum = async (kind: string) => (await this.prisma.billingCredit.aggregate({ where: { orgId, kind }, _sum: { cents: true } }))._sum.cents ?? 0;
-    const [code, balanceCents, earnedCents, welcomeCents, rows] = await Promise.all([
+    const [code, balanceCents, earnedCents, welcomeCents, invitesToday, invitesSent, rows] = await Promise.all([
       settings.enabled ? this.ensureCode(orgId) : null,
       creditBalance(this.prisma, orgId),
       sum("reward"),
       sum("welcome"),
+      this.prisma.referralInvite.count({ where: { orgId, createdAt: { gte: new Date(Date.now() - 24 * HOUR_MS) } } }),
+      this.prisma.referralInvite.count({ where: { orgId } }),
       runUnscoped("referidos: los referidos de una empresa", () =>
         this.prisma.referral.findMany({
           where: { referrerOrgId: orgId },
@@ -116,7 +148,136 @@ export class ReferralsService {
           firstPaidAt: r.firstPaidAt,
         }),
       })),
+      emailInvites: settings.enabled && !!this.mailer?.enabled(),
+      invitesLeftToday: Math.max(0, REFERRAL_INVITE_MAX_PER_DAY - invitesToday),
+      invitesSent,
     };
+  }
+
+  /**
+   * «Invitar»: manda el enlace de la empresa por correo a las direcciones que
+   * escribió un administrador. El correo sale de Driony con un texto fijo, así
+   * que va con freno: a un mismo buzón una empresa lo invita una sola vez (las
+   * variantes con «+etiqueta» o con puntos de Gmail son el mismo buzón: se
+   * apunta su clave, {@link inviteMailboxKey}), nunca a alguien de su propio
+   * equipo, hasta {@link REFERRAL_INVITE_MAX_PER_DAY} cada 24 horas y con un tope
+   * por hora entre todas las empresas. Y a un buzón le llega como mucho una
+   * invitación a Driony cada {@link REFERRAL_INVITE_MAILBOX_DAYS} días, la mande
+   * quien la mande.
+   *
+   * Las invitaciones se apuntan antes de mandar los correos, con el candado de
+   * la empresa (varios envíos a la vez no se saltan el cupo ni escriben dos
+   * veces a la misma dirección), y la que no sale se borra para poder
+   * reintentar. Los intentos, salgan o no, también tienen tope.
+   * No dice si una dirección ya es cliente de Driony: no hace de buscador.
+   */
+  async invite(input: ReferralInviteInput, userId: string): Promise<ReferralInviteResultDto> {
+    const settings = this.available() ? await this.on() : null;
+    if (!settings) throw new BadRequestException("El programa de recomendaciones no está activo.");
+    const mailer = this.mailer;
+    if (!mailer?.enabled()) throw new BadRequestException("Este servidor no manda correos: comparte tu enlace.");
+
+    const orgId = this.tenant.orgId();
+    const emails = [...new Set(input.emails.map((e) => e.trim().toLowerCase()))];
+    const keyOf = new Map(emails.map((email) => [email, inviteMailboxKey(email)]));
+    const keys = [...new Set(keyOf.values())];
+    const now = Date.now();
+    const [inviter, org, team, lastHour, lately] = await Promise.all([
+      this.prisma.user.findFirst({ where: { id: userId, orgId }, select: { id: true } }),
+      runUnscoped("referidos: el nombre de quien invita", () => this.prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } })),
+      this.prisma.user.findMany({ where: { orgId }, select: { email: true } }),
+      runUnscoped("referidos: invitaciones de todas las empresas en la última hora", () =>
+        this.prisma.referralInvite.count({ where: { createdAt: { gte: new Date(now - HOUR_MS) } } }),
+      ),
+      // Solo si a esos buzones les escribió OTRA empresa hace poco: un sí o un no, sin decir cuál.
+      runUnscoped("referidos: buzones a los que otra empresa escribió hace poco", () =>
+        this.prisma.referralInvite.findMany({
+          where: { email: { in: keys }, orgId: { not: orgId }, createdAt: { gte: new Date(now - REFERRAL_INVITE_MAILBOX_DAYS * 24 * HOUR_MS) } },
+          select: { email: true },
+        }),
+      ),
+    ]);
+    if (!inviter || !org) throw new NotFoundException("Usuario no encontrado");
+    if (lastHour >= REFERRAL_INVITE_MAX_ALL_HOUR) {
+      throw new HttpException("Hay demasiadas invitaciones en este momento. Inténtalo en un rato o comparte tu enlace.", HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const url = this.link(await this.ensureCode(orgId));
+
+    // Apartar las invitaciones con el candado de la empresa: leer el cupo y
+    // apuntarlas son dos pasos, y sin candado varios envíos a la vez leerían
+    // el mismo cupo y saldrían todos.
+    const ownTeam = new Set(team.map((u) => inviteMailboxKey(u.email)));
+    const recent = new Set(lately.map((i) => i.email));
+    const why = new Map<string, ReferralInviteSkip>();
+    const { toSend, today } = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`referral-invites:${orgId}`}))`;
+      const invited = await tx.referralInvite.findMany({ where: { orgId, email: { in: keys } }, select: { email: true } });
+      const today = await tx.referralInvite.count({ where: { orgId, createdAt: { gte: new Date(now - 24 * HOUR_MS) } } });
+      const already = new Set(invited.map((i) => i.email));
+      const toSend: string[] = [];
+      let left = Math.max(0, Math.min(REFERRAL_INVITE_MAX_PER_DAY - today, REFERRAL_INVITE_MAX_ALL_HOUR - lastHour));
+      for (const email of emails) {
+        const key = keyOf.get(email)!;
+        if (ownTeam.has(key)) why.set(email, "team");
+        else if (already.has(key)) why.set(email, "already");
+        else if (recent.has(key)) why.set(email, "recent");
+        else if (left <= 0) why.set(email, "limit");
+        else {
+          toSend.push(email);
+          already.add(key); // otra variante del mismo buzón en este mismo envío
+          left--;
+        }
+      }
+      if (toSend.length && !this.takeInviteAttempts(orgId, toSend.length, now)) {
+        throw new HttpException("Demasiados intentos de invitación por hoy. Comparte tu enlace o inténtalo mañana.", HttpStatus.TOO_MANY_REQUESTS);
+      }
+      // Se apunta el buzón, no la variante escrita; el correo va a la dirección tal como se escribió.
+      if (toSend.length) await tx.referralInvite.createMany({ data: toSend.map((email) => ({ orgId, email: keyOf.get(email)!, sentById: userId })) });
+      return { toSend, today };
+    });
+
+    const mail = referralInviteEmail(input.locale ?? "es", {
+      orgName: org.name,
+      url,
+      welcome: formatCents(settings.welcomeCents, this.currency()),
+    });
+    const failed: string[] = [];
+    const sendOne = async (email: string): Promise<void> => {
+      try {
+        await mailer.send({ to: email, ...mail });
+      } catch (e) {
+        this.log.warn(`No se pudo enviar una invitación: ${(e as Error).message}`);
+        failed.push(email);
+        why.set(email, "failed");
+      }
+    };
+    for (let i = 0; i < toSend.length; i += INVITE_BATCH) {
+      await Promise.all(toSend.slice(i, i + INVITE_BATCH).map(sendOne));
+    }
+    // La que no salió se desapunta: no gasta cupo y se puede reintentar.
+    if (failed.length) {
+      await this.prisma.referralInvite.deleteMany({ where: { orgId, email: { in: failed.map((email) => keyOf.get(email)!) } } }).catch((e) => this.log.warn(`No se pudo desapuntar una invitación fallida: ${(e as Error).message}`));
+    }
+
+    const sent = toSend.filter((email) => !why.has(email));
+    if (sent.length) this.log.log(`Invitaciones por correo: ${sent.length} de la empresa ${orgId}`);
+    return {
+      sent,
+      skipped: emails.filter((email) => why.has(email)).map((email) => ({ email, reason: why.get(email)! })),
+      leftToday: Math.max(0, REFERRAL_INVITE_MAX_PER_DAY - today - sent.length),
+    };
+  }
+
+  /** Apunta `n` intentos de envío de la empresa si le caben en las últimas 24 horas. */
+  private takeInviteAttempts(orgId: string, n: number, now: number): boolean {
+    if (this.inviteAttempts.size > 5_000) {
+      for (const [k, list] of this.inviteAttempts) if (!list.some((t) => now - t < 24 * HOUR_MS)) this.inviteAttempts.delete(k);
+    }
+    const recent = (this.inviteAttempts.get(orgId) ?? []).filter((t) => now - t < 24 * HOUR_MS);
+    const fits = recent.length + n <= REFERRAL_INVITE_MAX_ATTEMPTS_DAY;
+    if (fits) for (let i = 0; i < n; i++) recent.push(now);
+    this.inviteAttempts.set(orgId, recent);
+    return fits;
   }
 
   /**
@@ -292,8 +453,9 @@ export class ReferralsService {
         select: { referralCode: true, referredBy: { select: { byOperator: true, referrer: { select: { id: true, name: true } } } } },
       });
       if (!org) throw new NotFoundException("Empresa no encontrada");
-      const [referredCount, balanceCents, rows] = await Promise.all([
+      const [referredCount, invitesSent, balanceCents, rows] = await Promise.all([
         this.prisma.referral.count({ where: { referrerOrgId: orgId } }),
+        this.prisma.referralInvite.count({ where: { orgId } }),
         creditBalance(this.prisma, orgId),
         this.prisma.billingCredit.findMany({ where: { orgId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }),
       ]);
@@ -311,6 +473,7 @@ export class ReferralsService {
         url: org.referralCode ? this.link(org.referralCode) : null,
         referredBy: org.referredBy ? { id: org.referredBy.referrer.id, name: org.referredBy.referrer.name, byOperator: !!org.referredBy.byOperator } : null,
         referredCount,
+        invitesSent,
         balanceCents,
         currency: this.currency(),
         movements: rows.map((r) => ({

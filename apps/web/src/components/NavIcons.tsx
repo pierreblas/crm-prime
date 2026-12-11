@@ -20,6 +20,7 @@ export type IconName =
   | "clock"
   | "globe"
   | "user"
+  | "userPlus"
   | "jump"
   | "play"
   | "tag"
@@ -337,6 +338,15 @@ export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) 
         <svg {...p}>
           <circle cx="12" cy="8" r="4" />
           <path d="M4 21a8 8 0 0 1 16 0" />
+        </svg>
+      );
+    case "userPlus":
+      return (
+        <svg {...p}>
+          <circle cx="9" cy="8" r="4" />
+          <path d="M2 21a7 7 0 0 1 14 0" />
+          <path d="M19 8v6" />
+          <path d="M22 11h-6" />
         </svg>
       );
     case "jump":

@@ -2331,6 +2331,17 @@ export async function fetchReferralState(): Promise<import("@crm/shared").Referr
   return res.json();
 }
 
+/** «Invitar»: Driony manda el enlace de la empresa por correo a esas direcciones. */
+export async function sendReferralInvites(input: import("@crm/shared").ReferralInviteInput): Promise<import("@crm/shared").ReferralInviteResultDto> {
+  const res = await bffFetch("/api/bff/referrals/invites", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron enviar las invitaciones. Inténtalo de nuevo."));
+  return res.json();
+}
+
 export async function fetchBillingPayment(id: string): Promise<BillingPaymentDto> {
   const res = await bffFetch(`/api/bff/billing/payments/${encodeURIComponent(id)}`);
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo consultar el pago"));

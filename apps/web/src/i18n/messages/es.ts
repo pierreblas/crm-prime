@@ -52,6 +52,8 @@ export const es: Messages = {
     language: "Idioma",
     gettingStarted: "Primeros pasos",
     dashboard: "Panel",
+    invite: "Invitar",
+    inviteHint: "Recomienda Driony y gana saldo para tu plan",
     help: "Ayuda",
     helpTour: "Tour de esta pantalla",
     helpVideos: "Tutoriales en video",

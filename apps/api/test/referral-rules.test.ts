@@ -12,9 +12,12 @@ import {
   REFERRAL_CODE_ALPHABET,
   adjustCreditSchema,
   applyCredit,
+  inviteMailboxKey,
   newReferralCode,
   normalizeReferralCode,
+  parseInviteEmails,
   parseReferralSettings,
+  referralInviteSchema,
   referralRewardCents,
   referralSettingsSchema,
   referralStatus,
@@ -123,4 +126,60 @@ test("un pedido de pago puede decir el importe que se le mostró: entero y nunca
   assert.equal(startCheckoutSchema.safeParse({ ...pedido, expectedChargeCents: 0 }).success, true, "cero: lo cubre el saldo");
   assert.equal(startCheckoutSchema.safeParse({ ...pedido, expectedChargeCents: -1 }).success, false);
   assert.equal(startCheckoutSchema.safeParse({ ...pedido, expectedChargeCents: 34.5 }).success, false);
+});
+
+// ── Invitar por correo ──────────────────────────────────────
+
+test("parseInviteEmails: separa por comas, punto y coma, tabuladores, espacios o saltos; en minúsculas y sin repetir", () => {
+  const r = parseInviteEmails("Ana@Clinica.test, luis@estudio.test;\tmaria@tienda.test\n luis@estudio.test  pedro@taller.test");
+  assert.deepEqual(r, { valid: ["ana@clinica.test", "luis@estudio.test", "maria@tienda.test", "pedro@taller.test"], invalid: [] });
+});
+
+test("parseInviteEmails: pegado desde la libreta de contactos, se queda con la dirección y no con el nombre", () => {
+  const r = parseInviteEmails("Ana Ruiz <ana@clinica.test>, \"Luis Rojas\" <LUIS@estudio.test>");
+  assert.deepEqual(r, { valid: ["ana@clinica.test", "luis@estudio.test"], invalid: [] });
+});
+
+test("parseInviteEmails: lo que no es un correo se devuelve aparte, tal como se escribió, y lo vacío no cuenta", () => {
+  const r = parseInviteEmails(" ana@clinica.test, luis@, @estudio.test, sin-arroba, a@b, dos@@x.test, ana@clinica.test ,, ");
+  assert.deepEqual(r.valid, ["ana@clinica.test"]);
+  assert.deepEqual(r.invalid, ["luis@", "@estudio.test", "sin-arroba", "a@b", "dos@@x.test"]);
+  assert.deepEqual(parseInviteEmails("  \n , ; "), { valid: [], invalid: [] });
+  assert.deepEqual(parseInviteEmails(`${"x".repeat(250)}@larga.test`).valid, [], "una dirección imposible de larga no es válida");
+});
+
+test("parseInviteEmails: lo que da por válido lo acepta también la API, y lo que la API rechazaría no pasa", () => {
+  const r = parseInviteEmails("ok+etiqueta@x.test, a..b@x.test, .a@x.test, josé@x.test, a@-x.test, Nombre.Apellido@sub.dominio.test, a@x.test.");
+  assert.deepEqual(r.valid, ["ok+etiqueta@x.test", "nombre.apellido@sub.dominio.test"]);
+  assert.deepEqual(r.invalid, ["a..b@x.test", ".a@x.test", "josé@x.test", "a@-x.test", "a@x.test."]);
+  assert.equal(referralInviteSchema.safeParse({ emails: r.valid }).success, true);
+  for (const raro of r.invalid) assert.equal(referralInviteSchema.safeParse({ emails: [raro] }).success, false, raro);
+});
+
+test("parseInviteEmails: una lista pegada de «Nombre <correo>» no pierde direcciones aunque venga sin comas", () => {
+  assert.deepEqual(parseInviteEmails("Ana Ruiz <ana@clinica.test> Luis Rojas <luis@estudio.test>"), { valid: ["ana@clinica.test", "luis@estudio.test"], invalid: [] });
+  assert.deepEqual(parseInviteEmails("Ana Ruiz <ana@clinica.test>\nLuis Rojas <luis@estudio.test>\n"), { valid: ["ana@clinica.test", "luis@estudio.test"], invalid: [] });
+  assert.deepEqual(parseInviteEmails("Ruiz, Ana <ana@clinica.test>"), { valid: ["ana@clinica.test"], invalid: [] }, "el nombre con coma no bloquea el envío");
+  assert.deepEqual(parseInviteEmails("maria@tienda.test <luis@estudio.test>"), { valid: ["maria@tienda.test", "luis@estudio.test"], invalid: [] }, "la suelta tampoco se pierde");
+  assert.deepEqual(parseInviteEmails("Ana <ana@>, luis@"), { valid: [], invalid: ["ana@", "luis@"] }, "lo que lleva arroba y no es un correo sí se avisa");
+});
+
+test("inviteMailboxKey: las variantes que llegan al mismo buzón dan la misma clave", () => {
+  assert.equal(inviteMailboxKey("Ana+Promo@Clinica.test"), "ana@clinica.test");
+  assert.equal(inviteMailboxKey("ana.ruiz@clinica.test"), "ana.ruiz@clinica.test", "fuera de Gmail los puntos cuentan");
+  for (const variante of ["victima@gmail.com", "v.i.c.tima@gmail.com", "Victima+1@Gmail.com", "vic.tima+otra+mas@googlemail.com"]) {
+    assert.equal(inviteMailboxKey(variante), "victima@gmail.com", variante);
+  }
+  assert.equal(inviteMailboxKey("+solo@x.test"), "+solo@x.test", "sin nombre antes del + no se toca");
+});
+
+test("referralInviteSchema: de 1 a 10 correos válidos, en minúsculas, y el idioma del correo", () => {
+  const ok = referralInviteSchema.parse({ emails: [" Ana@Clinica.test "], locale: "en" });
+  assert.deepEqual(ok, { emails: ["ana@clinica.test"], locale: "en" });
+  assert.equal(referralInviteSchema.safeParse({ emails: ["ana@clinica.test"] }).success, true, "sin idioma, en español");
+  assert.equal(referralInviteSchema.safeParse({ emails: [] }).success, false, "sin correos no hay nada que mandar");
+  assert.equal(referralInviteSchema.safeParse({ emails: ["no-es-correo"] }).success, false);
+  assert.equal(referralInviteSchema.safeParse({ emails: Array.from({ length: 11 }, (_, i) => `a${i}@x.test`) }).success, false, "más de 10 por envío");
+  assert.equal(referralInviteSchema.safeParse({ emails: ["ana@clinica.test"], locale: "fr" }).success, false);
+  assert.equal(referralInviteSchema.safeParse({ emails: "ana@clinica.test" }).success, false);
 });
