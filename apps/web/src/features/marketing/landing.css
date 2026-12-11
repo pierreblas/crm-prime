@@ -5014,20 +5014,25 @@
   transform-origin: left;
 }
 
-/* El marco y la grabación */
+/* El escenario y la grabación: el panel flota sobre un degradado de petróleo que se aclara hacia la
+   aguamarina (igual en claro y en oscuro: es una zona de color, como el hero). */
 .ft-screen {
-  max-width: 1000px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: clamp(8px, 1.4vw, 16px);
-  border-radius: 16px;
-  background: var(--surface);
+  padding: clamp(10px, 2.8vw, 36px);
+  border-radius: var(--r-md);
+  background:
+    radial-gradient(70% 90% at 100% 0%, rgb(var(--glow-aqua) / 0.5) 0%, rgb(var(--glow-aqua) / 0) 62%),
+    radial-gradient(60% 80% at 0% 100%, rgb(var(--glow-deep) / 0.85) 0%, rgb(var(--glow-deep) / 0) 70%),
+    linear-gradient(135deg, #17707d 0%, #0e4b57 42%, #0b3a45 100%);
 }
 .ft-video {
   position: relative;
   aspect-ratio: 1920 / 1200;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #06272f;
+  box-shadow: 0 20px 44px -20px rgb(var(--glow-deep) / 0.8);
 }
 .ft-video img,
 .ft-video video {
@@ -5039,7 +5044,7 @@
   object-fit: cover;
 }
 :root[data-theme="light"] .ft-screen {
-  background: #0b3a45;
+  box-shadow: 0 34px 60px -38px rgb(11 58 69 / 0.6);
 }
 .ft-foot {
   display: flex;
@@ -5095,7 +5100,8 @@
     font-size: 14px;
   }
   .ft-screen.is-phone {
-    max-width: 372px;
+    max-width: 380px;
+    padding: 14px;
   }
   .ft-video.is-phone {
     aspect-ratio: 1170 / 1740;
@@ -5106,4 +5112,115 @@
   .ft-caption {
     font-size: 15px;
   }
+}
+
+/* ── Fondos en degradado: landing de anuncios y portada ──────────────────────
+   Pedido del 10-12-2026 («aplicamos degradados, quiero que se vea más moderno»; el fondo niebla liso
+   se veía pálido) y, al día siguiente, «la landing principal también». Los colores planos de las
+   secciones pasan a ser campos de color de la misma paleta: el petróleo se aclara hacia la
+   aguamarina y se hunde hacia el petróleo noche; la niebla se enciende en aguamarina y se apaga en
+   blanco, así las secciones claras se funden entre sí en vez de cortarse en franjas. Sin colores
+   nuevos, sin lima sobre petróleo (se vuelve oliva) y sin halos alrededor de las cosas: el
+   degradado es del fondo. Los titulares siguen sólidos. */
+.lp-ad,
+.lp-home {
+  /* Las luces (r g b): se usan con su opacidad. */
+  --glow-aqua: 134 223 226;
+  --glow-teal: 30 124 138;
+  --glow-deep: 4 28 35;
+  --glow-lime: 226 248 13;
+  /* Las bandas: en oscuro, de petróleo noche al lienzo; en claro, de niebla a blanco. */
+  --wash-a: #06272f;
+  --wash-b: #07303a;
+  --wash-glow: var(--glow-teal);
+  --wash-glow-a: 0.5;
+  --wash-warm: var(--glow-teal);
+  --wash-warm-a: 0.26;
+}
+:root[data-theme="light"] .lp-ad,
+:root[data-theme="light"] .lp-home {
+  --wash-a: #dcebea;
+  --wash-b: #ffffff;
+  --wash-glow: var(--glow-aqua);
+  --wash-glow-a: 0.6;
+  --wash-warm: var(--glow-lime);
+  --wash-warm-a: 0.18;
+}
+
+/* ── Landing de anuncios ── */
+/* El hero: la luz sale de detrás de la foto y la esquina de abajo se hunde. Arriba queda en el
+   petróleo de la cabecera, que va pegada encima. */
+.lp-ad .lp-ad-hero {
+  background:
+    radial-gradient(52% 62% at 78% 62%, rgb(var(--glow-aqua) / 0.3) 0%, rgb(var(--glow-teal) / 0.5) 36%, rgb(var(--glow-teal) / 0) 100%),
+    radial-gradient(42% 52% at 100% 100%, rgb(var(--glow-aqua) / 0.2) 0%, rgb(var(--glow-aqua) / 0) 100%),
+    radial-gradient(58% 70% at 0% 108%, rgb(var(--glow-deep) / 0.95) 0%, rgb(var(--glow-deep) / 0) 72%),
+    #0b3a45;
+}
+
+/* «Todo tu proceso…»: arranca en color bajo el hero y se apaga hacia la sección siguiente. */
+.lp-ad #funciones {
+  background:
+    radial-gradient(50% 38% at 96% 2%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 74%),
+    radial-gradient(38% 30% at 0% 22%, rgb(var(--wash-warm) / var(--wash-warm-a)) 0%, rgb(var(--wash-warm) / 0) 72%),
+    linear-gradient(180deg, var(--wash-a) 0%, color-mix(in srgb, var(--wash-a) 45%, var(--wash-b)) 34%, var(--wash-b) 78%);
+}
+/* «¿Prefieres que lo implementemos…?»: entra y sale en el color de sus vecinas. */
+.lp-ad #implementacion {
+  background:
+    radial-gradient(46% 52% at 90% 40%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 76%),
+    radial-gradient(40% 44% at 4% 72%, rgb(var(--wash-warm) / var(--wash-warm-a)) 0%, rgb(var(--wash-warm) / 0) 72%),
+    linear-gradient(180deg, var(--wash-b) 0%, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 30%, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 70%, var(--wash-b) 100%);
+}
+/* «Pregúntale a Claude»: la luz, detrás de la conversación. */
+.lp-ad #claude {
+  background:
+    radial-gradient(44% 70% at 84% 46%, rgb(var(--glow-teal) / 0.55) 0%, rgb(var(--glow-teal) / 0) 76%),
+    radial-gradient(50% 60% at 0% 100%, rgb(var(--glow-deep) / 0.8) 0%, rgb(var(--glow-deep) / 0) 72%),
+    #0b3a45;
+}
+
+/* ── Portada ── */
+/* El titular: la luz queda detrás de las preguntas de los clientes. Arriba sigue en el petróleo
+   de la cabecera, que va pegada encima. */
+.lp-home .lp-hero__top {
+  background:
+    radial-gradient(48% 72% at 10% 80%, rgb(var(--glow-aqua) / 0.26) 0%, rgb(var(--glow-teal) / 0.5) 40%, rgb(var(--glow-teal) / 0) 100%),
+    #0b3a45;
+}
+/* La demo: la banda arranca en color bajo el titular y se apaga hacia «Qué es ARM». */
+.lp-home .lp-hero__stage {
+  background:
+    radial-gradient(48% 50% at 94% 26%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 74%),
+    linear-gradient(180deg, var(--wash-a) 0%, color-mix(in srgb, var(--wash-a) 45%, var(--wash-b)) 42%, var(--wash-b) 90%);
+}
+/* «Capacidades» es la sección más larga (varias pantallas): las luces miden en píxeles a lo alto
+   para no volverse manchas enormes, y van alternando de lado mientras se baja. */
+.lp-home #capacidades {
+  background:
+    radial-gradient(64% 760px at 100% 440px, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 74%),
+    radial-gradient(58% 1000px at 0% 48%, rgb(var(--wash-glow) / calc(var(--wash-glow-a) * 0.6)) 0%, rgb(var(--wash-glow) / 0) 76%),
+    radial-gradient(60% 900px at 100% calc(100% - 640px), rgb(var(--wash-glow) / calc(var(--wash-glow-a) * 0.6)) 0%, rgb(var(--wash-glow) / 0) 76%),
+    linear-gradient(180deg, var(--wash-b) 0, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 300px, color-mix(in srgb, var(--wash-a) 40%, var(--wash-b)) 30%, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 62%, color-mix(in srgb, var(--wash-a) 55%, var(--wash-b)) calc(100% - 420px), var(--wash-b) 100%);
+}
+/* «Cómo funciona»: entra desde el lienzo y llega encendida al petróleo de «Por qué». */
+.lp-home #como {
+  background:
+    radial-gradient(88% 62% at 74% 106%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 76%),
+    linear-gradient(180deg, var(--wash-b) 0%, color-mix(in srgb, var(--wash-a) 60%, var(--wash-b)) 44%, var(--wash-a) 100%);
+}
+/* «Por qué»: la luz, del lado de las respuestas de Driony. */
+.lp-home #porque {
+  background:
+    radial-gradient(46% 66% at 86% 42%, rgb(var(--glow-teal) / 0.55) 0%, rgb(var(--glow-teal) / 0) 76%),
+    radial-gradient(50% 60% at 0% 100%, rgb(var(--glow-deep) / 0.8) 0%, rgb(var(--glow-deep) / 0) 72%),
+    #0b3a45;
+}
+
+/* El cierre (en las dos): abajo vuelve al petróleo del pie. */
+.lp-ad .lp-end,
+.lp-home .lp-end {
+  background:
+    radial-gradient(40% 50% at 92% 58%, rgb(var(--glow-teal) / 0.5) 0%, rgb(var(--glow-teal) / 0) 76%),
+    #0b3a45;
 }

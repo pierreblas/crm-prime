@@ -187,6 +187,15 @@ menú, ni cabeceras. Solo las siglas (CRM, ARM, IA).
 **La Regla del Titular Sólido.** Se enfatiza con tamaño y con el globo, nunca con degradado ni
 con una palabra de otro color.
 
+**La Regla del Fondo en Degradado.** En las landings (portada y `/empieza`) el fondo de las
+secciones de color no es liso: es un campo de la misma paleta. El petróleo se aclara hacia la
+aguamarina y se hunde hacia el petróleo noche; la niebla se enciende en aguamarina y se apaga en
+blanco, para que las secciones claras se fundan entre sí. El degradado es solo del fondo de la
+sección: tarjetas, botones, globos y titulares siguen sólidos, no hay halos alrededor de las
+cosas y nunca va lima translúcida sobre petróleo (se vuelve oliva). Entre dos fondos con color
+queda una sección lisa para que la página respire. Las fichas son `--glow-*` y `--wash-*` (al
+final de `landing.css`). El panel sigue plano.
+
 **La Regla de la Forma Grande.** Una sola forma enorme por sección, cortada por el borde de la
 ventana o de su bloque: el globo, una letra o un número. Para salir de la columna hasta el
 borde se usa `--edge`; para alinear con la columna desde un bloque a todo el ancho,

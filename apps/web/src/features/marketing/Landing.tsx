@@ -129,7 +129,7 @@ export function Landing() {
   }, []);
 
   return (
-    <div className="lp" id="lp-root" ref={rootRef} lang="es">
+    <div className="lp lp-home" id="lp-root" ref={rootRef} lang="es">
       <a href="#contenido" className="lp-skip">
         Saltar al contenido
       </a>
