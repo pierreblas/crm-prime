@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
-import { Prisma } from "@prisma/client";
+import { Prisma, type ConversionEvent } from "@prisma/client";
 import type {
   ConversionChannel,
   ConversionEventDto,
@@ -12,7 +12,7 @@ import type {
 import { META_FORM_LEAD_EVENT, parseStageConversionEvents, readAdReferral } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
-import { runInOrg } from "../../infra/tenant/tenant.context";
+import { runInOrg, runUnscoped } from "../../infra/tenant/tenant.context";
 import { env } from "../../common/utils/env";
 import { decryptSecret, encryptSecret } from "../../common/utils/secret-box";
 
@@ -47,6 +47,22 @@ interface FormTarget {
   datasetId: string;
   token: string;
 }
+
+/**
+ * Qué pasó al intentar un envío: salió, falló, quedó esperando el valor, no
+ * hacía falta (ya salió, o lo está enviando otro aviso de la misma etapa) o no
+ * había nada que enviar, con el motivo para quien pulsa «Reintentar».
+ */
+type Outcome = "sent" | "failed" | "waiting" | "done" | { skipped: string };
+
+/** Intentos en total antes de dejar un evento en «Falló» para reintentarlo a mano. */
+const MAX_ATTEMPTS = 5;
+/** Cuánto se espera antes de reintentar, según los intentos que ya lleva. */
+const RETRY_AFTER_MS = [5, 30, 120, 360].map((minutes) => minutes * 60_000);
+/** Un «enviando» más viejo que esto es de un proceso que murió a medias. */
+const SENDING_STALE_MS = 10 * 60_000;
+/** Cada cuánto se miran los reintentos pendientes. */
+const RETRY_EVERY_MS = 5 * 60_000;
 
 /** Cómo se presenta Driony a Meta en los eventos de CRM (`lead_event_source`). */
 const CRM_NAME = "Driony";
@@ -94,16 +110,33 @@ export function crmEventBody(e: { eventName: string; eventId: string; leadgenId:
  *    permiso de la app. Se atribuye con el id del lead. Además de las etapas,
  *    sale «Lead» en cuanto entra cada lead: Meta pide todas las etapas, también
  *    la inicial.
+ *
+ * Cada evento sale una sola vez por oportunidad y vía: Meta no quita
+ * duplicados en mensajería, así que el control es nuestro (ver claim). Solo
+ * cuentan el clic y el formulario de ESTA oportunidad: lo anterior al cierre
+ * de la oportunidad previa del contacto fue de aquella (ver countsSince). Lo
+ * que falla se reintenta solo (ver retryDue).
  */
 @Injectable()
-export class ConversionsService {
+export class ConversionsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger("Conversiones");
+  private timer: NodeJS.Timeout | null = null;
   private readonly version = process.env.WHATSAPP_GRAPH_VERSION ?? "v24.0";
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenant: TenantService,
   ) {}
+
+  onModuleInit(): void {
+    if (env("CONVERSIONS_RETRY") === "off") return;
+    this.timer = setInterval(() => void this.retryDue(), RETRY_EVERY_MS);
+    this.timer.unref();
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
 
   /** Base de la Graph API (sustituible en pruebas). */
   private graph(path: string): string {
@@ -153,7 +186,7 @@ export class ConversionsService {
         (e): ConversionEventDto => ({
           id: e.id,
           eventName: e.eventName,
-          status: e.status === "sent" || e.status === "waiting" ? e.status : "failed",
+          status: e.status === "sent" || e.status === "waiting" || e.status === "sending" ? e.status : "failed",
           value: e.value == null ? null : Number(e.value),
           currency: e.currency,
           error: e.error,
@@ -263,7 +296,7 @@ export class ConversionsService {
     if (!e.orgId) return;
     try {
       await runInOrg(e.orgId, async () => {
-        const target = await this.formTarget(e.contactId, e);
+        const target = await this.formTarget(null, e.contactId, null, e);
         if (target) await this.sendForm(null, e.contactId, { eventName: META_FORM_LEAD_EVENT, withValue: false }, target);
       });
     } catch (err) {
@@ -271,7 +304,11 @@ export class ConversionsService {
     }
   }
 
-  /** La oportunidad ya tiene valor: salen las compras que lo esperaban. */
+  /**
+   * La oportunidad ya tiene valor: salen las compras que lo esperaban, si
+   * sigue en una etapa que avisa de la compra. Una que salió de ahí (o se
+   * descartó) no vendió nada: deja de esperar y Meta no se entera.
+   */
   @OnEvent("deal.value_changed", { async: true })
   async onValue(e: { orgId: string | null; dealId: string }): Promise<void> {
     if (!e.orgId) return;
@@ -279,46 +316,145 @@ export class ConversionsService {
       await runInOrg(e.orgId, async () => {
         const waiting = await this.prisma.conversionEvent.findMany({ where: { dealId: e.dealId, status: "waiting" } });
         // Solo espera valor la vía de WhatsApp (Meta lo exige en sus compras).
-        for (const ev of waiting) if (ev.dealId) await this.send(ev.dealId, ev.contactId, { eventName: ev.eventName, withValue: true });
+        for (const ev of waiting) {
+          if (!ev.dealId) continue;
+          const why = await this.notApplicable(ev.dealId, ev.eventName);
+          if (why) {
+            await this.prisma.conversionEvent.deleteMany({ where: { id: ev.id, status: "waiting" } });
+            this.logger.log(`${ev.eventName} deja de esperar el valor de la oportunidad ${ev.dealId}: ${why}`);
+            continue;
+          }
+          await this.send(ev.dealId, ev.contactId, { eventName: ev.eventName, withValue: true });
+        }
       });
     } catch (err) {
       this.logger.error(`Conversión de la oportunidad ${e.dealId}: ${(err as Error).message}`);
     }
   }
 
-  /** Reintenta un evento que falló. */
+  /** Reintenta a mano un evento que falló. Si no hay nada que enviar, dice por qué. */
   async retry(eventId: string): Promise<ConversionsOverview> {
     const ev = await this.prisma.conversionEvent.findUnique({ where: { id: eventId } });
     if (!ev) throw new NotFoundException("Evento no encontrado");
-    const what = { eventName: ev.eventName, withValue: ev.value != null };
-    if (ev.channel === "form") {
-      // Con el mismo lead con el que se intentó, por la página que lo recibió.
-      const page = ev.metaPageId ? await this.prisma.metaPage.findUnique({ where: { id: ev.metaPageId }, select: { pageId: true } }) : null;
-      const target = await this.formTarget(ev.contactId, ev.leadgenId && page ? { leadgenId: ev.leadgenId, pageId: page.pageId } : undefined);
-      if (!target) {
-        throw new BadRequestException("Las conversiones de formularios de esa página están desactivadas o les falta el conjunto de datos: revísalo arriba y vuelve a intentarlo.");
-      }
-      await this.sendForm(ev.dealId, ev.contactId, what, target, { force: true });
-    } else if (ev.dealId) {
-      await this.send(ev.dealId, ev.contactId, what, { force: true });
-    }
+    const outcome = await this.resend(ev);
+    if (typeof outcome === "object") throw new BadRequestException(outcome.skipped);
     return this.overview();
   }
 
   /**
-   * El último clic en un anuncio que trae ctwa_clid, y el número que lo
-   * recibió. Primero en los mensajes (cada clic queda en el mensaje que lo
-   * trajo, también con el chat abierto); si no hay, en las conversaciones
-   * (filas anteriores a guardar el referral por mensaje). Los anuncios de
-   * Estados de WhatsApp no traen ctwa_clid: se saltan y cuenta el anterior.
+   * Reintentos automáticos: lo que falló vuelve a salir solo a los 5 minutos,
+   * a la media hora, a las 2 horas y a las 6; al quinto intento se queda en
+   * «Falló» para reintentarlo a mano. Un «enviando» viejo es de un proceso
+   * que murió a medias: cuenta como un intento fallido. Corre para todas las
+   * empresas, así que abre el contexto de cada una.
+   */
+  async retryDue(now: Date = new Date()): Promise<void> {
+    const ago = (ms: number) => new Date(now.getTime() - ms);
+    let due: ConversionEvent[];
+    try {
+      due = await runUnscoped("reintento de conversiones", async () => {
+        await this.prisma.conversionEvent.updateMany({
+          where: { status: "sending", updatedAt: { lt: ago(SENDING_STALE_MS) } },
+          data: { status: "failed", error: "El envío se interrumpió antes de terminar", attempts: { increment: 1 } },
+        });
+        return this.prisma.conversionEvent.findMany({
+          where: { status: "failed", attempts: { lt: MAX_ATTEMPTS }, updatedAt: { lt: ago(RETRY_AFTER_MS[0]!) } },
+          orderBy: { updatedAt: "asc" },
+          take: 200,
+        });
+      });
+    } catch (e) {
+      this.logger.warn(`Reintento de conversiones: no se pudieron leer los eventos (${(e as Error).message})`);
+      return;
+    }
+    for (const ev of due) {
+      const wait = RETRY_AFTER_MS[Math.min(Math.max(ev.attempts, 1), RETRY_AFTER_MS.length) - 1]!;
+      if (ev.updatedAt.getTime() + wait > now.getTime()) continue;
+      try {
+        await runInOrg(ev.orgId, async () => {
+          const outcome = await this.resend(ev);
+          // Ya no hay nada que enviar (la oportunidad salió de la etapa, el número se apagó…): no se insiste.
+          if (typeof outcome === "object") {
+            await this.prisma.conversionEvent.update({ where: { id: ev.id }, data: { error: outcome.skipped.slice(0, 500), attempts: MAX_ATTEMPTS } });
+          }
+        });
+      } catch (e) {
+        this.logger.error(`Reintento del evento ${ev.id}: ${(e as Error).message}`);
+      }
+    }
+  }
+
+  /** Vuelve a enviar un evento guardado, a mano o en el reintento automático. */
+  private async resend(ev: ConversionEvent): Promise<Outcome> {
+    const what = { eventName: ev.eventName, withValue: ev.value != null };
+    if (ev.dealId) {
+      const why = await this.notApplicable(ev.dealId, ev.eventName);
+      if (why) return { skipped: why };
+    }
+    if (ev.channel === "form") {
+      // Con el mismo lead con el que se intentó, por la página que lo recibió.
+      const page = ev.metaPageId ? await this.prisma.metaPage.findUnique({ where: { id: ev.metaPageId }, select: { pageId: true } }) : null;
+      const target = await this.formTarget(ev.dealId, ev.contactId, null, ev.leadgenId && page ? { leadgenId: ev.leadgenId, pageId: page.pageId } : undefined);
+      if (!target) {
+        return { skipped: "Las conversiones de formularios de esa página están desactivadas o les falta el conjunto de datos: revísalo arriba y vuelve a intentarlo." };
+      }
+      return this.sendForm(ev.dealId, ev.contactId, what, target, { force: true });
+    }
+    if (!ev.dealId) return { skipped: "Este evento no es de ninguna oportunidad." };
+    return this.send(ev.dealId, ev.contactId, what, { force: true });
+  }
+
+  /**
+   * Por qué un evento guardado ya no debe salir, o null si sigue valiendo: la
+   * oportunidad se descartó, o es una compra y ya no está en una etapa que
+   * avise de la compra (la movieron a otra: no se vendió).
+   */
+  private async notApplicable(dealId: string, eventName: string): Promise<string | null> {
+    const deal = await this.prisma.deal.findUnique({ where: { id: dealId }, select: { stageId: true, discardedAt: true } });
+    if (!deal) return "La oportunidad ya no existe.";
+    if (deal.discardedAt) return "La oportunidad está descartada: no se envía nada de ella.";
+    if (eventName !== "Purchase") return null;
+    const stage = await this.prisma.pipelineStage.findUnique({ where: { id: deal.stageId }, select: { conversionEvents: true } });
+    const reports = parseStageConversionEvents(stage?.conversionEvents).some((e) => e.eventName === "Purchase");
+    return reports ? null : "La oportunidad ya no está en una etapa que avise de la compra: no se envía.";
+  }
+
+  /**
+   * Desde cuándo cuentan los clics y los formularios para esta oportunidad:
+   * desde que se cerró (ganada, perdida o descartada) la anterior del
+   * contacto. Lo de antes fue de aquella: un cliente que vuelve meses después
+   * por su cuenta no se le acredita otra vez al anuncio viejo. Null = es su
+   * primera oportunidad, o la anterior seguía abierta: cuenta todo.
+   */
+  private async countsSince(contactId: string, dealId: string, createdAt: Date): Promise<Date | null> {
+    const earlier = await this.prisma.deal.findMany({
+      where: { contactId, id: { not: dealId }, createdAt: { lt: createdAt } },
+      select: { closedAt: true, discardedAt: true },
+    });
+    let since: Date | null = null;
+    for (const d of earlier) {
+      const end = d.closedAt ?? d.discardedAt;
+      if (end && end <= createdAt && (!since || end > since)) since = end;
+    }
+    return since;
+  }
+
+  /**
+   * El último clic en un anuncio que trae ctwa_clid (desde `since`, ver
+   * countsSince), y el número que lo recibió. Primero en los mensajes (cada
+   * clic queda en el mensaje que lo trajo, también con el chat abierto); si no
+   * hay, en las conversaciones (filas anteriores a guardar el referral por
+   * mensaje). Los anuncios de Estados de WhatsApp no traen ctwa_clid: se
+   * saltan y cuenta el anterior.
    *
    * El referral se guarda en camelCase (ctwaClid); readAdReferral acepta
    * también la forma de Meta. Antes se buscaba solo ctwa_clid y ningún chat
    * real lo tenía: las conversiones no salían nunca.
    */
-  private async lastAdClick(contactId: string): Promise<{ clid: string; channelId: string } | null> {
+  private async lastAdClick(contactId: string, since: Date | null): Promise<{ clid: string; channelId: string } | null> {
+    const after = since ? { createdAt: { gt: since } } : {};
     const messages = await this.prisma.message.findMany({
-      where: { conversation: { contactId }, direction: "INBOUND", referral: { not: Prisma.DbNull } },
+      where: { conversation: { contactId }, direction: "INBOUND", referral: { not: Prisma.DbNull }, ...after },
       orderBy: { createdAt: "desc" },
       take: 10,
       select: { referral: true, conversation: { select: { channelId: true } } },
@@ -328,7 +464,7 @@ export class ConversionsService {
       if (clid && m.conversation.channelId) return { clid, channelId: m.conversation.channelId };
     }
     const convos = await this.prisma.conversation.findMany({
-      where: { contactId, referral: { not: Prisma.DbNull } },
+      where: { contactId, referral: { not: Prisma.DbNull }, ...after },
       orderBy: { createdAt: "desc" },
       take: 5,
       select: { referral: true, channelId: true },
@@ -343,7 +479,8 @@ export class ConversionsService {
   /**
    * Todos los eventos configurados en la etapa, en orden; cada uno una sola
    * vez por oportunidad y vía: por el anuncio de WhatsApp del que vino el chat
-   * y por el formulario de Meta que llenó, lo que tenga.
+   * y por el formulario de Meta que llenó, lo que tenga. Lo que esperaba el
+   * valor en la etapa anterior y esta no pide, deja de esperar.
    */
   private async report(dealId: string, contactId: string, stageId: string, lead?: FormLeadRef): Promise<void> {
     const stage = await this.prisma.pipelineStage.findUnique({
@@ -351,28 +488,39 @@ export class ConversionsService {
       select: { conversionEvents: true },
     });
     const events = parseStageConversionEvents(stage?.conversionEvents);
+    await this.prisma.conversionEvent.deleteMany({
+      where: { dealId, status: "waiting", eventName: { notIn: events.map((e) => e.eventName) } },
+    });
     if (!events.length) return;
-    const form = await this.formTarget(contactId, lead);
+    const deal = await this.prisma.deal.findUnique({ where: { id: dealId }, select: { createdAt: true } });
+    const since = deal ? await this.countsSince(contactId, dealId, deal.createdAt) : null;
+    const form = await this.formTarget(dealId, contactId, since, lead);
     for (const ev of events) {
-      await this.send(dealId, contactId, ev);
+      await this.send(dealId, contactId, ev, { since });
       if (form) await this.sendForm(dealId, contactId, ev, form);
     }
   }
 
   /**
-   * El lead de formulario al que se atribuyen las etapas del contacto (el
-   * indicado o, si no, el último que llenó) y el conjunto de datos de su
-   * página. Null si no llenó ninguno, si esa página no tiene las conversiones
-   * activas o si el id no es de Meta (un lead de prueba): Meta lo rechazaría.
+   * El lead de formulario al que se atribuyen las etapas de la oportunidad y
+   * el conjunto de datos de su página. El lead es el indicado; si no, el que
+   * llegó a esta oportunidad; si no, uno del contacto que no abrió ninguna
+   * (la página no crea oportunidades) y llegó desde `since`: así el lead de
+   * otra oportunidad no se le acredita a esta. Null si no hay lead, si esa
+   * página no tiene las conversiones activas o si el id no es de Meta (un
+   * lead de prueba): Meta lo rechazaría.
    */
-  private async formTarget(contactId: string, hint?: FormLeadRef): Promise<FormTarget | null> {
+  private async formTarget(dealId: string | null, contactId: string, since: Date | null, hint?: FormLeadRef): Promise<FormTarget | null> {
+    const pick = { orderBy: { createdAt: "desc" as const }, select: { leadgenId: true, pageId: true } };
     const lead =
       hint ??
-      (await this.prisma.metaLead.findFirst({
-        where: { contactId, status: "PROCESSED" },
-        orderBy: { createdAt: "desc" },
-        select: { leadgenId: true, pageId: true },
-      }));
+      (dealId
+        ? ((await this.prisma.metaLead.findFirst({ where: { dealId, status: "PROCESSED" }, ...pick })) ??
+          (await this.prisma.metaLead.findFirst({
+            where: { contactId, dealId: null, status: "PROCESSED", ...(since ? { createdAt: { gt: since } } : {}) },
+            ...pick,
+          })))
+        : null);
     if (!lead || !/^\d{1,20}$/.test(lead.leadgenId)) return null;
     const page = await this.prisma.metaPage.findUnique({
       where: { pageId: lead.pageId },
@@ -388,6 +536,41 @@ export class ConversionsService {
   }
 
   /**
+   * Se queda con el envío de este evento: la fila pasa a «enviando» y devuelve
+   * su id, o null si otro proceso lo tiene. Meta no quita duplicados en los
+   * eventos de mensajería, así que dos avisos casi a la vez de la misma etapa
+   * no pueden salir los dos: el árbitro es la base (el único por oportunidad,
+   * evento y vía al crear; el estado y la hora de la fila al retomarla).
+   */
+  private async claim(
+    existing: Pick<ConversionEvent, "id" | "status" | "updatedAt"> | null,
+    create: Omit<Prisma.ConversionEventUncheckedCreateInput, "status">,
+  ): Promise<string | null> {
+    if (!existing) {
+      try {
+        return (await this.prisma.conversionEvent.create({ data: { ...create, status: "sending" } })).id;
+      } catch (e) {
+        if ((e as { code?: string }).code === "P2002") return null;
+        throw e;
+      }
+    }
+    if (existing.status === "sending") return null;
+    const taken = await this.prisma.conversionEvent.updateMany({
+      where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt },
+      data: { status: "sending", error: null },
+    });
+    return taken.count === 1 ? existing.id : null;
+  }
+
+  /** Cómo terminó el envío, en su fila. Un fallo cuenta un intento (ver retryDue). */
+  private async settle(id: string, status: "sent" | "failed", data: Prisma.ConversionEventUncheckedUpdateInput): Promise<void> {
+    await this.prisma.conversionEvent.update({
+      where: { id },
+      data: { ...data, status, sentAt: status === "sent" ? new Date() : null, ...(status === "failed" ? { attempts: { increment: 1 } } : {}) },
+    });
+  }
+
+  /**
    * Un evento de un lead de formulario, al conjunto de datos de su página.
    * `dealId` null es el «Lead» de llegada, que va por lead y no por
    * oportunidad. A diferencia de WhatsApp, la compra no espera el valor: para
@@ -400,18 +583,29 @@ export class ConversionsService {
     ev: StageConversionEvent,
     target: FormTarget,
     opts: { force?: boolean } = {},
-  ): Promise<void> {
+  ): Promise<Outcome> {
     const eventName = ev.eventName;
     const existing = dealId
       ? await this.prisma.conversionEvent.findUnique({ where: { dealId_eventName_channel: { dealId, eventName, channel: "form" } } })
       : await this.prisma.conversionEvent.findFirst({ where: { dealId: null, channel: "form", eventName, leadgenId: target.leadgenId } });
-    if (existing?.status === "sent" && !opts.force) return; // una vez por oportunidad (o lead) y evento
+    if (existing?.status === "sent" && !opts.force) return "done"; // una vez por oportunidad (o lead) y evento
 
     const wantsValue = !!dealId && (eventName === "Purchase" || ev.withValue);
     const deal = wantsValue ? await this.prisma.deal.findUnique({ where: { id: dealId! }, select: { value: true, currency: true } }) : null;
     const amount = Number(deal?.value ?? 0);
     const value = amount > 0 ? amount : null;
     const currency = value != null ? (deal?.currency ?? "USD") : null;
+
+    const id = await this.claim(existing, {
+      orgId: this.tenant.orgId(),
+      dealId,
+      contactId,
+      eventName,
+      channel: "form",
+      metaPageId: target.metaPageId,
+      leadgenId: target.leadgenId,
+    });
+    if (!id) return "done"; // otro aviso de la misma etapa lo está enviando
 
     let status: "sent" | "failed" = "failed";
     let error: string | null = null;
@@ -421,7 +615,7 @@ export class ConversionsService {
         headers: { Authorization: `Bearer ${target.token}`, "Content-Type": "application/json" },
         body: crmEventBody({
           eventName,
-          // El mismo id en cada reintento: Meta se queda con uno solo.
+          // El mismo id en cada intento, por si Meta lo usa para no contarlo dos veces.
           eventId: dealId ? `${dealId}:${eventName}` : `lead:${target.leadgenId}`,
           leadgenId: target.leadgenId,
           at: new Date(),
@@ -436,66 +630,63 @@ export class ConversionsService {
       error = (e as Error).message;
     }
 
-    const data = {
-      status,
-      error: error?.slice(0, 500) ?? null,
-      value,
-      currency,
-      metaPageId: target.metaPageId,
-      leadgenId: target.leadgenId,
-      sentAt: status === "sent" ? new Date() : null,
-    };
-    const create = { orgId: this.tenant.orgId(), dealId, contactId, eventName, channel: "form", ...data };
-    if (dealId) {
-      await this.prisma.conversionEvent.upsert({ where: { dealId_eventName_channel: { dealId, eventName, channel: "form" } }, create, update: data });
-    } else if (existing) {
-      await this.prisma.conversionEvent.update({ where: { id: existing.id }, data });
-    } else {
-      await this.prisma.conversionEvent.create({ data: create });
-    }
+    await this.settle(id, status, { error: error?.slice(0, 500) ?? null, value, currency, metaPageId: target.metaPageId, leadgenId: target.leadgenId });
     const whose = dealId ? `oportunidad ${dealId}` : `lead ${target.leadgenId}`;
     if (status === "sent") this.logger.log(`${eventName} enviado a Meta por formulario (${whose})`);
     else this.logger.warn(`${eventName} no se pudo enviar a Meta por formulario (${whose}): ${error}`);
+    return status;
   }
 
+  /** Un evento por el anuncio de clic a WhatsApp del que vino la oportunidad, al dataset del número que recibió el clic. */
   private async send(
     dealId: string,
     contactId: string,
     ev: StageConversionEvent,
-    opts: { force?: boolean } = {},
-  ): Promise<void> {
+    // `since`: desde cuándo cuentan los clics (countsSince), si quien llama ya lo calculó.
+    opts: { force?: boolean; since?: Date | null } = {},
+  ): Promise<Outcome> {
     const eventName = ev.eventName;
-    const fromAd = await this.lastAdClick(contactId);
-    if (!fromAd) return; // no vino de un anuncio: nada que atribuir
-    const { clid } = fromAd;
+    const deal = await this.prisma.deal.findUnique({ where: { id: dealId }, select: { value: true, currency: true, createdAt: true } });
+    if (!deal) return { skipped: "La oportunidad ya no existe." };
+    const since = opts.since !== undefined ? opts.since : await this.countsSince(contactId, dealId, deal.createdAt);
+    const fromAd = await this.lastAdClick(contactId, since);
+    // No vino de un anuncio (o el clic fue de una oportunidad anterior): nada que atribuir.
+    if (!fromAd) return { skipped: "Esta oportunidad no tiene un clic de anuncio de WhatsApp al que atribuir el evento." };
 
     const conn = await this.prisma.whatsappConnection.findUnique({ where: { id: fromAd.channelId } });
-    if (!conn?.capiEnabled || !conn.capiDatasetId || !conn.wabaId || !conn.accessToken) return;
+    if (!conn?.capiEnabled || !conn.capiDatasetId || !conn.wabaId || !conn.accessToken) {
+      return { skipped: "Las conversiones de ese número están desactivadas o incompletas: actívalas arriba y vuelve a intentarlo." };
+    }
 
-    const existing = await this.prisma.conversionEvent.findUnique({ where: { dealId_eventName_channel: { dealId, eventName, channel: "whatsapp" } } });
-    if (existing?.status === "sent" && !opts.force) return; // una vez por oportunidad y evento
+    const where = { dealId_eventName_channel: { dealId, eventName, channel: "whatsapp" } };
+    const existing = await this.prisma.conversionEvent.findUnique({ where });
+    if (existing?.status === "sent" && !opts.force) return "done"; // una vez por oportunidad y evento
 
-    // Purchase lleva valor y moneda siempre (Meta los exige); el resto, si se pidió.
-    const withValue = eventName === "Purchase" || ev.withValue;
-    const deal = withValue
-      ? await this.prisma.deal.findUnique({ where: { id: dealId }, select: { value: true, currency: true } })
-      : null;
-    const value = withValue ? Number(deal?.value ?? 0) : null;
-    const currency = withValue ? (deal?.currency ?? "USD") : null;
+    // Purchase lleva valor y moneda siempre (Meta los exige); el resto, si se
+    // pidió y la oportunidad lo tiene. Nunca sale un 0: Meta aprendería que
+    // vale 0 y, como sale una sola vez, ya no se corregiría.
+    const wantsValue = eventName === "Purchase" || ev.withValue;
+    const amount = wantsValue ? Number(deal.value ?? 0) : 0;
+    const value = amount > 0 ? amount : null;
+    const currency = wantsValue ? (deal.currency ?? "USD") : null;
 
-    // Una compra sin valor no se manda: Meta aprendería que vale 0 y, como sale
-    // una sola vez, ya no se corregiría. Queda esperando y sale en cuanto la
-    // oportunidad tenga valor (onValue).
-    if (eventName === "Purchase" && !(value! > 0)) {
+    // Una compra sin valor no se manda: queda esperando y sale en cuanto la
+    // oportunidad tenga valor (onValue), si sigue en la etapa de compra.
+    if (eventName === "Purchase" && value == null) {
+      if (existing?.status === "sending") return "done";
       const waiting = { status: "waiting", error: null, value: null, currency, connectionId: conn.id, sentAt: null };
       await this.prisma.conversionEvent.upsert({
-        where: { dealId_eventName_channel: { dealId, eventName, channel: "whatsapp" } },
+        where,
         create: { orgId: this.tenant.orgId(), dealId, contactId, eventName, ...waiting },
         update: waiting,
       });
       this.logger.log(`${eventName} espera el valor de la oportunidad ${dealId}`);
-      return;
+      return "waiting";
     }
+
+    const id = await this.claim(existing, { orgId: this.tenant.orgId(), dealId, contactId, eventName, channel: "whatsapp", connectionId: conn.id });
+    if (!id) return "done"; // otro aviso de la misma etapa lo está enviando
+
     const payload = {
       data: [
         {
@@ -503,8 +694,8 @@ export class ConversionsService {
           event_time: Math.floor(Date.now() / 1000),
           action_source: "business_messaging",
           messaging_channel: "whatsapp",
-          user_data: { whatsapp_business_account_id: conn.wabaId, ctwa_clid: clid },
-          ...(withValue ? { custom_data: { currency, value } } : {}),
+          user_data: { whatsapp_business_account_id: conn.wabaId, ctwa_clid: fromAd.clid },
+          ...(value != null ? { custom_data: { currency, value } } : {}),
         },
       ],
     };
@@ -524,20 +715,9 @@ export class ConversionsService {
       error = (e as Error).message;
     }
 
-    const data = {
-      status,
-      error,
-      value,
-      currency,
-      connectionId: conn.id,
-      sentAt: status === "sent" ? new Date() : null,
-    };
-    await this.prisma.conversionEvent.upsert({
-      where: { dealId_eventName_channel: { dealId, eventName, channel: "whatsapp" } },
-      create: { orgId: this.tenant.orgId(), dealId, contactId, eventName, ...data },
-      update: data,
-    });
+    await this.settle(id, status, { error: error?.slice(0, 500) ?? null, value, currency, connectionId: conn.id });
     if (status === "sent") this.logger.log(`${eventName} enviado a Meta (oportunidad ${dealId})`);
     else this.logger.warn(`${eventName} no se pudo enviar a Meta (oportunidad ${dealId}): ${error}`);
+    return status;
   }
 }

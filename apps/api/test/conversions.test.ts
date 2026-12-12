@@ -22,37 +22,98 @@ type FormPage = { id: string; pageId: string; name: string; capiEnabled: boolean
 const LEAD_ID = "12345678901234567";
 const pageOn = (): FormPage => ({ id: "mp1", pageId: "p1", name: "Mi página", capiEnabled: true, capiDatasetId: "777000111", capiTokenEnc: encryptSecret("token-del-conjunto-de-datos") });
 
+/** Una oportunidad de la base simulada. Sin fechas es «la primera del contacto, abierta». */
+type DealRow = { value: number | null; currency: string; stageId?: string; createdAt?: Date; closedAt?: Date | null; discardedAt?: Date | null };
+type Click = { referral: Ref; channelId: string | null; at?: Date };
+
+/** ¿Cumple la fila este `where` de Prisma? Solo las formas que usa el servicio. */
+function matches(row: Row, where: Record<string, unknown> | undefined): boolean {
+  const same = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : (a ?? null) === (b ?? null));
+  return Object.entries(where ?? {}).every(([k, want]) => {
+    const got = row[k];
+    if (want === null || typeof want !== "object" || want instanceof Date) return same(got, want);
+    const w = want as { not?: unknown; in?: unknown[]; notIn?: unknown[]; lt?: Date | number; gt?: Date | number };
+    if ("not" in w && same(got, w.not)) return false;
+    if (w.in && !w.in.some((x) => same(got, x))) return false;
+    if (w.notIn && w.notIn.some((x) => same(got, x))) return false;
+    if (w.lt !== undefined && !((got as Date | number) < w.lt)) return false;
+    if (w.gt !== undefined && !((got as Date | number) > w.gt)) return false;
+    return true;
+  });
+}
+
 function setup(opts: {
-  messages?: { referral: Ref; channelId: string | null }[];
-  conversations?: { referral: Ref; channelId: string | null }[];
+  messages?: Click[];
+  conversations?: Click[];
+  /** Los eventos de cualquier etapa que no esté en `stages`. */
   events?: { eventName: string; withValue?: boolean }[];
-  deal?: { value: number | null; currency: string };
-  /** El último lead de formulario del contacto, si llenó alguno. */
-  lead?: { leadgenId: string; pageId: string } | null;
+  /** Eventos por etapa, para las pruebas que mueven la oportunidad. */
+  stages?: Record<string, { eventName: string; withValue?: boolean }[]>;
+  /** La oportunidad «d1». */
+  deal?: DealRow;
+  /** Más oportunidades del mismo contacto, por id. */
+  deals?: Record<string, DealRow>;
+  /** El lead de formulario: llegó a «d1» si no se dice otra; `dealId: null` = su página no abre oportunidades. */
+  lead?: { leadgenId: string; pageId: string; dealId?: string | null; at?: Date } | null;
   /** La página de ese lead. */
   page?: FormPage | null;
+  /** El número de WhatsApp que recibió el clic. */
+  connection?: Partial<{ capiEnabled: boolean; capiDatasetId: string | null }>;
 }) {
   const saved: Row[] = [];
-  // Una fila por oportunidad, evento y vía, como la base (único por dealId + eventName + channel).
-  const rows = new Map<string, Row>();
-  // «Lead» al llegar un lead de formulario: sin oportunidad, una fila por lead.
-  const leadRows: Row[] = [];
-  const deal = opts.deal ?? { value: 0, currency: "USD" };
+  // Todas las filas de conversion_events: una por oportunidad, evento y vía (único en la base), más
+  // el «Lead» de cada lead de formulario recién llegado, que va sin oportunidad.
+  const all: Row[] = [];
+  const deal: DealRow = opts.deal ?? { value: 0, currency: "USD" };
+  const deals: Record<string, DealRow> = { d1: deal, ...opts.deals };
   const page = opts.page ?? null;
+  const connection = { ...opts.connection };
   let seq = 0;
   // La vía por defecto es WhatsApp, como la columna: las filas de antes no la llevan.
-  const keyOf = (k: { eventName: string; channel?: string }) => ((k.channel ?? "whatsapp") === "whatsapp" ? k.eventName : `${k.channel}:${k.eventName}`);
+  const keyOf = (k: { dealId?: unknown; eventName?: unknown; channel?: unknown }) =>
+    `${k.dealId && k.dealId !== "d1" ? `${String(k.dealId)}/` : ""}${(k.channel ?? "whatsapp") === "whatsapp" ? String(k.eventName) : `${String(k.channel)}:${String(k.eventName)}`}`;
+  const byKey = (k: { dealId?: unknown; eventName?: unknown; channel?: unknown }) => all.find((r) => r.dealId != null && keyOf(r) === keyOf(k));
+  const write = (row: Row, data: Row): Row => {
+    for (const [k, v] of Object.entries(data)) {
+      const inc = v && typeof v === "object" && !(v instanceof Date) ? (v as { increment?: number }).increment : undefined;
+      row[k] = inc !== undefined ? Number(row[k] ?? 0) + inc : v;
+    }
+    row.updatedAt = new Date();
+    return row;
+  };
+  const insert = (data: Row): Row => {
+    if (data.dealId != null && byKey({ channel: "whatsapp", ...data })) throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+    const now = new Date();
+    const row: Row = { id: `ce${++seq}`, channel: "whatsapp", attempts: 0, createdAt: now, updatedAt: now, ...data };
+    all.push(row);
+    saved.push(row);
+    return row;
+  };
+  const clicks = (list: Click[] | undefined, where: { createdAt?: { gt?: Date } } | undefined) =>
+    (list ?? []).filter((m) => !where?.createdAt?.gt || (m.at ?? new Date()) > where.createdAt.gt);
   const prisma = {
-    pipelineStage: { findUnique: async () => ({ conversionEvents: opts.events ?? [{ eventName: "LeadSubmitted" }] }) },
-    message: {
-      findMany: async () => (opts.messages ?? []).map((m) => ({ referral: m.referral, conversation: { channelId: m.channelId } })),
+    pipelineStage: {
+      findUnique: async ({ where }: { where: { id: string } }) => ({ conversionEvents: opts.stages?.[where.id] ?? opts.events ?? [{ eventName: "LeadSubmitted" }] }),
     },
-    conversation: { findMany: async () => opts.conversations ?? [] },
+    message: {
+      findMany: async ({ where }: { where?: { createdAt?: { gt?: Date } } } = {}) =>
+        clicks(opts.messages, where).map((m) => ({ referral: m.referral, conversation: { channelId: m.channelId } })),
+    },
+    conversation: { findMany: async ({ where }: { where?: { createdAt?: { gt?: Date } } } = {}) => clicks(opts.conversations, where) },
     whatsappConnection: {
-      findUnique: async () => ({ id: "c1", capiEnabled: true, capiDatasetId: "ds1", wabaId: "waba1", accessToken: "tok" }),
+      findUnique: async () => ({ id: "c1", capiEnabled: true, capiDatasetId: "ds1", wabaId: "waba1", accessToken: "tok", ...connection }),
       findMany: async () => [],
     },
-    metaLead: { findFirst: async () => opts.lead ?? null },
+    metaLead: {
+      findFirst: async ({ where }: { where?: { dealId?: string | null; createdAt?: { gt?: Date } } } = {}) => {
+        const lead = opts.lead;
+        if (!lead) return null;
+        const dealId = lead.dealId === undefined ? "d1" : lead.dealId;
+        if (where && "dealId" in where && where.dealId !== dealId) return null;
+        if (where?.createdAt?.gt && !((lead.at ?? new Date()) > where.createdAt.gt)) return null;
+        return lead;
+      },
+    },
     metaPage: {
       findUnique: async ({ where }: { where: { id?: string; pageId?: string } }) =>
         page && (where.id ? where.id === page.id : where.pageId === page.pageId) ? page : null,
@@ -60,41 +121,67 @@ function setup(opts: {
       update: async ({ data }: { data: Partial<FormPage> }) => Object.assign(page!, data),
     },
     conversionEvent: {
-      findUnique: async ({ where }: { where: { id?: string; dealId_eventName_channel?: { eventName: string; channel: string } } }) =>
-        where.id ? ([...rows.values(), ...leadRows].find((r) => r.id === where.id) ?? null) : (rows.get(keyOf(where.dealId_eventName_channel!)) ?? null),
-      findFirst: async ({ where }: { where: { leadgenId?: string; eventName?: string } }) =>
-        leadRows.find((r) => r.leadgenId === where.leadgenId && r.eventName === where.eventName) ?? null,
-      findMany: async ({ where }: { where?: { status?: string } } = {}) =>
-        [...rows.values(), ...leadRows].filter((r) => !where?.status || r.status === where.status),
-      upsert: async (args: { where: { dealId_eventName_channel: { eventName: string; channel: string } }; create: Row; update: Row }) => {
-        const key = keyOf(args.where.dealId_eventName_channel);
-        const row = rows.has(key) ? { ...rows.get(key)!, ...args.update } : { id: `ce${++seq}`, createdAt: new Date(), ...args.create };
-        rows.set(key, row);
-        saved.push(row);
-        return row;
+      findUnique: async ({ where }: { where: { id?: string; dealId_eventName_channel?: { dealId: string; eventName: string; channel: string } } }) =>
+        (where.id ? all.find((r) => r.id === where.id) : byKey(where.dealId_eventName_channel!)) ?? null,
+      findFirst: async ({ where }: { where?: Record<string, unknown> } = {}) => all.find((r) => matches(r, where)) ?? null,
+      findMany: async ({ where }: { where?: Record<string, unknown> } = {}) => all.filter((r) => matches(r, where)),
+      upsert: async (args: { where: { dealId_eventName_channel: { dealId: string; eventName: string; channel: string } }; create: Row; update: Row }) => {
+        const found = byKey(args.where.dealId_eventName_channel);
+        if (!found) return insert(args.create);
+        saved.push(found);
+        return write(found, args.update);
       },
-      create: async ({ data }: { data: Row }) => {
-        const row = { id: `ce${++seq}`, createdAt: new Date(), ...data };
-        leadRows.push(row);
-        saved.push(row);
-        return row;
+      create: async ({ data }: { data: Row }) => insert(data),
+      update: async ({ where, data }: { where: { id: string }; data: Row }) => write(all.find((r) => r.id === where.id)!, data),
+      updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Row }) => {
+        const hit = all.filter((r) => matches(r, where));
+        for (const r of hit) write(r, data);
+        return { count: hit.length };
       },
-      update: async ({ where, data }: { where: { id: string }; data: Row }) => Object.assign(leadRows.find((r) => r.id === where.id)!, data),
+      deleteMany: async ({ where }: { where: Record<string, unknown> }) => {
+        const gone = all.filter((r) => matches(r, where));
+        for (const r of gone) all.splice(all.indexOf(r), 1);
+        return { count: gone.length };
+      },
     },
-    deal: { findUnique: async () => deal },
+    deal: {
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const d = deals[where.id];
+        return d ? { stageId: "st1", createdAt: new Date(0), closedAt: null, discardedAt: null, ...d } : null;
+      },
+      findMany: async ({ where }: { where: { id?: { not?: string }; createdAt?: { lt?: Date } } }) =>
+        Object.entries(deals)
+          .filter(([id, d]) => id !== where.id?.not && (!where.createdAt?.lt || (d.createdAt ?? new Date(0)) < where.createdAt.lt))
+          .map(([, d]) => ({ closedAt: null, discardedAt: null, ...d })),
+    },
   };
   const svc = new ConversionsService(prisma as never, { orgId: () => "o1" } as never);
-  return { svc, saved, rows, leadRows, deal, page };
+  return {
+    svc,
+    saved,
+    /** La fila de un evento: «Purchase» o «form:Purchase» en d1, «d2/Purchase» en otra oportunidad. */
+    rows: { get: (key: string) => all.find((r) => r.dealId != null && keyOf(r) === key) },
+    /** Los «Lead» de llegada, sin oportunidad. */
+    get leadRows() {
+      return all.filter((r) => r.dealId == null);
+    },
+    all,
+    deal,
+    deals,
+    page,
+    connection,
+  };
 }
 
 type Call = { url: string; auth: string | null; raw: string; json: { data: Array<Record<string, any>> } };
 
 /** Lo que salió hacia Meta, con la dirección, el token y el cuerpo tal cual. `respond` decide qué contesta Meta. */
-async function requests(run: () => Promise<unknown>, respond: () => Response = () => new Response(JSON.stringify({ events_received: 1 }), { status: 200 })): Promise<Call[]> {
+async function requests(run: () => Promise<unknown>, respond: () => Response = () => new Response(JSON.stringify({ events_received: 1 }), { status: 200 }), delayMs = 0): Promise<Call[]> {
   const calls: Call[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = (async (url: string, init: { body: string; headers: Record<string, string> }) => {
     calls.push({ url: String(url), auth: init.headers?.Authorization ?? null, raw: init.body, json: JSON.parse(init.body) });
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs)); // la red tarda
     return respond();
   }) as typeof fetch;
   try {
@@ -331,4 +418,212 @@ test("conectar el conjunto de datos guarda el token cifrado y no lo devuelve nun
   assert.equal(off.forms[0]!.enabled, false);
   assert.equal(off.forms[0]!.hasToken, true);
   await assert.rejects(t.svc.enableForm("no-existe", { datasetId: "1" }), /no encontrada/i);
+});
+
+// ── Revisión del 11-12-2026: compras falsas, duplicados, reintentos y a quién se acredita ──
+
+const reportOn = (svc: ConversionsService, dealId: string, stageId: string) =>
+  (svc as unknown as { report: (d: string, c: string, s: string) => Promise<void> }).report(dealId, "ct1", stageId);
+const adClick = (clid: string, at?: Date): Click => ({ referral: { sourceId: "111", ctwaClid: clid }, channelId: "c1", ...(at ? { at } : {}) });
+/** Meta caído. */
+const down = () => new Response(JSON.stringify({ error: { message: "Service temporarily unavailable" } }), { status: 503 });
+const minutes = (n: number) => n * 60_000;
+const wonAndLost = { ganada: [{ eventName: "Purchase", withValue: true }], perdida: [] };
+
+test("una compra que esperaba el valor se cancela cuando la oportunidad sale de la etapa de compra", async () => {
+  const t = setup({ messages: [adClick("clid-1")], stages: wonAndLost, deal: { value: null, currency: "PEN", stageId: "ganada" } });
+  await requests(() => reportOn(t.svc, "d1", "ganada"));
+  assert.equal(t.rows.get("Purchase")?.status, "waiting");
+  // La pasan a Perdida y después alguien escribe un valor.
+  t.deal.stageId = "perdida";
+  await requests(() => reportOn(t.svc, "d1", "perdida"));
+  assert.equal(t.rows.get("Purchase"), undefined, "ya no espera nada");
+  t.deal.value = 900;
+  const calls = await requests(() => t.svc.onValue({ orgId: "o1", dealId: "d1" }));
+  assert.equal(calls.length, 0, "Meta no recibe la compra de una venta que no se cerró");
+});
+
+test("aunque nadie avisara del cambio de etapa, la compra que esperaba no sale si la oportunidad ya no está en una etapa de compra o se descartó", async () => {
+  const moved = setup({ messages: [adClick("clid-1")], stages: wonAndLost, deal: { value: null, currency: "PEN", stageId: "ganada" } });
+  await requests(() => reportOn(moved.svc, "d1", "ganada"));
+  moved.deal.stageId = "perdida"; // movida por un camino que no avisa
+  moved.deal.value = 900;
+  assert.equal((await requests(() => moved.svc.onValue({ orgId: "o1", dealId: "d1" }))).length, 0);
+  assert.equal(moved.rows.get("Purchase"), undefined, "y deja de esperar");
+
+  const discarded = setup({ messages: [adClick("clid-1")], stages: wonAndLost, deal: { value: null, currency: "PEN", stageId: "ganada" } });
+  await requests(() => reportOn(discarded.svc, "d1", "ganada"));
+  discarded.deal.discardedAt = new Date();
+  discarded.deal.value = 900;
+  assert.equal((await requests(() => discarded.svc.onValue({ orgId: "o1", dealId: "d1" }))).length, 0);
+});
+
+test("un evento «con valor» que no es compra sale sin valor si la oportunidad aún no lo tiene, nunca con 0", async () => {
+  const bare = setup({ messages: [adClick("clid-1")], events: [{ eventName: "InitiateCheckout", withValue: true }], deal: { value: null, currency: "PEN" } });
+  const calls = await requests(() => report(bare.svc));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.json.data[0]!.custom_data, undefined, "Meta aprendería que vale 0 y, como sale una vez, no se corregiría");
+  assert.equal(bare.rows.get("InitiateCheckout")?.value, null);
+
+  const valued = setup({ messages: [adClick("clid-1")], events: [{ eventName: "InitiateCheckout", withValue: true }], deal: { value: 80, currency: "PEN" } });
+  assert.deepEqual((await requests(() => report(valued.svc)))[0]!.json.data[0]!.custom_data, { currency: "PEN", value: 80 });
+});
+
+test("dos avisos a la vez de la misma etapa: Meta recibe el evento una sola vez", async () => {
+  const wa = setup({ messages: [adClick("clid-1")] });
+  const calls = await requests(() => Promise.all([report(wa.svc), report(wa.svc)]), undefined, 5);
+  assert.equal(calls.length, 1, "Meta no quita duplicados en WhatsApp: no hay que mandarlos");
+  assert.equal(wa.rows.get("LeadSubmitted")?.status, "sent");
+
+  const form = setup({ lead: { leadgenId: LEAD_ID, pageId: "p1" }, page: pageOn(), events: [{ eventName: "QualifiedLead" }] });
+  assert.equal((await requests(() => Promise.all([report(form.svc), report(form.svc)]), undefined, 5)).length, 1, "y por formulario tampoco");
+  assert.equal(form.rows.get("form:QualifiedLead")?.status, "sent");
+});
+
+test("un envío fallido se reintenta solo, con esperas cada vez más largas, y se rinde al quinto intento", async () => {
+  const t = setup({ messages: [adClick("clid-1")] });
+  await requests(() => report(t.svc), down);
+  const row = t.rows.get("LeadSubmitted")!;
+  assert.equal(row.status, "failed");
+  assert.equal(row.attempts, 1);
+  // Cada intento deja la fila con la hora de ahora: las esperas se cuentan desde aquí.
+  const at = (ms: number) => new Date(Date.now() + ms);
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(4))), down)).length, 0, "aún no toca");
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(6))), down)).length, 1, "a los 5 minutos");
+  assert.equal(row.attempts, 2);
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(29))), down)).length, 0);
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(31))), down)).length, 1, "a la media hora");
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(119))), down)).length, 0);
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(121))), down)).length, 1, "a las 2 horas");
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(361))), down)).length, 1, "a las 6 horas");
+  assert.equal(row.attempts, 5);
+  assert.equal((await requests(() => t.svc.retryDue(at(minutes(60 * 24 * 30))), down)).length, 0, "tras cinco intentos queda en «Falló» para reintentarlo a mano");
+  assert.equal(row.status, "failed");
+});
+
+test("cuando Meta vuelve, el reintento automático lo envía y ya no insiste", async () => {
+  const t = setup({ messages: [adClick("clid-1")] });
+  await requests(() => report(t.svc), down);
+  const soon = new Date(Date.now() + minutes(6));
+  const calls = await requests(() => t.svc.retryDue(soon));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.json.data[0]!.user_data.ctwa_clid, "clid-1");
+  assert.equal(t.rows.get("LeadSubmitted")?.status, "sent");
+  assert.equal((await requests(() => t.svc.retryDue(new Date(Date.now() + minutes(60))))).length, 0);
+});
+
+test("un envío que se quedó a medias (el servidor se reinició) se da por fallido y entra en los reintentos", async () => {
+  const t = setup({ messages: [adClick("clid-1")] });
+  const old = new Date(Date.now() - minutes(11));
+  t.all.push({ id: "x1", orgId: "o1", dealId: "d1", contactId: "ct1", eventName: "LeadSubmitted", channel: "whatsapp", status: "sending", attempts: 0, createdAt: old, updatedAt: old });
+  assert.equal((await requests(() => t.svc.retryDue(new Date()))).length, 0, "primero se da por fallido");
+  assert.equal(t.rows.get("LeadSubmitted")?.status, "failed");
+  assert.equal(t.rows.get("LeadSubmitted")?.attempts, 1);
+  assert.equal((await requests(() => t.svc.retryDue(new Date(Date.now() + minutes(6))))).length, 1, "y luego se reintenta como cualquier otro");
+  assert.equal(t.rows.get("LeadSubmitted")?.status, "sent");
+});
+
+test("no se reintenta sola la compra de una oportunidad que ya no está en etapa de compra, ni nada de una descartada", async () => {
+  const t = setup({ messages: [adClick("clid-1")], stages: wonAndLost, deal: { value: 300, currency: "PEN", stageId: "ganada" } });
+  await requests(() => reportOn(t.svc, "d1", "ganada"), down);
+  assert.equal(t.rows.get("Purchase")?.status, "failed");
+  t.deal.stageId = "perdida";
+  assert.equal((await requests(() => t.svc.retryDue(new Date(Date.now() + minutes(6))))).length, 0);
+  assert.match(String(t.rows.get("Purchase")?.error), /ya no está en una etapa/);
+  assert.equal((await requests(() => t.svc.retryDue(new Date(Date.now() + minutes(60 * 24))))).length, 0, "y no vuelve a intentarlo");
+
+  const gone = setup({ messages: [adClick("clid-1")] });
+  await requests(() => report(gone.svc), down);
+  gone.deal.discardedAt = new Date();
+  assert.equal((await requests(() => gone.svc.retryDue(new Date(Date.now() + minutes(6))))).length, 0);
+});
+
+test("«Reintentar» dice por qué no hay nada que enviar, en vez de callar", async () => {
+  const off = setup({ messages: [adClick("clid-1")] });
+  await requests(() => report(off.svc), down);
+  off.connection.capiEnabled = false;
+  await assert.rejects(off.svc.retry(String(off.rows.get("LeadSubmitted")!.id)), /conversiones de ese número están desactivadas/i);
+
+  const clicks = [adClick("clid-1")];
+  const noClick = setup({ messages: clicks });
+  await requests(() => report(noClick.svc), down);
+  clicks.length = 0;
+  await assert.rejects(noClick.svc.retry(String(noClick.rows.get("LeadSubmitted")!.id)), /no tiene un clic de anuncio/i);
+
+  const lost = setup({ messages: [adClick("clid-1")], stages: wonAndLost, deal: { value: 300, currency: "PEN", stageId: "ganada" } });
+  await requests(() => reportOn(lost.svc, "d1", "ganada"), down);
+  lost.deal.stageId = "perdida";
+  await assert.rejects(lost.svc.retry(String(lost.rows.get("Purchase")!.id)), /ya no está en una etapa/i);
+});
+
+test("el cliente que vuelve con una oportunidad nueva no cuenta contra el anuncio viejo", async () => {
+  const t = setup({
+    messages: [adClick("clid-enero", new Date("2026-01-10T15:00:00Z"))],
+    // La primera nació con ese clic y se cerró; meses después vuelve por su cuenta y se abre otra.
+    deal: { value: 100, currency: "PEN", createdAt: new Date("2026-01-10T15:00:05Z"), closedAt: new Date("2026-01-20T12:00:00Z") },
+    deals: { d2: { value: null, currency: "PEN", createdAt: new Date("2026-06-01T10:00:00Z") } },
+  });
+  assert.equal((await requests(() => reportOn(t.svc, "d2", "st1"))).length, 0, "ese clic fue de la oportunidad anterior");
+  const first = await requests(() => reportOn(t.svc, "d1", "st1"));
+  assert.equal(first.length, 1, "la primera sí lo cuenta: el clic llegó justo antes de crearla");
+  assert.equal(first[0]!.json.data[0]!.user_data.ctwa_clid, "clid-enero");
+});
+
+test("si vuelve por un anuncio nuevo, la oportunidad nueva cuenta ese clic", async () => {
+  const t = setup({
+    messages: [adClick("clid-mayo", new Date("2026-05-31T09:00:00Z")), adClick("clid-enero", new Date("2026-01-10T15:00:00Z"))],
+    deal: { value: 100, currency: "PEN", createdAt: new Date("2026-01-10T15:00:05Z"), closedAt: new Date("2026-01-20T12:00:00Z") },
+    deals: { d2: { value: null, currency: "PEN", createdAt: new Date("2026-05-31T09:00:03Z") } },
+  });
+  const calls = await requests(() => reportOn(t.svc, "d2", "st1"));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.json.data[0]!.user_data.ctwa_clid, "clid-mayo");
+});
+
+test("las etapas de una oportunidad solo se acreditan al formulario que llegó a ella", async () => {
+  const t = setup({
+    lead: { leadgenId: LEAD_ID, pageId: "p1", dealId: "d1" },
+    page: pageOn(),
+    events: [{ eventName: "QualifiedLead" }],
+    deals: { d2: { value: null, currency: "PEN", createdAt: new Date() } },
+  });
+  assert.equal((await requests(() => reportOn(t.svc, "d2", "st1"))).length, 0, "la oportunidad nueva no vino de ese formulario");
+  assert.equal((await requests(() => reportOn(t.svc, "d1", "st1"))).length, 1);
+});
+
+test("mientras un evento se está enviando no aparece como fallido", async () => {
+  const t = setup({});
+  const now = new Date();
+  t.all.push({ id: "x1", orgId: "o1", dealId: "d1", contactId: "ct1", eventName: "LeadSubmitted", channel: "whatsapp", status: "sending", attempts: 0, createdAt: now, updatedAt: now });
+  const overview = await t.svc.overview();
+  assert.equal(overview.events[0]!.status, "sending");
+});
+
+test("un lead cuya página no abre oportunidades cuenta para la que se abre después, no para una posterior a otra ya cerrada", async () => {
+  const lead = { leadgenId: LEAD_ID, pageId: "p1", dealId: null, at: new Date("2026-01-10T15:00:00Z") };
+  // Llenó el formulario, luego escribió por WhatsApp y ahí se abrió su oportunidad.
+  const first = setup({ lead, page: pageOn(), events: [{ eventName: "QualifiedLead" }], deal: { value: null, currency: "PEN", createdAt: new Date("2026-01-10T16:00:00Z") } });
+  assert.equal((await requests(() => report(first.svc))).length, 1);
+
+  // Aquella se cerró; meses después vuelve por su cuenta: ese formulario ya no es de la nueva.
+  const back = setup({
+    lead,
+    page: pageOn(),
+    events: [{ eventName: "QualifiedLead" }],
+    deal: { value: 100, currency: "PEN", createdAt: new Date("2026-01-10T16:00:00Z"), closedAt: new Date("2026-01-20T12:00:00Z") },
+    deals: { d2: { value: null, currency: "PEN", createdAt: new Date("2026-06-01T10:00:00Z") } },
+  });
+  assert.equal((await requests(() => reportOn(back.svc, "d2", "st1"))).length, 0);
+});
+
+test("solo un administrador ve los eventos: llevan nombres y teléfonos de clientes de todo el equipo", async () => {
+  const { ConversionsController } = await import("../src/modules/conversions/conversions.controller");
+  const { RolesGuard } = await import("../src/common/guards/roles.guard");
+  const { ROLES_KEY } = await import("../src/common/decorators/roles.decorator");
+  const guards = (target: object): unknown[] => Reflect.getMetadata("__guards__", target) ?? [];
+  for (const route of ["overview", "enable", "disable", "enableForm", "disableForm", "retry"] as const) {
+    const handler = (ConversionsController.prototype as unknown as Record<string, object>)[route]!;
+    assert.ok([...guards(ConversionsController), ...guards(handler)].includes(RolesGuard), `${route}: sin RolesGuard el rol no se comprueba`);
+    assert.deepEqual(Reflect.getMetadata(ROLES_KEY, handler) ?? Reflect.getMetadata(ROLES_KEY, ConversionsController), ["ADMIN"], route);
+  }
 });

@@ -164,7 +164,10 @@ export function MetaConversionsCard() {
 
       {data && data.events.length > 0 && (
         <>
-          <h4 style={{ margin: "16px 0 8px", fontSize: 13 }}>Últimos eventos enviados</h4>
+          <h4 style={{ margin: "16px 0 4px", fontSize: 13 }}>Últimos eventos enviados</h4>
+          <p style={{ margin: "0 0 8px", fontSize: 12.5, color: "var(--muted)" }} data-conversions-rules>
+            Cada evento sale una sola vez por oportunidad. Si falla, se reintenta solo a los 5 minutos, a la media hora, a las 2 horas y a las 6; después queda en «Falló» y puedes reintentarlo aquí.
+          </p>
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }} data-conversions-events>
               <thead>
@@ -193,9 +196,11 @@ export function MetaConversionsCard() {
                       {e.status === "sent" ? (
                         <span style={{ color: "var(--positive)" }}>Enviado</span>
                       ) : e.status === "waiting" ? (
-                        <span style={{ color: "var(--muted)" }} title="Sale sola en cuanto pongas el valor de la oportunidad">
+                        <span style={{ color: "var(--muted)" }} title="Sale sola en cuanto pongas el valor de la oportunidad, si sigue en la etapa de compra">
                           Espera el valor
                         </span>
+                      ) : e.status === "sending" ? (
+                        <span style={{ color: "var(--muted)" }}>Enviando…</span>
                       ) : (
                         <span style={{ color: "var(--danger)" }} title={e.error ?? undefined}>
                           Falló{" "}

@@ -215,7 +215,7 @@ export function ConversionsEditor({ stage, onChanged }: { stage: StageDto; onCha
             : list.length === 0
               ? "Lo habitual: Lead interesado en la etapa de potenciales y Compra en la ganada. "
               : ""}
-          Solo con las conversiones activadas en{" "}
+          Cada evento sale una sola vez por oportunidad, aunque vuelva a entrar en la etapa. Solo con las conversiones activadas en{" "}
           <a href="/settings?tab=integrations" style={{ color: "var(--accent-text)" }}>Integraciones</a>.
         </span>
       </div>

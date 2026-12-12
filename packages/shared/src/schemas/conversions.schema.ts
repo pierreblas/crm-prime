@@ -156,8 +156,8 @@ export type ConversionEventChannel = (typeof conversionEventChannels)[number];
 export const conversionEventDtoSchema = z.object({
   id: z.string(),
   eventName: z.string(),
-  /** waiting: una compra que espera el valor de la oportunidad para salir. */
-  status: z.enum(["sent", "failed", "waiting"]),
+  /** waiting: una compra que espera el valor de la oportunidad para salir. sending: está saliendo ahora. */
+  status: z.enum(["sent", "failed", "waiting", "sending"]),
   value: z.number().nullable(),
   currency: z.string().nullable(),
   error: z.string().nullable(),

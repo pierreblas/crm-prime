@@ -57,7 +57,15 @@ export interface LeadgenNotification {
  * Al crear el contacto: `silent` = sin plantilla de bienvenida ni flujos (importaciones y reprocesados);
  * `leadgenId` = el lead de Meta del que sale, para devolverle a Meta sus conversiones.
  */
-type ContactOpts = { silent?: boolean; leadgenId?: string };
+type ContactOpts = {
+  silent?: boolean;
+  leadgenId?: string;
+  /**
+   * Con el contacto y la oportunidad ya creados, justo antes de avisar a los
+   * flujos de «lead nuevo» y de enviar la bienvenida: ahí se guarda el lead.
+   */
+  onReady?: (made: { contactId: string; dealId: string | null }) => Promise<void>;
+};
 
 /** La fecha de envío que da Meta («2026-10-01T10:00:00+0000»), como Date; null si no viene o no se entiende. */
 function sentAt(raw: string | null | undefined): Date | null {
@@ -176,17 +184,15 @@ export class MetaLeadService {
       return;
     }
 
-    const { contactId, dealId } = await this.createContact(page, { ...mapped, phone }, formName, ad, detail.formId ?? note.formId ?? null, {
+    // El lead se guarda antes de que arranquen los flujos: uno que mueva la
+    // oportunidad al instante necesita encontrarlo para que esa etapa llegue
+    // a Meta (ConversionsService busca el lead de la oportunidad).
+    const { contactId } = await this.createContact(page, { ...mapped, phone }, formName, ad, detail.formId ?? note.formId ?? null, {
       silent: !!note.backfill,
       leadgenId: note.leadgenId,
+      onReady: (made) =>
+        this.record({ ...note, formId: detail.formId ?? undefined }, page, detail.fields, { status: "PROCESSED", formName, ...ad, ...mapped, phone, ...made }),
     });
-
-    await this.record(
-      { ...note, formId: detail.formId ?? undefined },
-      page,
-      detail.fields,
-      { status: "PROCESSED", formName, ...ad, ...mapped, phone, contactId, dealId },
-    );
     this.logger.log(
       `Lead ${note.leadgenId} → contacto ${contactId} (${page.name})${note.backfill ? " [importado]" : ""}`,
     );
@@ -276,6 +282,7 @@ export class MetaLeadService {
       // No hubo dónde guardarlas (el embudo no tiene etapas): que no se pierdan.
       if (!dealId && Object.keys(split.lead).length) await this.keepOnContact(contactId, split.lead);
     }
+    await opts.onReady?.({ contactId, dealId });
     // Los flujos de «lead nuevo» arrancan con la oportunidad ya en la etapa de
     // su formulario: si la crean ellos, no es otra.
     announce?.();

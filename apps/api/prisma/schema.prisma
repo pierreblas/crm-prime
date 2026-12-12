@@ -2243,7 +2243,9 @@ model ConversionEvent {
   metaPageId   String? // vía «form»: la página cuyo conjunto de datos lo recibió
   leadgenId    String? // vía «form»: el lead de Meta al que se atribuye
   eventName    String // LeadSubmitted | Purchase | … (metaStandardEvents en @crm/shared)
-  status       String // sent | failed | waiting (compra que espera el valor de la oportunidad)
+  status       String // sent | failed | waiting (compra que espera el valor de la oportunidad) | sending (saliendo ahora)
+  // Envíos fallidos que lleva: con 5 deja de reintentarse solo (ConversionsService.retryDue).
+  attempts     Int       @default(0)
   value        Decimal?  @db.Decimal(12, 2)
   currency     String?
   error        String?
@@ -2260,6 +2262,7 @@ model ConversionEvent {
   @@unique([dealId, eventName, channel])
   @@index([orgId, createdAt])
   @@index([leadgenId])
+  @@index([status, updatedAt])
   @@map("conversion_events")
 }
 

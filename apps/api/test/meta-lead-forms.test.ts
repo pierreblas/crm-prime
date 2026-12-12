@@ -60,10 +60,13 @@ function setup(
     createdAt?: Date;
     phone?: string | null;
     error?: string | null;
+    dealId?: string | null;
     adName?: string | null;
     campaignName?: string | null;
     platform?: string | null;
   }> = [];
+  // Lo que había guardado del lead en el momento de avisar a los flujos de «lead nuevo».
+  const atAnnounce: Array<{ status: string; dealId?: string | null }> = [];
   let leadFailures = opts.failLead ?? 0;
   // Lo que llega a LeadService.ingestLead, para ver nombre, teléfono, campos y etiquetas.
   const ingested: Array<{ name?: string; phone: string; source?: string; tags: string[]; fields: Record<string, string> }> = [];
@@ -180,7 +183,15 @@ function setup(
         contact.sourceId = sources.get(input.source)!;
       }
       contact.metadata = { ...contact.metadata, ...input.fields };
-      return { id: "ct1", created: true, ...(o?.hold ? { announce: () => void emitted.push({ name: "lead.created", payload: {} as (typeof emitted)[number]["payload"] }) } : {}) };
+      return { id: "ct1", created: true, ...(o?.hold
+          ? {
+              announce: () => {
+                atAnnounce.push(...recorded.map((r) => ({ status: r.status, dealId: r.dealId })));
+                emitted.push({ name: "lead.created", payload: {} as (typeof emitted)[number]["payload"] });
+              },
+            }
+          : {}),
+      };
     },
   };
   const events = { emit: (name: string, payload: (typeof emitted)[number]["payload"]) => void emitted.push({ name, payload }) };
@@ -188,7 +199,7 @@ function setup(
   const svc = new MetaLeadService(prisma as never, {} as never, graph as never, leads as never, messaging as never, events as never);
   const lead = (extra: Partial<LeadgenNotification> = {}) =>
     svc.processNotification({ leadgenId: `lg${++seq}`, pageId: "p1", formId: opts.formId ?? "f-cursos", ...extra });
-  return { svc, lead, deals, emitted, recorded, contact, sources, ingested, ingestedOpts, welcomes, history };
+  return { svc, lead, deals, emitted, recorded, contact, sources, ingested, ingestedOpts, welcomes, history, atAnnounce };
 }
 
 const PAGE = { orgId: "org1", pageId: "p1", name: "Mi página", sourceId: null, tagIds: [], welcomeTemplateId: null };
@@ -818,4 +829,12 @@ test("si el formulario no crea oportunidad, las respuestas se quedan en el conta
   assert.equal(contact.nivel, "junior");
   assert.equal(contact.ciudad, "Lima");
   assert.equal(t.history.length, 0);
+});
+
+test("el lead queda guardado con su oportunidad antes de que arranquen los flujos de «lead nuevo»", async () => {
+  const t = setup({ ...PAGE, welcomeTemplateId: "tpl1", createDeal: true, dealStageId: "nuevo", formRules: [] }, { formId: "f-cursos" });
+  await t.lead();
+  // Un flujo que mueve la oportunidad nada más llegar ya encuentra el lead: la etapa sale a Meta.
+  assert.deepEqual(t.atAnnounce, [{ status: "PROCESSED", dealId: t.deals[0]!.id }]);
+  assert.equal(t.recorded.length, 1, "una sola fila por lead");
 });

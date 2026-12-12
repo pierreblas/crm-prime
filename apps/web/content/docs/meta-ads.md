@@ -88,9 +88,13 @@ Casi todos los negocios usan solo estos tres:
 
 Para tiendas hay también *Vio un producto*, *Añadió al carrito*, *Empezó a pagar*, *Carrito abandonado* y los de pedido (creado, enviado, entregado, cancelado, devuelto), y para opiniones *Dio una valoración* y *Dejó una reseña*. Son todos los que Meta admite en WhatsApp; eventos con nombre propio no los acepta.
 
-**La compra necesita el valor.** Al pasar a Ganada una oportunidad sin valor, el tablero te pregunta «¿Cuánto fue la venta?». Si la marca la IA o eliges «Ganada sin valor», la compra no se envía con 0: espera, y sale sola en cuanto le pongas el valor a la oportunidad (en la tarjeta de Integraciones aparece como «Espera el valor»).
+**La compra necesita el valor.** Al pasar a Ganada una oportunidad sin valor, el tablero y la bandeja te preguntan «¿Cuánto fue la venta?». Cuando la marca la IA, la oportunidad toma el precio del producto que vendió (por la cantidad, en la moneda de la oportunidad si el producto la tiene); un valor que ya puso una persona no se cambia. Si no hay producto, no está en el catálogo o eliges «Ganada sin valor», la compra no se envía con 0: espera, y sale sola en cuanto le pongas el valor a la oportunidad (en la tarjeta de Integraciones aparece como «Espera el valor»). Si antes de tener valor la oportunidad sale de la etapa de compra o se descarta, deja de esperar: esa compra no se envía. Los demás eventos marcados «con valor» salen sin valor si la oportunidad aún no lo tiene, nunca con 0.
 
-Cuando una oportunidad cuyo chat vino de un anuncio llega a una etapa, se envían sus eventos, cada uno una sola vez por oportunidad, con el **último clic** del cliente que traiga `ctwa_clid`. El agente de IA mueve a Potencial y Ganada con `mark_lead`; el resto, con las automatizaciones o a mano. En la tarjeta de Integraciones ves los últimos eventos enviados y puedes reintentar los que fallaron. Los chats que no vinieron de un anuncio no envían nada. Requiere que la app de Meta tenga el permiso `whatsapp_business_manage_events`.
+Cuando una oportunidad cuyo chat vino de un anuncio llega a una etapa, se envían sus eventos, cada uno **una sola vez por oportunidad** (aunque salga de la etapa y vuelva, o el mismo evento esté en dos etapas), con el **último clic** del cliente que traiga `ctwa_clid`. Meta no quita duplicados en estos eventos, así que Driony se asegura de no mandarlos dos veces. Da igual quién la mueva: tú en el tablero o en la bandeja, el agente de IA con `mark_lead`, una automatización, un flujo, la [API pública](/docs/api) o el [servidor MCP](/docs/mcp).
+
+**Cada clic cuenta para su oportunidad.** Si un cliente compró, su oportunidad se cerró y meses después vuelve por su cuenta, la oportunidad nueva no se le acredita al anuncio de entonces; si vuelve tocando otro anuncio, cuenta ese.
+
+En la tarjeta de Integraciones (solo administradores) ves los últimos eventos. **Lo que falla se reintenta solo**: a los 5 minutos, a la media hora, a las 2 horas y a las 6. Si sigue fallando queda en «Falló», con el motivo, y puedes reintentarlo ahí; si ya no hay nada que enviar (el número tiene las conversiones apagadas, la oportunidad dejó la etapa de compra), «Reintentar» te dice por qué. Los chats que no vinieron de un anuncio no envían nada. Requiere que la app de Meta tenga el permiso `whatsapp_business_manage_events`.
 
 ### Conversiones de los formularios (campañas de clientes potenciales)
 
@@ -104,6 +108,7 @@ Desde ese momento, por cada lead de esa página:
 
 - En cuanto entra sale **Lead recibido** (`Lead`), sin que tengas que configurarlo. Meta pide todas las etapas, también la primera, y solo deja configurar el embudo si recibe eventos de la mayoría de tus leads.
 - Cada vez que su oportunidad llega a una etapa salen **los mismos eventos** que ya tienes en esa etapa (los de la tabla de arriba), una sola vez por oportunidad. Así una misma configuración sirve para WhatsApp y para formularios.
+- El lead cuenta para **la oportunidad a la que llegó**: si esa se cierra y el cliente abre otra más adelante, las etapas de la nueva no se le acreditan a aquel formulario.
 - La **compra no espera el valor**: sale al llegar a Ganada y lleva el valor si la oportunidad ya lo tiene.
 
 Un cliente que llenó un formulario y además llegó por un anuncio de WhatsApp cuenta en los dos sitios, cada uno con su identificador. Los leads **importados o reprocesados** y los que quedan **sin teléfono** no envían nada hasta que se convierten en contacto.
