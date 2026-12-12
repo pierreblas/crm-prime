@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_AGENT_PERMISSIONS, FULL_PERMISSIONS, type UserPermissions } from "@crm/shared";
 import { CopilotSalesTools } from "../src/modules/ai/copilot-sales.tools";
-import type { CopilotViewer } from "../src/modules/ai/copilot-viewer";
+import { clientDayWords, type CopilotViewer } from "../src/modules/ai/copilot-viewer";
 
 type Handler = (args: any) => unknown;
 const HOUR = 3_600_000;
@@ -219,7 +219,7 @@ test("leer un chat: el cliente, su oportunidad, las notas y la conversación en 
   assert.match(out.cliente.memoria, /Busca un curso[\s\S]*Son 5 personas/);
   assert.match(out.oportunidades[0].etapa, /Propuesta/);
   assert.match(out.notasDelEquipo[0], /Luis: Pidió factura/);
-  assert.match(out.estado.ventana24h, /cerrada/i, "pasada la ventana solo vale una plantilla");
+  assert.match(out.estado.ventana, /cerrada.*plantilla/i, "pasada la ventana de WhatsApp solo vale una plantilla");
   const lines = out.mensajes.split("\n");
   assert.match(lines[0], /Cliente: Hola, quiero info$/);
   assert.match(lines[1], /Equipo: ¡Hola Ana!$/);
@@ -302,8 +302,8 @@ test("oportunidades abiertas: totales por etapa y la lista, las de más valor pr
 
   const out: any = await sales.run("open_deals", {}, ADMIN);
 
-  assert.equal(out.total, 3);
-  assert.deepEqual(out.porEtapa, [
+  assert.equal(out.abiertas.total, 3);
+  assert.deepEqual(out.abiertas.porEtapa, [
     { embudo: "Ventas", etapa: "Propuesta", oportunidades: 2, valor: { USD: 500 } },
     { embudo: "Ventas", etapa: "Negociación", oportunidades: 1, valor: { USD: 1200 } },
   ]);
@@ -316,7 +316,10 @@ test("oportunidades abiertas: totales por etapa y la lista, las de más valor pr
 
   const stalled: any = await sales.run("open_deals", { diasSinMovimiento: 3 }, ADMIN);
   assert.deepEqual(stalled.lista.map((d: any) => d.titulo), ["Plan anual"], "solo las que llevan 3 días o más sin mensajes");
-  assert.equal(stalled.total, 3, "el total sigue siendo el de todas");
+  assert.equal(stalled.abiertas.total, 3, "las abiertas siguen siendo todas");
+  assert.equal(stalled.sinMovimiento.total, 1, "y las paradas se cuentan aparte, para no confundirlas");
+  assert.match(stalled.sinMovimiento.criterio, /3 días/);
+  assert.deepEqual(stalled.sinMovimiento.valor, { USD: 1200 });
 });
 
 test("oportunidades abiertas de un vendedor: su alcance, y «las mías» las que lleva él", async () => {
@@ -379,6 +382,152 @@ test("resultados de un vendedor: su alcance, y «los míos» solo los suyos, sin
   assert.ok(calls.every((c) => has(c.args, '"ownerId":"u2"')));
   assert.equal(out.porVendedor, undefined);
   assert.equal(out.tasaDeCierre, null, "sin cierres no se inventa una tasa");
+});
+
+// ── Lo que faltaba (revisión contra la base, 12-12-2026) ───────
+
+test("qué atender hoy empieza por un resumen con los totales: cuántos esperan, cuántas paradas, citas", async () => {
+  const now = Date.now();
+  const { prisma, calls } = recPrisma({
+    conversation: {
+      findMany: (a) =>
+        has(a, '"awaitingReply":true')
+          ? [
+              {
+                id: "c1",
+                channelKind: "whatsapp",
+                aiMode: "COPILOT",
+                lastInboundAt: new Date(now - 47 * HOUR),
+                windowExpiresAt: new Date(now - 23 * HOUR),
+                assignedAgent: null,
+                contact: { name: "Andrés", phone: "+51911111111", deals: [] },
+                messages: [{ type: "TEXT", content: "¿Tiene estacionamiento?", transcript: null, note: null }],
+              },
+            ]
+          : [],
+      count: (a) => (has(a, '"awaitingReply":true') ? 14 : 0),
+    },
+    deal: { count: () => 11 },
+  });
+  const sales = new CopilotSalesTools(prisma, noKnowledge);
+
+  const out: any = await sales.run("my_day", {}, ADMIN);
+
+  assert.match(out.resumen, /14 chats esperan respuesta/);
+  assert.match(out.resumen, /hace 47 h/, "y cuánto lleva el que más espera");
+  assert.match(out.resumen, /11 oportunidades/);
+  assert.match(out.resumen, /3 días o más sin mensajes/);
+  assert.match(out.resumen, /0 citas/);
+  const stalledCount = calls.find((c) => c.model === "deal" && c.op === "count")!;
+  assert.ok(has(stalledCount.args, '"lastMessageAt"'), "las paradas se cuentan con el mismo criterio que la lista");
+  assert.match(out.nota, /hoy/, "avisa que lo que citan los clientes es del día en que escribieron");
+});
+
+test("oportunidades «mías» de un administrador: si las suyas no son todas, dice cuántas hay en el equipo", async () => {
+  const { prisma, calls } = recPrisma({
+    deal: { findMany: () => [], count: (a) => (has(a, '"lastMessageAt"') ? 11 : 26) },
+  });
+  const sales = new CopilotSalesTools(prisma, noKnowledge);
+
+  const out: any = await sales.run("open_deals", { alcance: "mio", diasSinMovimiento: 3 }, ADMIN);
+
+  assert.equal(out.lista.length, 0);
+  assert.deepEqual(out.enElEquipo, { abiertas: 26, sinMovimiento: 11 });
+  assert.match(out.nota, /equipo/);
+  const team = calls.filter((c) => c.model === "deal" && c.op === "count");
+  assert.equal(team.length, 2);
+  assert.ok(team.every((c) => !has(c.args, '"ownerId":"u1"')), "lo del equipo no lleva el filtro de «lo mío»");
+
+  // A un vendedor, «las mías» son las suyas: no se le cuenta el equipo.
+  const s = recPrisma();
+  const own: any = await new CopilotSalesTools(s.prisma, noKnowledge).run("open_deals", { alcance: "mio" }, seller());
+  assert.equal(own.enElEquipo, undefined);
+});
+
+test("qué atender hoy de un administrador: siempre todo el equipo, aunque diga «lo mío»", async () => {
+  const { prisma, calls } = recPrisma();
+  const sales = new CopilotSalesTools(prisma, noKnowledge);
+
+  const out: any = await sales.run("my_day", { alcance: "mio" }, ADMIN);
+
+  assert.equal(out.alcance, "todo lo que puedes ver");
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every((c) => !has(c.args, '"assignedAgentId":"u1"') && !has(c.args, '"ownerId":"u1"')), "sin el filtro de «lo mío»");
+  const forAdmin: any = sales.definitions(ADMIN).find((t) => t.name === "my_day")!;
+  assert.equal(forAdmin.input_schema.properties.alcance, undefined, "al administrador ni se le ofrece");
+  const forSeller: any = sales.definitions(seller()).find((t) => t.name === "my_day")!;
+  assert.ok(forSeller.input_schema.properties.alcance, "el vendedor sí elige");
+});
+
+test("las palabras de tiempo del cliente, en fecha: «el sábado» dicho el jueves es este sábado; un «hoy» de hace dos días ya pasó", () => {
+  const tz = "America/Lima";
+  const now = Date.parse("2026-12-12T07:14:00Z"); // sáb 12 dic, 02:14 en Lima
+  assert.deepEqual(clientDayWords("¿El sábado a las 11 está bien para la visita?", new Date("2026-12-10T10:18:00Z"), now, tz), [
+    "«el sábado» = sáb, 12 dic (hoy)",
+  ]);
+  // 04:10 UTC del 10 son las 23:10 del miércoles 9 en Lima. «en la mañana» es la hora, no el día.
+  assert.deepEqual(clientDayWords("¿Puedo ir hoy en la tarde? Si no, mañana en la mañana.", new Date("2026-12-10T04:10:00Z"), now, tz), [
+    "«mañana» = jue, 10 dic (ya pasó)",
+    "«hoy» = mié, 9 dic (ya pasó)",
+  ]);
+  assert.deepEqual(clientDayWords("Te escribo el lunes o pasado mañana", new Date("2026-12-10T15:00:00Z"), now, tz), [
+    "«pasado mañana» = sáb, 12 dic (hoy)",
+    "«el lunes» = lun, 14 dic (todavía no llega)",
+  ]);
+  assert.deepEqual(clientDayWords("Gracias, todo bien", new Date("2026-12-10T15:00:00Z"), now, tz), []);
+});
+
+test("resultados «míos» de un administrador: además, lo que ganó y perdió el equipo en el periodo", async () => {
+  const { prisma, calls } = recPrisma({
+    deal: { count: (a) => (has(a, '"isWon":true') ? 6 : has(a, '"isLost":true') ? 4 : 0) },
+  });
+  const sales = new CopilotSalesTools(prisma, noKnowledge);
+
+  const out: any = await sales.run("sales_results", { alcance: "mio" }, ADMIN);
+
+  assert.equal(out.ganadas.cantidad, 0);
+  assert.deepEqual(out.enElEquipo, { ganadas: 6, perdidas: 4 });
+  const team = calls.filter((c) => c.model === "deal" && c.op === "count" && (has(c.args, '"isWon":true') || has(c.args, '"isLost":true')));
+  assert.equal(team.length, 2);
+  assert.ok(team.every((c) => !has(c.args, '"ownerId":"u1"')));
+});
+
+test("la ventana para responder, según el canal: WhatsApp pide plantilla; Messenger e Instagram dejan responder 7 días; TikTok, 48 h", async () => {
+  const now = Date.now();
+  const ventana = async (over: Record<string, unknown>) => {
+    const { prisma } = recPrisma({ conversation: { findFirst: () => chat(over) } });
+    const out: any = await new CopilotSalesTools(prisma, noKnowledge).run("read_conversation", { conversationId: "c1" }, ADMIN);
+    return out.estado.ventana as string;
+  };
+
+  assert.match(await ventana({ channelKind: "whatsapp", windowExpiresAt: new Date(now + 5.5 * HOUR) }), /abierta.*5 h/);
+  assert.match(await ventana({ channelKind: "whatsapp", windowExpiresAt: null }), /cerrada.*plantilla/);
+  const ig = await ventana({ channelKind: "instagram", windowExpiresAt: new Date(now - 2 * DAY) });
+  assert.match(ig, /todavía se le puede responder/);
+  assert.doesNotMatch(ig, /plantilla/, "Instagram no tiene plantillas");
+  assert.match(await ventana({ channelKind: "messenger", windowExpiresAt: new Date(now - 7 * DAY) }), /cerrada.*7 días/);
+  assert.match(await ventana({ channelKind: "tiktok", windowExpiresAt: new Date(now - HOUR) }), /cerrada.*48 h/);
+  const sinFecha = await ventana({ channelKind: "instagram", windowExpiresAt: null });
+  assert.match(sinFecha, /cerrada/);
+  assert.doesNotMatch(sinFecha, /7 días/, "sin fecha no se inventa cuánto pasó");
+});
+
+test("leer un chat: si el cliente escribió otro día, avisa que su «hoy» no es hoy", async () => {
+  const now = Date.now();
+  const msg = (ago: number) => ({ direction: "INBOUND", author: "CONTACT", type: "TEXT", content: "¿Puedo ir a verlo hoy en la tarde?", transcript: null, note: null, createdAt: new Date(now - ago) });
+
+  const { prisma } = recPrisma({ conversation: { findFirst: () => chat({ messages: [msg(45 * HOUR)] }) } });
+  const old: any = await new CopilotSalesTools(prisma, noKnowledge).run("read_conversation", { conversationId: "c1" }, ADMIN);
+  assert.match(old.fechaDelCliente, /hace 45 h/);
+  assert.match(old.fechaDelCliente, /\(cuando escribió\)/, "los días desde que escribió, en lista");
+  assert.match(old.fechaDelCliente, /\(hoy; ahora son las \d\d:\d\d\)/, "hasta hoy, con la hora");
+  assert.match(old.fechaDelCliente, /se cuenta desde el día en que escribió/);
+  assert.match(old.fechaDelCliente, /«hoy» = .*\(ya pasó\)/, "su «hoy» ya puesto en fecha");
+  assert.match(old.fechaDelCliente, /aún no llega, sigue en pie/, "un «sábado» nombrado puede ser todavía futuro");
+
+  const fresh = recPrisma({ conversation: { findFirst: () => chat({ messages: [msg(1000)] }) } });
+  const now2: any = await new CopilotSalesTools(fresh.prisma, noKnowledge).run("read_conversation", { conversationId: "c1" }, ADMIN);
+  assert.equal(now2.fechaDelCliente, undefined, "si escribió hoy, no hace falta el aviso");
 });
 
 // ── Catálogo y conocimiento ────────────────────────────────────

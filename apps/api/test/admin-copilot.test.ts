@@ -436,6 +436,34 @@ test("buscar contactos como vendedor: solo su alcance, teléfono oculto si no pu
   assert.equal(comoAdmin.contactos[0].telefono, "+51977060001");
 });
 
+test("buscar contactos: la ventana de cada chat va en palabras y con la regla de su canal, no como una fecha", async () => {
+  const now = Date.now();
+  const conv = (channelKind: string, windowExpiresAt: Date | null) => ({
+    id: "c-" + channelKind, status: "OPEN", channelKind, aiMode: "COPILOT", aiPausedUntil: null, handoffReason: null,
+    awaitingReply: true, windowExpiresAt, lastMessageAt: new Date(now - 30 * 3_600_000), channel: null, assignedAgent: null, messages: [],
+  });
+  const prisma = fakePrisma({
+    contact: {
+      findMany: () => [
+        {
+          name: "Pablo Chávez", phone: "+51977060001", origin: "whatsapp", originDetail: null, createdAt: new Date(), lastMessageAt: new Date(),
+          source: null, tags: [], deals: [], metaLeads: [],
+          conversations: [conv("whatsapp", new Date(now - 15 * 3_600_000)), conv("instagram", new Date(now - 6 * 3_600_000))],
+        },
+      ],
+    },
+    metaPage: { findMany: () => [] },
+    metaLead: { findMany: () => [] },
+  });
+
+  const out = JSON.parse(await toolsWith(prisma).run("find_contacts", { query: "Pablo" }, ADMIN));
+
+  const [wa, ig] = out.contactos[0].conversaciones;
+  assert.match(wa.ventana, /cerrada.*plantilla/);
+  assert.match(ig.ventana, /todavía se le puede responder/);
+  assert.equal(wa.ventana24hHasta, undefined);
+});
+
 // ── Mensajes para el cliente: nada de cifras inventadas ────────
 
 const draft = (body: string) => "Te propongo esto:\n\n```mensaje\n" + body + "\n```\n\nBusca cerrar.";
@@ -490,6 +518,19 @@ test("una cifra que dijo la propia persona o que viene de lo consultado no se cu
 
   assert.equal(calls.length, 2);
   assert.doesNotMatch(out.reply, /comprueba/i);
+});
+
+test("un mensaje para un chat que enlaza sin haberlo leído obliga a leerlo (su ventana puede estar cerrada)", async () => {
+  const prisma = fakePrisma({ user: { findUnique: userRow } });
+  const withLink = (body: string) => draft(body) + " Envíalo desde [su chat](/?c=conv-7).";
+  const { llm, calls } = fakeLlm((_, n) => (n === 1 ? reply(withLink("Hola Pablo, te llamo mañana a las 10.")) : n === 2 ? toolUse("t1", "read_conversation", { conversationId: "conv-7" }) : reply("La ventana está cerrada: usa una plantilla.")));
+  const svc = serviceWith(prisma, llm);
+
+  await svc.ask({ messages: [{ role: "user", content: "Mándale un mensaje a Pablo Chávez: lo llamo mañana a las 10." }] }, "u2");
+
+  assert.equal(calls.length, 3);
+  assert.match(lastUserText(calls[1]!), /read_conversation/);
+  assert.match(lastUserText(calls[1]!), /conv-7/);
 });
 
 test("con un chat abierto, proponer un mensaje sin haberlo leído en este turno obliga a leerlo", async () => {

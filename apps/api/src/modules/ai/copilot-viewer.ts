@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { maskPhone, type UserPermissions } from "@crm/shared";
+import { HUMAN_AGENT_DAYS, humanAgentOpen, maskPhone, type UserPermissions } from "@crm/shared";
 
 /**
  * Quien pregunta al copiloto y qué puede ver. El copiloto nunca enseña más
@@ -65,6 +65,76 @@ function span(ms: number): string {
 /** «hace 3 h», «hace 5 días»; null si no hay fecha. */
 export function ago(d: Date | null | undefined, now = Date.now()): string | null {
   return d ? `hace ${span(Math.max(0, now - d.getTime()))}` : null;
+}
+
+/**
+ * Si todavía se le puede escribir libre a un cliente, en palabras y con las mismas
+ * reglas que aplica la bandeja al enviar. Una fecha suelta no basta: el modelo la
+ * compara mal con la de hoy.
+ */
+export function replyWindow(c: { channelKind?: string | null; windowExpiresAt: Date | null }, now = Date.now()): string | null {
+  const until = c.windowExpiresAt?.getTime() ?? 0;
+  if (until > now) return `abierta, se cierra ${fromNow(c.windowExpiresAt!, now)}`;
+  switch (c.channelKind) {
+    case "whatsapp":
+      return "cerrada: solo se le puede escribir con una plantilla";
+    case "tiktok":
+      return "cerrada: pasaron más de 48 h desde su último mensaje y TikTok no deja escribirle hasta que vuelva a escribir";
+    case "messenger":
+    case "instagram":
+      // Messenger e Instagram no tienen plantillas: pasadas las 24 h se responde como agente humano.
+      if (humanAgentOpen(c.windowExpiresAt, now)) {
+        return `pasaron las 24 h, pero todavía se le puede responder desde el chat (como agente humano) durante ${span(until + (HUMAN_AGENT_DAYS - 1) * DAY - now)} más`;
+      }
+      return c.windowExpiresAt
+        ? `cerrada: pasaron más de ${HUMAN_AGENT_DAYS} días desde su último mensaje y no se le puede escribir hasta que vuelva a escribir`
+        : "cerrada: no se le puede escribir hasta que vuelva a escribir";
+    default:
+      return null;
+  }
+}
+
+/** El día del calendario (AAAA-MM-DD) en una zona: para comparar días, no horas. */
+export function dayKey(d: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/**
+ * Las palabras de tiempo de un mensaje del cliente («hoy», «mañana», «el sábado»),
+ * puestas en fecha desde el día en que lo escribió y comparadas con hoy. El modelo
+ * hace mal esa cuenta: repite un «hoy» de hace dos días o confunde el sábado que
+ * nombró con otro sábado del chat.
+ */
+export function clientDayWords(text: string, wrote: Date, now: number, timeZone: string): string[] {
+  const t = plain(text);
+  const [y, m, d] = dayKey(wrote, timeZone).split("-").map(Number);
+  // Mediodía UTC del día en que escribió: sumando días, la fecha no se mueve por la zona.
+  const base = Date.UTC(y!, m! - 1, d!, 12);
+  const found = new Map<string, number>();
+  const add = (word: string, days: number) => {
+    if (!found.has(word)) found.set(word, days);
+  };
+  if (/\bpasado manana\b/.test(t)) add("pasado mañana", 2);
+  for (const hit of t.matchAll(/\bmanana\b/g)) {
+    // «pasado mañana» ya va arriba; «en la mañana», «esta mañana» son la hora, no el día.
+    if (/(pasado|la|esta|una) $/.test(t.slice(Math.max(0, hit.index! - 8), hit.index))) continue;
+    add("mañana", 1);
+  }
+  if (/\b(hoy|esta tarde|esta noche|esta manana)\b/.test(t)) add("hoy", 0);
+  const wroteDay = new Date(base).getUTCDay();
+  WEEKDAYS.forEach((name, day) => {
+    // El mismo día de la semana en que escribió es el de la semana siguiente: para hoy diría «hoy».
+    if (new RegExp(`\\b${plain(name)}\\b`).test(t)) add(`el ${name}`, (day - wroteDay + 7) % 7 || 7);
+  });
+  const today = dayKey(new Date(now), timeZone);
+  return [...found].map(([word, days]) => {
+    const date = new Date(base + days * DAY);
+    const key = dayKey(date, "UTC");
+    return `«${word}» = ${localDate(date, "UTC")} (${key === today ? "hoy" : key < today ? "ya pasó" : "todavía no llega"})`;
+  });
 }
 
 /** «en 5 h»: cuánto falta para una fecha que aún no llegó. */

@@ -75,6 +75,13 @@ export function draftFix(
       `Propusiste un mensaje sin leer el chat en esta pregunta. Lee antes el chat del cliente con read_conversation (el que la persona tiene abierto es conversationId "${ctx.openChatId}"): pudo llegar otro mensaje, y la respuesta tiene que salir de lo que diga.`,
     );
   }
+  // Un mensaje para un chat concreto (lo enlaza) sin haberlo leído: no sabe si se le puede escribir libre.
+  const linked = !ctx.openChatId && !ctx.readChat ? /\/\?c=([A-Za-z0-9_-]{1,64})/.exec(reply)?.[1] : undefined;
+  if (linked) {
+    todo.push(
+      `Propusiste un mensaje para el cliente del chat /?c=${linked} sin leerlo en esta pregunta. Léelo antes con read_conversation (conversationId "${linked}"): su «ventana» dice si se le puede escribir libre, y pudo llegar otro mensaje.`,
+    );
+  }
   const loose = ungroundedFigures(drafts, ctx.evidence);
   if (loose.length) {
     todo.push(

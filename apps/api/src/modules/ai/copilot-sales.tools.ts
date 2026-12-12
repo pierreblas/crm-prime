@@ -6,7 +6,19 @@ import { KnowledgeService } from "../knowledge/knowledge.service";
 import { memoryText } from "./agent.service";
 import { MediaUnderstandingService } from "./media-understanding.service";
 import type { LlmTool } from "./llm.types";
-import { ago, contactLabel, daysSince, fromNow, localDate, localTime, personLabel, phoneFor, type CopilotViewer } from "./copilot-viewer";
+import {
+  ago,
+  clientDayWords,
+  contactLabel,
+  dayKey,
+  daysSince,
+  localDate,
+  localTime,
+  personLabel,
+  phoneFor,
+  replyWindow,
+  type CopilotViewer,
+} from "./copilot-viewer";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -49,7 +61,7 @@ const SCOPE_ARG = {
   type: "string",
   enum: ["mio", "equipo"],
   description:
-    "«mio»: lo de la persona que pregunta (y lo que nadie tiene asignado). «equipo»: todo lo que esa persona puede ver. Si no se indica: «mio» para un vendedor, «equipo» para un administrador.",
+    "«mio»: lo de la persona que pregunta (y lo que nadie tiene asignado). «equipo»: todo lo que esa persona puede ver. Si no se indica: «mio» para un vendedor, «equipo» para un administrador. Para un administrador, «tengo» o «mis» suelen referirse a la empresa: usa «mio» solo si pide lo que lleva él mismo.",
 };
 
 /**
@@ -82,8 +94,11 @@ export class CopilotSalesTools {
       {
         name: "my_day",
         description:
-          "Qué atender ahora: chats que esperan respuesta (lo más antiguo primero), ventanas de 24 h de WhatsApp a punto de cerrarse, chats que la IA pasó a una persona, oportunidades abiertas sin mensajes en días y citas de las próximas 48 h. Úsalo para «¿a quién le escribo?», «¿qué tengo pendiente?» o «¿cómo está la bandeja?».",
-        input_schema: { type: "object", properties: { alcance: SCOPE_ARG }, additionalProperties: false },
+          "Qué atender ahora (para un administrador, de todo el equipo; cada chat dice a quién está asignado): un resumen con los totales y, de cada grupo, lo más urgente: chats que esperan respuesta (lo más antiguo primero), ventanas de 24 h de WhatsApp a punto de cerrarse, chats que la IA pasó a una persona, oportunidades abiertas sin mensajes en días y citas de las próximas 48 h. Úsalo para «¿a quién le escribo?», «¿qué tengo pendiente?» o «¿cómo está la bandeja?».",
+        // Un administrador lleva la bandeja de todo el equipo: «lo mío» le escondería casi todo.
+        input_schema: viewer.isAdmin
+          ? { type: "object", properties: {}, additionalProperties: false }
+          : { type: "object", properties: { alcance: SCOPE_ARG }, additionalProperties: false },
       },
       {
         name: "read_conversation",
@@ -99,7 +114,7 @@ export class CopilotSalesTools {
       {
         name: "open_deals",
         description:
-          "Oportunidades abiertas del embudo: cuántas y cuánto valen por etapa, y la lista (las de más valor primero) con su contacto, responsable, días en la etapa y cuándo fue el último mensaje. Con diasSinMovimiento, solo las paradas.",
+          `Oportunidades abiertas del embudo: cuántas y cuánto valen por etapa, y la lista (las de más valor primero) con su contacto, responsable, días en la etapa y cuándo fue el último mensaje. Con diasSinMovimiento, la lista y «sinMovimiento» son solo las paradas. Para «paradas», «estancadas», «sin movimiento» o «frías», usa diasSinMovimiento: ${STALLED_DAYS} (el mismo criterio de my_day), salvo que la persona diga otro plazo.`,
         input_schema: {
           type: "object",
           properties: {
@@ -236,19 +251,10 @@ export class CopilotSalesTools {
     };
   }
 
-  private windowText(c: { channelKind: string; windowExpiresAt: Date | null }, now: number): string | null {
-    if (!c.windowExpiresAt) {
-      return c.channelKind === "whatsapp" ? "cerrada: solo se le puede escribir con una plantilla" : null;
-    }
-    if (c.windowExpiresAt.getTime() <= now) {
-      return c.channelKind === "whatsapp" ? "cerrada: solo se le puede escribir con una plantilla" : "cerrada";
-    }
-    return `abierta, se cierra ${fromNow(c.windowExpiresAt, now)}`;
-  }
-
   // ── Qué atender hoy ─────────────────────────────────────────
   private async myDay(input: Record<string, unknown>, viewer: CopilotViewer) {
-    const mine = this.mine(input, viewer);
+    // Para un administrador, siempre todo el equipo: cada chat dice a quién está asignado.
+    const mine = !viewer.isAdmin && this.mine(input, viewer);
     const now = Date.now();
     const scope = this.convScope(viewer, mine);
     const live = { status: { not: "CLOSED" as const } };
@@ -283,7 +289,16 @@ export class CopilotSalesTools {
     } satisfies Prisma.ConversationSelect;
 
     const waitingWhere: Prisma.ConversationWhereInput = { AND: [...scope, { ...live, awaitingReply: true }] };
-    const [waiting, waitingTotal, closing, handoffs, stalled, bookings] = await Promise.all([
+    const stalledWhere: Prisma.DealWhereInput = {
+      AND: [
+        ...this.dealScope(viewer, mine),
+        {
+          ...OPEN_DEAL,
+          contact: { OR: [{ lastMessageAt: { lt: new Date(now - STALLED_DAYS * DAY) } }, { lastMessageAt: null }] },
+        },
+      ],
+    };
+    const [waiting, waitingTotal, closing, handoffs, stalled, bookings, stalledTotal] = await Promise.all([
       this.prisma.conversation.findMany({ where: waitingWhere, orderBy: { lastInboundAt: "asc" }, take: 15, select: convSelect }),
       this.prisma.conversation.count({ where: waitingWhere }),
       // Ya se le respondió y no contestó: antes de que se cierre la ventana aún se le puede escribir libre.
@@ -311,15 +326,7 @@ export class CopilotSalesTools {
         select: convSelect,
       }),
       this.prisma.deal.findMany({
-        where: {
-          AND: [
-            ...this.dealScope(viewer, mine),
-            {
-              ...OPEN_DEAL,
-              contact: { OR: [{ lastMessageAt: { lt: new Date(now - STALLED_DAYS * DAY) } }, { lastMessageAt: null }] },
-            },
-          ],
-        },
+        where: stalledWhere,
         orderBy: [{ value: { sort: "desc", nulls: "last" } }, { stageEnteredAt: "asc" }],
         take: 10,
         select: {
@@ -350,6 +357,7 @@ export class CopilotSalesTools {
           user: { select: { name: true, email: true } },
         },
       }),
+      this.prisma.deal.count({ where: stalledWhere }),
     ]);
 
     type Conv = (typeof waiting)[number];
@@ -364,14 +372,29 @@ export class CopilotSalesTools {
         asignadoA: personLabel(c.assignedAgent),
         canal: c.channelKind,
         respondeLaIA: c.aiMode === "AUTOPILOT",
-        ventana24h: this.windowText(c, now),
+        ventana: replyWindow(c, now),
         oportunidad: deal ? [deal.title, deal.stage.name, money(deal.value, deal.currency)].filter(Boolean).join(" · ") : null,
       };
     };
 
+    // Los totales primero: la lista es corta y, sin ellos, la respuesta se queda en cinco nombres.
+    const upTo = (list: unknown[], max: number) => (list.length >= max ? `${max} o más` : String(list.length));
+    const one = (n: number | string) => n === 1 || n === "1";
+    const resumen =
+      [
+        waitingTotal
+          ? `${waitingTotal} ${one(waitingTotal) ? "chat espera" : "chats esperan"} respuesta${waiting[0]?.lastInboundAt ? ` (el que más, ${ago(waiting[0].lastInboundAt, now)})` : ""}`
+          : "Ningún chat espera respuesta",
+        `${upTo(closing, 10)} ${one(upTo(closing, 10)) ? "ventana de WhatsApp se cierra" : "ventanas de WhatsApp se cierran"} en menos de ${WINDOW_SOON_HOURS} h`,
+        `${upTo(handoffs, 10)} ${one(upTo(handoffs, 10)) ? "chat" : "chats"} que la IA pasó a una persona`,
+        `${stalledTotal} ${one(stalledTotal) ? "oportunidad abierta" : "oportunidades abiertas"} con ${STALLED_DAYS} días o más sin mensajes`,
+        `${upTo(bookings, 10)} ${one(upTo(bookings, 10)) ? "cita" : "citas"} en las próximas 48 h`,
+      ].join("; ") + ".";
+
     return {
       alcance: this.scopeText(mine),
       ahora: localTime(new Date(now), viewer.timeZone),
+      resumen,
       esperanRespuesta: { total: waitingTotal, lista: waiting.map(chat) },
       ventanasQueSeCierran: closing.map(chat),
       pasadosPorLaIA: handoffs.map((c) => ({ ...chat(c), cuando: ago(c.handoffAt, now), motivo: c.handoffReason })),
@@ -393,7 +416,7 @@ export class CopilotSalesTools {
         con: personLabel(b.user),
         enlace: b.conversationId ? `/?c=${b.conversationId}` : null,
       })),
-      nota: `Sin movimiento = ${STALLED_DAYS} días o más sin mensajes. Las ventanas son las que se cierran en menos de ${WINDOW_SOON_HOURS} h con una oportunidad abierta.`,
+      nota: `Sin movimiento = ${STALLED_DAYS} días o más sin mensajes. Las ventanas son las que se cierran en menos de ${WINDOW_SOON_HOURS} h con una oportunidad abierta. «ultimoMensaje» es lo que el cliente escribió hace lo que dice «espera»: si dice «hoy» o «mañana», habla de ese día, no de hoy.`,
     };
   }
 
@@ -465,6 +488,9 @@ export class CopilotSalesTools {
     }
     const partial = lines.length < conv.messages.length || conv.messages.length === CHAT_MESSAGES;
     const ct = conv.contact;
+    // «Hoy en la tarde» escrito hace dos días no es hoy: el modelo lo repite si no se le dice.
+    const lastInbound = conv.messages.find((m) => m.direction === "INBOUND");
+    const otherDay = lastInbound && dayKey(lastInbound.createdAt, viewer.timeZone) !== dayKey(new Date(now), viewer.timeZone);
 
     return {
       enlace: `/?c=${conv.id}`,
@@ -481,7 +507,7 @@ export class CopilotSalesTools {
         asignadaA: personLabel(conv.assignedAgent),
         ia: conv.aiMode === "AUTOPILOT" ? "responde sola" : conv.aiMode === "COPILOT" ? "sugiere, no envía" : "apagada",
         esperaRespuesta: conv.awaitingReply,
-        ventana24h: this.windowText(conv, now),
+        ventana: replyWindow(conv, now),
         motivoPaseAHumano: conv.handoffReason,
       },
       oportunidades: ct.deals.map((d) => ({
@@ -495,8 +521,54 @@ export class CopilotSalesTools {
       notasDelEquipo: conv.notes.map((n) => `${n.author.name ?? "Equipo"}: ${clip(n.body, 300)}`),
       citas: conv.bookings.map((b) => `${b.serviceName}, ${localTime(b.startAt, viewer.timeZone)}`),
       mensajes: lines.reverse().join("\n") || "(sin mensajes)",
+      ...(otherDay
+        ? {
+            fechaDelCliente: this.clientDays(
+              lastInbound.createdAt,
+              MediaUnderstandingService.historyTextOf(lastInbound),
+              now,
+              viewer.timeZone,
+            ),
+          }
+        : {}),
       ...(partial ? { nota: `Solo los últimos ${lines.length} mensajes: el chat es más largo.` } : {}),
     };
+  }
+
+  /**
+   * Cuándo escribió el cliente frente a hoy, con los días de por medio en lista: el
+   * modelo repite «hoy en la tarde» de hace dos días o da por pasado «el sábado» que
+   * aún no llega si tiene que sacar la cuenta él.
+   */
+  private clientDays(wrote: Date, text: string, now: number, timeZone: string): string {
+    const clock = new Intl.DateTimeFormat("es", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(now));
+    const today = dayKey(new Date(now), timeZone);
+    const days: string[] = [];
+    let last = "";
+    // De 12 en 12 horas: así no se salta ni repite un día por la hora o por un cambio de horario.
+    for (let t = wrote.getTime(); days.length < 9; t += DAY / 2) {
+      const d = new Date(Math.min(t, now));
+      const key = dayKey(d, timeZone);
+      if (key === last) continue;
+      last = key;
+      const label = localDate(d, timeZone);
+      if (key === today) {
+        days.push(`${label} (hoy; ahora son las ${clock})`);
+        break;
+      }
+      days.push(days.length === 0 ? `${label} (cuando escribió)` : label);
+    }
+    const list =
+      days.length < 9
+        ? `Los días desde entonces: ${days.join(" · ")}.`
+        : `Escribió el ${localDate(wrote, timeZone)}; hoy es ${localDate(new Date(now), timeZone)} y son las ${clock}.`;
+    const words = clientDayWords(text, wrote, now, timeZone);
+    return (
+      `El cliente escribió por última vez ${ago(wrote, now)}, otro día. ${list} ` +
+      (words.length ? `En su último mensaje, ya puesto en fecha: ${words.join("; ")}. ` : "") +
+      "Lo que dijo con «hoy», «mañana», «esta tarde» o un día con nombre («el sábado») se cuenta desde el día en que escribió, no desde hoy. " +
+      "Si ya pasó, no lo repitas como si fuera hoy y propón un día y una hora nuevos; si es hoy más tarde o un día que aún no llega, sigue en pie."
+    );
   }
 
   // ── Oportunidades abiertas ──────────────────────────────────
@@ -547,13 +619,32 @@ export class CopilotSalesTools {
     const list = rows
       .filter((d) => !stalledDays || !d.contact.lastMessageAt || d.contact.lastMessageAt.getTime() <= cutoff)
       .sort((a, b) => Number(b.value ?? -1) - Number(a.value ?? -1));
+    const stalledValue: Record<string, number> = {};
+    if (stalledDays) for (const d of list) addValue(stalledValue, d.value, d.currency);
+
+    // A nombre de un administrador suele haber poco o nada: que eso no se lea como «la empresa no tiene».
+    const team = mine && viewer.isAdmin ? await this.teamOpenDeals(viewer, pipeline, stalledDays ? cutoff : null) : null;
+    const notes: string[] = [];
+    if (team && team.abiertas > rows.length) {
+      notes.push(
+        `Esto es lo que lleva quien pregunta y lo que nadie tiene asignado. En todo el equipo hay ${team.abiertas} abiertas${
+          stalledDays ? `, ${team.sinMovimiento} de ellas con ${stalledDays} días o más sin mensajes` : ""
+        }: dilo, y si pregunta por la empresa, consulta con alcance «equipo».`,
+      );
+    }
+    if (list.length > 20) notes.push(`Se muestran 20 de ${list.length}, las de más valor.`);
 
     return {
       alcance: this.scopeText(mine),
-      total: rows.length,
-      porEtapa: [...stages.values()]
-        .sort((a, b) => a.embudo.localeCompare(b.embudo) || a.order - b.order)
-        .map(({ order: _order, ...s }) => s),
+      abiertas: {
+        total: rows.length,
+        porEtapa: [...stages.values()]
+          .sort((a, b) => a.embudo.localeCompare(b.embudo) || a.order - b.order)
+          .map(({ order: _order, ...s }) => s),
+      },
+      ...(stalledDays
+        ? { sinMovimiento: { criterio: `${stalledDays} días o más sin mensajes`, total: list.length, valor: stalledValue } }
+        : {}),
       lista: list.slice(0, 20).map((d) => ({
         titulo: d.title,
         contacto: contactLabel(viewer, d.contact),
@@ -565,10 +656,37 @@ export class CopilotSalesTools {
         ultimoMensaje: ago(d.contact.lastMessageAt, now) ?? "nunca",
         enlace: d.contact.conversations[0] ? `/?c=${d.contact.conversations[0].id}` : null,
       })),
-      ...(stalledDays ? { sinMovimiento: `${list.length} llevan ${stalledDays} días o más sin mensajes` } : {}),
-      ...(list.length > 20 ? { nota: `Se muestran 20 de ${list.length}, las de más valor.` } : {}),
+      ...(team && team.abiertas > rows.length ? { enElEquipo: stalledDays ? team : { abiertas: team.abiertas } } : {}),
+      ...(notes.length ? { nota: notes.join(" ") } : {}),
       ...(rows.length === MAX ? { aviso: `Hay más de ${MAX} oportunidades abiertas: los totales son de las ${MAX} de más valor.` } : {}),
     };
+  }
+
+  /** Lo abierto de todo el equipo que esta persona ve (y lo parado, si se pidió), sin el filtro de «lo mío». */
+  private async teamOpenDeals(viewer: CopilotViewer, pipeline: string, stalledBefore: number | null) {
+    const open: Prisma.DealWhereInput = {
+      discardedAt: null,
+      stage: {
+        isWon: false,
+        isLost: false,
+        ...(pipeline ? { pipeline: { name: { contains: pipeline, mode: "insensitive" as const } } } : {}),
+      },
+    };
+    const scope = this.dealScope(viewer, false);
+    const [abiertas, sinMovimiento] = await Promise.all([
+      this.prisma.deal.count({ where: { AND: [...scope, open] } }),
+      stalledBefore === null
+        ? Promise.resolve(0)
+        : this.prisma.deal.count({
+            where: {
+              AND: [
+                ...scope,
+                { ...open, contact: { OR: [{ lastMessageAt: { lte: new Date(stalledBefore) } }, { lastMessageAt: null }] } },
+              ],
+            },
+          }),
+    ]);
+    return { abiertas, sinMovimiento };
   }
 
   // ── Resultados ──────────────────────────────────────────────
@@ -632,6 +750,17 @@ export class CopilotSalesTools {
     }
 
     const decided = cur.won + cur.lost;
+    // Como en las oportunidades: «cómo voy» de un administrador no debe quedarse en un cero engañoso.
+    let team: { ganadas: number; perdidas: number } | null = null;
+    if (mine && viewer.isAdmin) {
+      const teamScope = this.dealScope(viewer, false);
+      const period = { closedAt: { gte: from }, discardedAt: null };
+      const [ganadas, perdidas] = await Promise.all([
+        this.prisma.deal.count({ where: { AND: [...teamScope, { ...period, stage: { isWon: true } }] } }),
+        this.prisma.deal.count({ where: { AND: [...teamScope, { ...period, stage: { isLost: true } }] } }),
+      ]);
+      if (ganadas + perdidas > decided) team = { ganadas, perdidas };
+    }
     return {
       periodo: `últimos ${days} días`,
       alcance: mine ? "tus oportunidades" : "todo lo que puedes ver",
@@ -649,6 +778,12 @@ export class CopilotSalesTools {
       oportunidadesNuevas: created,
       abiertasAhora: openNow,
       periodoAnterior: { ganadas: { cantidad: prev.won, valor: prev.wonValue }, perdidas: prev.lost },
+      ...(team
+        ? {
+            enElEquipo: team,
+            nota: `Esto es lo de quien pregunta. En el mismo periodo el equipo ganó ${team.ganadas} y perdió ${team.perdidas}: dilo, y si pregunta por la empresa, consulta con alcance «equipo».`,
+          }
+        : {}),
       ...(mine
         ? {}
         : {

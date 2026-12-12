@@ -14,7 +14,7 @@ import { TenantService } from "../../infra/tenant/tenant.service";
 import { AiSettingsService } from "./ai-settings.service";
 import { docsDir, loadDocs, type CopilotDoc } from "./admin-copilot.docs";
 import { CopilotSalesTools } from "./copilot-sales.tools";
-import { phoneFor, type CopilotViewer } from "./copilot-viewer";
+import { phoneFor, replyWindow, type CopilotViewer } from "./copilot-viewer";
 import type { LlmTool } from "./llm.types";
 
 const DAY = 86_400_000;
@@ -686,6 +686,7 @@ export class AdminCopilotTools {
           select: {
             id: true,
             status: true,
+            channelKind: true,
             aiMode: true,
             aiPausedUntil: true,
             handoffReason: true,
@@ -764,7 +765,7 @@ export class AdminCopilotTools {
           iaPausadaHasta: iso(v.aiPausedUntil),
           motivoPaseAHumano: v.handoffReason,
           esperaRespuesta: v.awaitingReply,
-          ventana24hHasta: iso(v.windowExpiresAt),
+          ventana: replyWindow(v),
           mensajesFallidos: v.messages.map((m) => ({ cuando: iso(m.createdAt), motivo: m.errorReason })),
         })),
         oportunidades: c.deals.map((d) => ({
