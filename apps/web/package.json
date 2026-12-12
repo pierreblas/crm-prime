@@ -28,6 +28,8 @@
     "test:platformpayments": "tsx --test test/platform-payments.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",
     "test:attach": "tsx --test test/inbox-attach.test.ts",
+    "test:uploadprogress": "tsx --test test/upload-progress.test.ts",
+    "test:uploadmiddleware": "tsx --test test/upload-middleware.test.ts",
     "test:realtime": "tsx --test test/realtime-retry.test.ts"
   },
   "dependencies": {

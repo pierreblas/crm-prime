@@ -40,7 +40,7 @@ import {
   setContactSource,
   resolveAiActions,
   suggestReply,
-  uploadMedia,
+  uploadMediaWithProgress,
   mediaSrc,
   type UploadedMedia,
 } from "@/lib/bff";
@@ -51,8 +51,8 @@ import { SendButtonsDialog } from "./SendButtonsDialog";
 import { MediaBubble } from "./MediaBubble";
 import { AdReferralCard } from "./AdReferralCard";
 import { AiModeSwitch } from "./AiModeSwitch";
-import { Composer } from "./Composer";
-import { draggingFiles, pickAttachment } from "./attachFiles";
+import { Composer, type ComposerUpload } from "./Composer";
+import { draggingFiles, pickAttachment, uploadStatus } from "./attachFiles";
 import { ContactPanel, type ContactPanelTab } from "./ContactPanel";
 import { COPILOT_DRAFT_EVENT } from "@/features/copilot/draftEvent";
 import { useAiStatus } from "@/features/copilot/useAiStatus";
@@ -131,6 +131,25 @@ export function ChatWindow({
   const [panel, setPanel] = useState<ContactPanelTab | null>(null);
   // Archivo ya subido y pendiente de enviar (se manda al pulsar Enviar).
   const [attachment, setAttachment] = useState<UploadedMedia | null>(null);
+  // Archivo que se está subiendo: se enseña en cuanto se suelta, pega o elige,
+  // con su avance, porque subirlo tarda y antes no se veía nada.
+  const [upload, setUpload] = useState<{ file: File; loaded: number; total: number } | null>(null);
+  const uploadAbort = useRef<AbortController | null>(null);
+  // Miniatura local de la foto que se sube: se ve al soltarla y la conserva el
+  // adjunto, así no hay hueco ni se vuelve a descargar la foto entera para
+  // pintar un cuadrito. Se libera al cambiarla o al salir del chat.
+  const [localPreview, setLocalPreview] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      if (localPreview) URL.revokeObjectURL(localPreview);
+    },
+    [localPreview],
+  );
+  /** Sin adjunto (enviado o quitado): fuera también su miniatura local. */
+  const clearAttachment = () => {
+    setAttachment(null);
+    setLocalPreview(null);
+  };
   // Mensaje citado en la respuesta que se está redactando.
   const [replyTo, setReplyTo] = useState<MessageDto | null>(null);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -174,6 +193,7 @@ export function ChatWindow({
    * se usa para el envío.
    */
   function attachSaved(mediaUrl: string, kind: "IMAGE" | "DOCUMENT") {
+    setLocalPreview(null);
     setAttachment({
       mediaUrl,
       previewUrl: mediaSrc(mediaUrl) ?? "",
@@ -299,7 +319,7 @@ export function ChatWindow({
     },
     onSuccess: (result) => {
       setText("");
-      setAttachment(null);
+      clearAttachment();
       setReplyTo(null);
       setAi(null);
       setAiOptions([]);
@@ -330,10 +350,28 @@ export function ChatWindow({
   };
 
   const uploadMut = useMutation({
-    mutationFn: (file: File) => uploadMedia(file),
+    mutationFn: (file: File) => {
+      const ctrl = new AbortController();
+      uploadAbort.current = ctrl;
+      return uploadMediaWithProgress(file, {
+        signal: ctrl.signal,
+        onProgress: (p) => setUpload((u) => (u && u.file === file ? { ...u, loaded: p.loaded, total: p.total || u.total } : u)),
+      });
+    },
     onSuccess: setAttachment,
-    onError: (e) => toast.error((e as Error).message),
+    onError: (e) => {
+      setLocalPreview(null);
+      // Cancelarla no es un error.
+      if ((e as Error).name !== "AbortError") toast.error((e as Error).message);
+    },
+    onSettled: () => {
+      uploadAbort.current = null;
+      setUpload(null);
+    },
   });
+
+  // Al cambiar de chat, la subida a medias se cancela.
+  useEffect(() => () => uploadAbort.current?.abort(), []);
 
   /**
    * Un archivo elegido, soltado sobre el chat o pegado. Va uno por mensaje:
@@ -345,6 +383,9 @@ export function ChatWindow({
     const { file, skipped } = pickAttachment(files);
     if (!file) return void toast.error(t("inbox.attachWrongType"));
     if (skipped > 0) toast.info(t("inbox.attachOneAtATime", { name: file.name }));
+    // Se ve al instante: nombre, tamaño, miniatura si es una foto y el avance.
+    setLocalPreview(file.type.startsWith("image/") ? URL.createObjectURL(file) : null);
+    setUpload({ file, loaded: 0, total: file.size });
     uploadMut.mutate(file);
   }
 
@@ -972,8 +1013,15 @@ export function ChatWindow({
           sending={sendMut.isPending}
           attachment={attachment}
           onAttach={addFiles}
-          onRemoveAttachment={() => setAttachment(null)}
+          onRemoveAttachment={clearAttachment}
+          attachmentPreview={localPreview}
           uploading={uploadMut.isPending}
+          upload={
+            upload
+              ? ({ fileName: upload.file.name, size: upload.file.size, preview: localPreview, ...uploadStatus(upload) } satisfies ComposerUpload)
+              : null
+          }
+          onCancelUpload={() => uploadAbort.current?.abort()}
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
           contact={conversation.contact}

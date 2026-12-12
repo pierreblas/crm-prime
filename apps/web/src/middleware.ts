@@ -217,7 +217,12 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   runtime: "nodejs",
+  // `api/bff/media$` (subir un archivo) queda fuera: Next 15.5 copia el cuerpo
+  // para el middleware y lo devuelve sin esperar, y un archivo que llega en
+  // varios trozos fallaba al leerlo («Response body object should not be
+  // disturbed or locked»); además solo copia 10 MB. La sesión la renueva antes
+  // /api/bff/session, que sí pasa por aquí (ver uploadMediaWithProgress).
   matcher: [
-    "/((?!api/auth|auth/expired|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|css|js|map|woff2?|txt)$).*)",
+    "/((?!api/auth|auth/expired|api/bff/media$|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpe?g|gif|svg|webp|ico|css|js|map|woff2?|txt)$).*)",
   ],
 };

@@ -57,3 +57,21 @@ export function pastedFiles<F>(types: readonly string[], files: readonly F[]): F
 export function draggingFiles(types: readonly string[]): boolean {
   return types.includes("Files");
 }
+
+/** «850 KB», «2.4 MB». Nunca «0 KB»; null si no se sabe el tamaño. */
+export function fileSizeLabel(bytes: number): string | null {
+  if (!(bytes > 0)) return null;
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/**
+ * Qué se enseña mientras sube: el porcentaje y, cuando ya salió todo, que se
+ * está preparando (el servidor lo guarda antes de responder). No dice 100 %
+ * antes de tiempo ni inventa un porcentaje si no se sabe el total.
+ */
+export function uploadStatus(p: { loaded: number; total: number }): { percent: number | null; processing: boolean } {
+  if (!(p.total > 0)) return { percent: null, processing: false };
+  if (p.loaded >= p.total) return { percent: 100, processing: true };
+  return { percent: Math.min(99, Math.floor((p.loaded / p.total) * 100)), processing: false };
+}

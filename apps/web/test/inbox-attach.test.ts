@@ -6,7 +6,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isAttachable, pastedFiles, pickAttachment } from "../src/features/inbox/attachFiles";
+import { fileSizeLabel, isAttachable, pastedFiles, pickAttachment, uploadStatus } from "../src/features/inbox/attachFiles";
 
 const f = (name: string, type: string) => ({ name, type });
 
@@ -65,4 +65,19 @@ test("pegar celdas de Excel o texto de Word pega el texto, no una imagen", () =>
 
 test("pegar texto normal no adjunta nada", () => {
   assert.deepEqual(pastedFiles(["text/plain"], []), []);
+});
+
+test("el tamaño se lee en KB o MB, y un archivo diminuto no dice 0 KB", () => {
+  assert.equal(fileSizeLabel(300), "1 KB");
+  assert.equal(fileSizeLabel(850 * 1024), "850 KB");
+  assert.equal(fileSizeLabel(2.4 * 1024 * 1024), "2.4 MB");
+  assert.equal(fileSizeLabel(0), null, "sin tamaño (un archivo guardado en una respuesta rápida): quien lo muestra pone otra cosa");
+});
+
+test("mientras sube se ve el porcentaje; al llegar al 100 % pasa a «preparando» hasta que el servidor responde", () => {
+  assert.deepEqual(uploadStatus({ loaded: 0, total: 1000 }), { percent: 0, processing: false });
+  assert.deepEqual(uploadStatus({ loaded: 450, total: 1000 }), { percent: 45, processing: false });
+  assert.deepEqual(uploadStatus({ loaded: 999, total: 1000 }), { percent: 99, processing: false }, "no dice 100 % antes de tiempo");
+  assert.deepEqual(uploadStatus({ loaded: 1000, total: 1000 }), { percent: 100, processing: true });
+  assert.deepEqual(uploadStatus({ loaded: 500, total: 0 }), { percent: null, processing: false }, "sin total no se inventa un porcentaje");
 });

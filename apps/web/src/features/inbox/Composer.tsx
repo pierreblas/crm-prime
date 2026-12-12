@@ -8,9 +8,22 @@ import { renderQuickReply } from "@crm/shared";
 import { fetchQuickReplies, mediaSrc, type UploadedMedia } from "@/lib/bff";
 import { NavIcon, type IconName } from "@/components/NavIcons";
 import { useT } from "@/i18n/I18nProvider";
+import { toast } from "@/lib/toast";
 import type { MessageKey } from "@/i18n/translate";
 import { EmojiPicker } from "./EmojiPicker";
-import { ATTACH_ACCEPT, pastedFiles } from "./attachFiles";
+import { ATTACH_ACCEPT, fileSizeLabel, pastedFiles } from "./attachFiles";
+
+/** El archivo que se está subiendo, tal como se enseña sobre el cuadro de mensaje. */
+export interface ComposerUpload {
+  fileName: string;
+  size: number;
+  /** Miniatura local de una foto, antes de que termine de subir. */
+  preview: string | null;
+  /** null: el navegador no sabe el total. */
+  percent: number | null;
+  /** Ya salió todo: el servidor lo está guardando. */
+  processing: boolean;
+}
 
 /**
  * Cuadro de redacción del inbox.
@@ -30,7 +43,10 @@ export function Composer({
   attachment,
   onAttach,
   onRemoveAttachment,
+  attachmentPreview = null,
   uploading,
+  upload = null,
+  onCancelUpload,
   replyTo,
   onCancelReply,
   contact,
@@ -51,7 +67,12 @@ export function Composer({
   /** Del selector o pegados con Ctrl+V; quien lo recibe decide cuál se adjunta. */
   onAttach: (files: File[]) => void;
   onRemoveAttachment: () => void;
+  /** Miniatura local de la foto adjunta (la que se acaba de subir), para no esperar a descargarla. */
+  attachmentPreview?: string | null;
   uploading: boolean;
+  /** El archivo que se está subiendo, con su avance (se ve en cuanto se suelta o pega). */
+  upload?: ComposerUpload | null;
+  onCancelUpload?: () => void;
   replyTo: MessageDto | null;
   onCancelReply: () => void;
   /** Para sustituir {{nombre}} y {{telefono}} en las respuestas rápidas. */
@@ -128,8 +149,9 @@ export function Composer({
     if (slashQuery !== null) setQuickOpen(true);
   }, [slashQuery]);
 
-  const canSend = (!!text.trim() || !!attachment) && !sending;
-  const thumb = attachment?.kind === "IMAGE" ? mediaSrc(attachment.mediaUrl) : null;
+  // Mientras sube, no se envía: el texto saldría solo y el archivo quedaría para el mensaje siguiente.
+  const canSend = (!!text.trim() || !!attachment) && !sending && !uploading;
+  const thumb = attachment?.kind === "IMAGE" ? (attachmentPreview ?? mediaSrc(attachment.mediaUrl)) : null;
 
   function closeMenus() {
     setMenuOpen(false);
@@ -181,6 +203,7 @@ export function Composer({
       }
       e.preventDefault();
       if (canSend) onSend();
+      else if (uploading && text.trim()) toast.info(t("inbox.attachWait"));
     }
   }
 
@@ -253,6 +276,53 @@ export function Composer({
         </div>
       )}
 
+      {/* Subiendo: se ve en cuanto se suelta, pega o elige el archivo, con su
+          avance; antes no pasaba nada hasta que terminaba. */}
+      {upload && (
+        <div style={quoteBar} role="status" aria-live="polite" data-upload-pending>
+          {upload.preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={upload.preview} alt={upload.fileName} style={{ ...thumbImg, opacity: 0.6 }} />
+          ) : (
+            <span style={{ ...quoteIcon, width: 38, justifyContent: "center" }}>
+              <Spinner />
+            </span>
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={quoteWho}>{upload.fileName}</div>
+            <div style={quoteText} data-upload-status>
+              {upload.processing
+                ? t("inbox.attachProcessing")
+                : upload.percent !== null
+                  ? t("inbox.attachUploadingPercent", { percent: String(upload.percent) })
+                  : t("inbox.attachUploading")}
+              {fileSizeLabel(upload.size) ? ` · ${fileSizeLabel(upload.size)}` : ""}
+            </div>
+            <div style={progressTrack} aria-hidden>
+              <div
+                style={
+                  upload.percent === null || upload.processing
+                    ? progressBusy
+                    : { ...progressFill, width: `${Math.max(4, upload.percent)}%` }
+                }
+              />
+            </div>
+          </div>
+          {onCancelUpload && (
+            <button
+              type="button"
+              onClick={onCancelUpload}
+              style={chipBtn}
+              title={t("inbox.attachCancel")}
+              aria-label={t("inbox.attachCancel")}
+              data-upload-cancel
+            >
+              <NavIcon name="x" size={14} />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Adjunto pendiente de enviar: con miniatura si es una imagen, porque
           "archivo.jpg" no dice si te equivocaste de foto. */}
       {attachment && (
@@ -267,13 +337,7 @@ export function Composer({
           )}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={quoteWho}>{attachment.fileName}</div>
-            <div style={quoteText}>
-              {attachment.size > 0
-                ? attachment.size < 1024 * 1024
-                  ? `${Math.round(attachment.size / 1024)} KB`
-                  : `${(attachment.size / 1024 / 1024).toFixed(1)} MB`
-                : t("inbox.quickReplyFile")}
-            </div>
+            <div style={quoteText}>{fileSizeLabel(attachment.size) ?? t("inbox.quickReplyFile")}</div>
           </div>
           <button
             onClick={onRemoveAttachment}
@@ -509,8 +573,8 @@ export function Composer({
           type="button"
           onClick={() => canSend && onSend()}
           disabled={!canSend}
-          title={sending ? t("inbox.sending") : t("inbox.sendHint")}
-          aria-label={sending ? t("inbox.sending") : t("inbox.sendHint")}
+          title={sending ? t("inbox.sending") : uploading ? t("inbox.attachWait") : t("inbox.sendHint")}
+          aria-label={sending ? t("inbox.sending") : uploading ? t("inbox.attachWait") : t("inbox.sendHint")}
           style={sendBtn(canSend)}
         >
           {sending ? <Spinner /> : <NavIcon name="send" size={17} />}
@@ -696,6 +760,29 @@ const quoteWho: React.CSSProperties = {
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
+};
+
+// Barra de avance de la subida: fina, bajo el nombre del archivo.
+const progressTrack: React.CSSProperties = {
+  height: 3,
+  marginTop: 5,
+  borderRadius: 999,
+  background: "var(--border)",
+  overflow: "hidden",
+};
+
+const progressFill: React.CSSProperties = {
+  height: "100%",
+  borderRadius: 999,
+  background: "var(--accent)",
+  transition: "width 200ms cubic-bezier(0.22,1,0.36,1)",
+};
+
+// Sin porcentaje (no se sabe el total, o el servidor lo está guardando): la barra entera respira.
+const progressBusy: React.CSSProperties = {
+  ...progressFill,
+  width: "100%",
+  animation: "pulse 1.4s ease-in-out infinite",
 };
 
 const quoteText: React.CSSProperties = {

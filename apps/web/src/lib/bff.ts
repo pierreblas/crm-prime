@@ -17,6 +17,7 @@ import type {
   UpdateEmailAccountPayload,
 } from "@crm/shared";
 import { stripMediaName } from "@crm/shared";
+import { uploadWithProgress, type UploadProgress } from "./upload";
 import type { PushState, PushTestResult, RegisterPushDeviceInput, UpdatePushPrefsInput } from "@crm/shared";
 import type {
   BookingDto,
@@ -253,14 +254,19 @@ async function bffFetch(input: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(input, init);
   if (res.status !== 401) return res;
   const body = (await res.clone().json().catch(() => null)) as { code?: string } | null;
-  if (body?.code !== "SESSION_EXPIRED") return res;
+  if (!sessionExpired(res.status, body)) return res;
+  return new Promise<Response>(() => {});
+}
 
+/** La sesión terminó: manda a entrar otra vez (una sola vez) y devuelve true. */
+function sessionExpired(status: number, body: { code?: string } | null): boolean {
+  if (status !== 401 || body?.code !== "SESSION_EXPIRED") return false;
   if (!redirectingToLogin) {
     redirectingToLogin = true;
     const back = window.location.pathname + window.location.search;
     window.location.assign(`/auth/expired?callbackUrl=${encodeURIComponent(back)}`);
   }
-  return new Promise<Response>(() => {});
+  return true;
 }
 
 // Extrae el mensaje de error del backend (NestJS responde { message }) para
@@ -782,13 +788,50 @@ export interface UploadedMedia {
   fileName: string;
 }
 
+/**
+ * La subida de archivos (/api/bff/media) no pasa por el middleware, que es
+ * quien renueva la sesión (ver middleware.ts): se renueva antes con una
+ * llamada que sí pasa. Sin sesión, bffFetch manda a entrar y esto no vuelve.
+ */
+async function renewSessionForUpload(): Promise<void> {
+  const res = await bffFetch("/api/bff/session");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo subir el archivo"));
+}
+
 export async function uploadMedia(file: File): Promise<UploadedMedia> {
+  await renewSessionForUpload();
   const form = new FormData();
   form.append("file", file);
   // Sin Content-Type a mano: el navegador pone el boundary del multipart.
   const res = await bffFetch("/api/bff/media", { method: "POST", body: form });
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo subir el archivo"));
   return res.json();
+}
+
+/**
+ * Como uploadMedia, pero avisando de cuánto lleva (la bandeja enseña «Subiendo…
+ * 45 %») y con la posibilidad de cancelarla. Cancelar termina con un error de
+ * nombre «AbortError», que no es para enseñarlo.
+ */
+export async function uploadMediaWithProgress(
+  file: File,
+  opts: { onProgress?: (p: UploadProgress) => void; signal?: AbortSignal } = {},
+): Promise<UploadedMedia> {
+  await renewSessionForUpload();
+  const form = new FormData();
+  form.append("file", file);
+  const res = await uploadWithProgress("/api/bff/media", form, opts);
+  let body: unknown = null;
+  try {
+    body = JSON.parse(res.text);
+  } catch {
+    /* sin cuerpo JSON */
+  }
+  if (sessionExpired(res.status, body as { code?: string } | null)) return new Promise<UploadedMedia>(() => {});
+  if (res.status < 200 || res.status >= 300) {
+    throw new Error(await errorMessage(new Response(res.text, { status: res.status }), "No se pudo subir el archivo"));
+  }
+  return body as UploadedMedia;
 }
 
 /** URL para pintar un medio en el CRM a partir de su referencia interna. */
