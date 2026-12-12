@@ -115,6 +115,8 @@ curl -X PATCH https://tu-empresa.driony.com/api/public/v1/deals/cmu0…/stage \
 
 Se trabaja con el **nombre** de la etapa, no con su id: tu sistema no tiene por qué conocer identificadores internos. Si el nombre no existe, el error te dice cuáles hay. Con varios embudos, se busca primero en el predeterminado.
 
+Crear una oportunidad en una etapa o moverla a otra hace lo mismo que arrastrarla en el tablero: corren las automatizaciones de esa etapa, los flujos «cambia de etapa» y las [conversiones de Meta](/docs/meta-ads) (por ejemplo, la compra al llegar a Ganado, con el `value` de la oportunidad). Pedir la etapa en la que ya está no repite nada.
+
 ## Chats
 
 Solo lectura, con el ámbito `conversations:read`.

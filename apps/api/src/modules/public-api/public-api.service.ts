@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { Prisma } from "@prisma/client";
 import {
   contactCurrency,
@@ -54,6 +55,7 @@ export class PublicApiService {
     private readonly messaging: MessagingService,
     private readonly webhooks: WebhookOutService,
     private readonly plans: PlansService,
+    private readonly events: EventEmitter2,
   ) {}
 
   // ── Contactos ───────────────────────────────────────────────
@@ -273,6 +275,7 @@ export class PublicApiService {
       },
       include: { stage: true, contact: true, owner: true },
     });
+    this.enteredStage(deal.id, deal.contactId, stage.id);
     const dto = this.toPublicDeal(deal);
     void this.webhooks.emit("deal.created", { deal: dto });
     return dto;
@@ -288,12 +291,26 @@ export class PublicApiService {
       data: { stageId: stage.id },
       include: { stage: true, contact: true, owner: true },
     });
+    // Pedir la etapa en la que ya está no es un cambio: no se repiten sus automatizaciones.
+    if (existing.stageId !== stage.id) this.enteredStage(deal.id, deal.contactId, stage.id);
     const dto = this.toPublicDeal(deal);
     void this.webhooks.emit("deal.stage_changed", {
       deal: dto,
       from: existing.stageId,
     });
     return dto;
+  }
+
+  /**
+   * La oportunidad llegó a una etapa por la API (o por el servidor MCP): el
+   * mismo aviso que da el tablero. De él cuelgan las conversiones de Meta, las
+   * automatizaciones de la etapa y los flujos «cambia de etapa»; sin él, una
+   * venta cerrada desde otro sistema no le llegaba a Meta.
+   */
+  private enteredStage(dealId: string, contactId: string, stageId: string): void {
+    const orgId = this.tenant.orgId();
+    this.events.emit("pipeline.changed", { orgId, dealId });
+    this.events.emit("deal.stage_changed", { orgId, dealId, contactId, stageId });
   }
 
   // Por nombre, no por id: un sistema externo no conoce los cuids.
