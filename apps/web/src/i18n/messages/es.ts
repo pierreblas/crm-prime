@@ -23,6 +23,9 @@ export const es: Messages = {
     dark: "Oscuro",
     auto: "Automático (el del sistema)",
     next: "Cambiar a {theme}",
+    palette: "Paleta",
+    petroleo: "Petróleo",
+    ciruela: "Ciruela",
   },
   nav: {
     groupSales: "Ventas",

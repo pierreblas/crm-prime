@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { nextTheme, THEME_COOKIE, THEMES, themeFrom, type ThemePref } from "@/lib/theme";
+import { DEFAULT_PALETTE, nextTheme, PALETTE_COOKIE, paletteFrom, PALETTES, THEME_COOKIE, THEMES, themeFrom, type Palette, type ThemePref } from "@/lib/theme";
 import { useT } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/translate";
 
@@ -104,5 +104,51 @@ export function ThemeButton({ className = "icon-btn" }: { className?: string }) 
     <button type="button" className={className} onClick={() => setPref(next)} title={label} aria-label={label} data-theme-button={pref}>
       <Icon pref={pref} />
     </button>
+  );
+}
+
+/** El cambio de paleta se ve en todas las copias del selector (cabecera y menú) a la vez. */
+const PALETTE_CHANGED = "driony:palette";
+
+function usePalette(): [Palette, (next: Palette) => void] {
+  // El servidor ya pintó con la elegida; al montar se lee cuál es.
+  const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
+  useEffect(() => {
+    const read = () => setPalette(paletteFrom(document.documentElement.dataset.palette));
+    read();
+    window.addEventListener(PALETTE_CHANGED, read);
+    return () => window.removeEventListener(PALETTE_CHANGED, read);
+  }, []);
+  return [
+    palette,
+    (next) => {
+      document.cookie = `${PALETTE_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+      document.documentElement.dataset.palette = next;
+      window.dispatchEvent(new Event(PALETTE_CHANGED));
+    },
+  ];
+}
+
+/** Cada paleta, en sus dos colores: el del fondo y el del acento. Son fijos: enseñan la paleta, no el tema que se ve. */
+const SWATCH: Record<Palette, [string, string]> = {
+  petroleo: ["#0b3a45", "#e2f80d"],
+  ciruela: ["#35103a", "#ff9ec7"],
+};
+
+/** Las dos paletas del panel a la vista, para elegir: cada una, un círculo con sus dos colores. */
+export function PaletteSwitcher() {
+  const t = useT();
+  const [palette, setPalette] = usePalette();
+  return (
+    <div className="palette-seg" role="group" aria-label={t("theme.palette")} data-palette-switcher>
+      {PALETTES.map((p) => {
+        const name = `${t("theme.palette")}: ${t(`theme.${p}` as MessageKey)}`;
+        return (
+          <button key={p} type="button" aria-pressed={palette === p} onClick={() => setPalette(p)} title={name} aria-label={name} data-palette-option={p}>
+            <span className="palette-dot" style={{ background: `linear-gradient(135deg, ${SWATCH[p][0]} 50%, ${SWATCH[p][1]} 50%)` }} aria-hidden="true" />
+          </button>
+        );
+      })}
+    </div>
   );
 }

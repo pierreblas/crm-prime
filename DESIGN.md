@@ -196,6 +196,14 @@ cosas y nunca va lima translúcida sobre petróleo (se vuelve oliva). Entre dos 
 queda una sección lisa para que la página respire. Las fichas son `--glow-*` y `--wash-*` (al
 final de `landing.css`). El panel sigue plano.
 
+**La Regla de las Dos Paletas.** El panel tiene dos paletas y cada persona elige la suya, aparte
+del tema (vale en claro y en oscuro): «Petróleo», la de la marca, y «Ciruela», con ciruela donde va
+el petróleo, rosa donde va la lima y lila donde va la aguamarina. Se nombran por su color, no por
+para quién son. Cambian las fichas (`:root[data-palette="ciruela"]` en `globals.css`), nunca los
+componentes: por eso en el panel nadie escribe un color de la marca suelto. Los estados (verde,
+ámbar, rojo) y el color de cada canal son los mismos en las dos. Las páginas públicas (portada,
+precios, anuncios, blog y ayuda) no cambian nunca: son la marca.
+
 **La Regla de la Forma Grande.** Una sola forma enorme por sección, cortada por el borde de la
 ventana o de su bloque: el globo, una letra o un número. Para salir de la columna hasta el
 borde se usa `--edge`; para alinear con la columna desde un bloque a todo el ancho,

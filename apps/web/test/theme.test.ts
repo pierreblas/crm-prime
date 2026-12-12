@@ -1,7 +1,8 @@
 /**
  * Claro / Oscuro / Automático: qué tema toca con cada elección, el guion que lo
  * pone antes de pintar, y que nadie vuelva a escribir un color suelto que en
- * uno de los dos no se lea.
+ * uno de los dos no se lea. Y la paleta del panel (Petróleo o Ciruela), que se
+ * elige aparte del tema y vale en los dos.
  *
  *   npm run test:theme --workspace=apps/web
  */
@@ -10,7 +11,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-import { DEFAULT_THEME, nextTheme, serverTheme, THEME_COOKIE, THEME_SCRIPT, themeFrom } from "../src/lib/theme";
+import { DEFAULT_PALETTE, DEFAULT_THEME, nextTheme, PALETTE_COOKIE, paletteFrom, PALETTES, serverTheme, THEME_COOKIE, THEME_SCRIPT, themeFrom } from "../src/lib/theme";
 
 const SRC = path.join(__dirname, "..", "src");
 
@@ -100,4 +101,69 @@ test("nadie usa un color de la marca suelto en estilos: rompería uno de los dos
   };
   walk(SRC);
   assert.deepEqual(bad, [], "usa rgb(var(--cyan-rgb) / 0.1) y compañía");
+});
+
+// ── La paleta del panel ────────────────────────────────────────
+test("sin elegir (o con algo raro en la cookie), la paleta es Petróleo: la de la marca", () => {
+  assert.deepEqual([...PALETTES], ["petroleo", "ciruela"]);
+  assert.equal(DEFAULT_PALETTE, "petroleo");
+  assert.equal(paletteFrom(undefined), "petroleo");
+  assert.equal(paletteFrom("rosa"), "petroleo");
+  assert.equal(paletteFrom("ciruela"), "ciruela");
+  assert.notEqual(PALETTE_COOKIE, THEME_COOKIE);
+});
+
+test("antes de pintar también se pone la paleta elegida, sin tocar el tema", () => {
+  const run = (cookie: string, palette?: string) => {
+    const dataset: Record<string, string> = { theme: "dark", ...(palette ? { palette } : {}) };
+    vm.runInNewContext(THEME_SCRIPT, { document: { documentElement: { dataset }, cookie }, matchMedia: () => ({ matches: false }) });
+    return [dataset.palette, dataset.theme];
+  };
+  assert.deepEqual(run(`${PALETTE_COOKIE}=ciruela; ${THEME_COOKIE}=light`), ["ciruela", "light"]);
+  assert.deepEqual(run(`${THEME_COOKIE}=dark; ${PALETTE_COOKIE}=petroleo`), ["petroleo", "dark"]);
+  assert.deepEqual(run(""), ["petroleo", "dark"], "sin elegir, la de la marca");
+  assert.deepEqual(run("", "ciruela"), ["ciruela", "dark"], "sin cookie vale la que puso el servidor");
+  assert.deepEqual(run(`${PALETTE_COOKIE}=fucsia`), ["petroleo", "dark"], "un valor que no existe no pasa");
+  assert.deepEqual(run(`otra_${PALETTE_COOKIE}=ciruela`), ["petroleo", "dark"], "ni confunde otra cookie");
+});
+
+test("la paleta Ciruela se lee igual de bien que Petróleo, en claro y en oscuro", () => {
+  const css = fs.readFileSync(path.join(SRC, "app/globals.css"), "utf8").replace(/\r\n/g, "\n");
+  const block = (head: string) => {
+    const at = css.indexOf(head);
+    assert.ok(at >= 0, `falta el bloque ${head}`);
+    return css.slice(at, css.indexOf("\n}\n", at));
+  };
+  // Como los aplica el navegador: lo último que define una ficha es lo que vale.
+  const base = block(":root {");
+  const light = block(':root[data-theme="light"] {');
+  const scope = ":not(:has(> body > .lp, > body > .docs))";
+  const shared = block(`:root[data-palette="ciruela"]${scope} {`);
+  const dark = [base, shared, block(`:root[data-palette="ciruela"]:not([data-theme="light"])${scope} {`)];
+  const lit = [base, light, shared, block(`:root[data-palette="ciruela"][data-theme="light"]${scope} {`)];
+  const token = (blocks: string[], n: string): string => {
+    const re = new RegExp(`--${n}: (#[0-9a-f]{6}|var\\(--[a-z-]+\\));`);
+    const v = [...blocks].reverse().map((b) => re.exec(b)?.[1]).find(Boolean) ?? assert.fail(`falta --${n}`);
+    const ref = /^var\(--([a-z-]+)\)$/.exec(v)?.[1];
+    return ref ? token(blocks, ref) : v;
+  };
+  for (const [name, b] of [["claro", lit], ["oscuro", dark]] as const) {
+    for (const n of ["text", "muted", "placeholder", "accent-text", "cyan", "positive", "warning", "danger"]) {
+      for (const bg of ["panel", "bg"]) {
+        const r = ratio(token(b, n), token(b, bg));
+        assert.ok(r >= 4.5, `ciruela ${name}: --${n} sobre --${bg}: ${r.toFixed(2)}`);
+      }
+    }
+    assert.ok(ratio(token(b, "danger-ink"), token(b, "danger")) >= 4.5, `ciruela ${name}: la tinta sobre rojo`);
+    // El botón principal: la tinta sobre el acento, como petróleo sobre lima.
+    assert.ok(ratio(token(b, "accent-ink"), token(b, "accent")) >= 7, `ciruela ${name}: la tinta sobre el acento`);
+  }
+  for (const n of ["accent-edge", "field-border"]) assert.ok(ratio(token(lit, n), token(lit, "panel")) >= 2.8, `ciruela: --${n}`);
+  // Nada del petróleo o la lima de la otra paleta se cuela en lo que se ve.
+  for (const b of [dark, lit]) {
+    for (const n of ["bg", "panel", "line", "text", "muted", "accent", "sidebar", "field", "bubble-out", "bubble-in", "noir", "lemon"]) {
+      const v = token(b, n);
+      assert.ok(!["#0b3a45", "#07303a", "#e2f80d", "#06272f", "#1c5462", "#edf4f3", "#cfdddb"].includes(v), `ciruela: --${n} sigue en ${v}`);
+    }
+  }
 });

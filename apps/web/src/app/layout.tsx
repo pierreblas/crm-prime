@@ -5,7 +5,7 @@ import { Providers } from "@/providers";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { getLocale, getMessages } from "@/i18n/server";
 import { cookies } from "next/headers";
-import { serverTheme, THEME_COOKIE, THEME_SCRIPT, themeFrom } from "@/lib/theme";
+import { PALETTE_COOKIE, paletteFrom, serverTheme, THEME_COOKIE, THEME_SCRIPT, themeFrom } from "@/lib/theme";
 import { siteUrl } from "@/lib/site";
 import { NativeBackButton } from "@/features/mobile/NativeBackButton";
 
@@ -30,11 +30,13 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const locale = await getLocale();
-  const pref = themeFrom((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const pref = themeFrom(jar.get(THEME_COOKIE)?.value);
+  const palette = paletteFrom(jar.get(PALETTE_COOKIE)?.value);
 
   return (
     // El guion corrige el tema antes de pintar: en automático y en las páginas estáticas el servidor no lo sabe.
-    <html lang={locale} data-theme={serverTheme(pref)} data-theme-pref={pref} suppressHydrationWarning className={`${display.variable} ${displayExt.variable} ${body.variable} ${bodyExt.variable} ${mono.variable} ${monoExt.variable}`}>
+    <html lang={locale} data-theme={serverTheme(pref)} data-theme-pref={pref} data-palette={palette} suppressHydrationWarning className={`${display.variable} ${displayExt.variable} ${body.variable} ${bodyExt.variable} ${mono.variable} ${monoExt.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

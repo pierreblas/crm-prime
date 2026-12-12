@@ -23,6 +23,9 @@ export const en = {
     dark: "Dark",
     auto: "Automatic (system)",
     next: "Switch to {theme}",
+    palette: "Palette",
+    petroleo: "Petrol",
+    ciruela: "Plum",
   },
   nav: {
     groupSales: "Sales",

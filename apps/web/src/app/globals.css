@@ -217,6 +217,95 @@
   --shadow-drawer: -1px 0 0 var(--line), -24px 0 60px -30px rgba(11, 58, 69, 0.35);
 }
 
+/* ── Paleta «Ciruela» (la segunda del panel) ─────────────────────
+   Se elige aparte del tema y vale en claro y en oscuro: ciruela donde va el
+   petróleo, rosa donde va la lima y lila donde va la aguamarina. Los estados
+   (verde, ámbar, rojo) y el color de cada canal no cambian.
+
+   Solo en el panel y en las pantallas de acceso: las páginas públicas (.lp:
+   portada, precios, anuncios, blog; y .docs) son la marca y siguen en petróleo
+   aunque el visitante tenga elegida esta paleta. Por eso el :has().
+
+   Tres bloques: los colores base, que valen en los dos temas; el oscuro, que
+   no se aplica en claro (así una ficha olvidada cae al claro de siempre y no a
+   un color oscuro); y el claro. */
+:root[data-palette="ciruela"]:not(:has(> body > .lp, > body > .docs)) {
+  --lemon: #ff9ec7;
+  --noir: #35103a;
+  --smoke: #c9b0cf;
+  --mist: #f3e9f2;
+  --accent-2: #f286b6;
+  /* Las tarjetas de color del Panel: el texto de apoyo sobre ciruela, sobre niebla, sobre el
+     globo y sobre el rosa, y la niebla un punto más marcada. */
+  --kpi-on-deep: #e2cfe4;
+  --kpi-on-soft: #6b3f6e;
+  --kpi-on-bubble: #dcc6e0;
+  --kpi-on-accent: #6e2356;
+  --kpi-tint: #ecdfeb;
+}
+:root[data-palette="ciruela"]:not([data-theme="light"]):not(:has(> body > .lp, > body > .docs)) {
+  --cyan: #cdb8ff;
+  --night: #24122a;
+  --bg: #24122a;
+  --panel: #2e1836;
+  --panel-2: #2e1836;
+  --line: #4a2c55;
+  --border-strong: #7a5388;
+  --text: #f7eef6;
+  --muted: #cdb5d0;
+  --placeholder: #b99dbd;
+  --scrim: rgb(16 5 20 / 0.74);
+  --accent-hover: #ffb8d7;
+  --accent-press: #f286b6;
+  --field: #24122a;
+  --field-border: #6a4476;
+  --bubble-out: #55305f;
+  --bubble-in: #3d2247;
+  --sidebar: #1f0f25;
+  --cyan-rgb: 205 184 255;
+  --lemon-rgb: 255 158 199;
+  --smoke-rgb: 201 176 207;
+  --mist-rgb: 201 176 207;
+  --line-rgb: 74 44 85;
+  --ink-rgb: 247 238 246;
+  --navy-rgb: 46 24 54;
+  --navy2-rgb: 40 20 47;
+  --shadow-rgb: 14 4 18;
+  --topbar: rgb(36 18 42 / 0.9);
+  --option-bg: #2e1836;
+  /* El globo del logo acompaña al acento: lima sobre ciruela desentona. */
+  --wordmark-mark: var(--lemon);
+}
+:root[data-palette="ciruela"][data-theme="light"]:not(:has(> body > .lp, > body > .docs)) {
+  --bg: #f8f1f6;
+  --night: #f8f1f6;
+  --line: #e7d7e4;
+  --border-strong: #b497b3;
+  --muted: #6b496d;
+  --placeholder: #7b5c7d;
+  --scrim: rgb(53 16 58 / 0.5);
+  --accent-hover: #ff87ba;
+  --accent-press: #f472aa;
+  --accent-soft: rgb(255 158 199 / 0.34);
+  --accent-text: #a01a68;
+  --accent-edge: #35103a;
+  --field-border: #a585a6;
+  --bubble-out: #ffdcec;
+  --cyan: #6a3fb8;
+  --cyan-fill: #cdb8ff;
+  --chart-1: #7a4fc4;
+  --chart-2: #d43f8d;
+  --cyan-rgb: 122 79 196;
+  --lemon-rgb: 222 74 146;
+  --smoke-rgb: 128 94 131;
+  --mist-rgb: 128 94 131;
+  --line-rgb: 208 184 206;
+  --ink-rgb: 53 16 58;
+  --shadow-rgb: 53 16 58;
+  --shadow-overlay: 0 0 0 1px var(--line), 0 18px 40px -22px rgb(53 16 58 / 0.4);
+  --shadow-drawer: -1px 0 0 var(--line), -24px 0 60px -30px rgb(53 16 58 / 0.35);
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -624,6 +713,13 @@ code {
 .theme-seg button:hover { color: var(--text, inherit); }
 .theme-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
 .theme-seg button:focus-visible { outline: 2px solid var(--accent-edge); outline-offset: -2px; }
+
+/* Las dos paletas del panel: un círculo por paleta, con sus dos colores. La elegida lleva el aro. */
+.palette-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: var(--r-pill); }
+.palette-seg button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.palette-dot { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px rgb(var(--ink-rgb) / 0.4); }
+.palette-seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent-edge); }
+.palette-seg button:focus-visible { outline: 2px solid var(--accent-edge); outline-offset: 2px; }
 
 .side-nav__theme { display: none; padding: 10px 14px 14px; }
 .side-nav__invite { display: none; padding: 10px 14px 0; }
@@ -1210,7 +1306,9 @@ code {
     display: none;
   }
   .side-nav__theme {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 12px;
   }
   /* «Invitar» pasa de la cabecera al menú, con su texto. */
   .topbar-invite {
@@ -1230,6 +1328,14 @@ code {
   .side-nav__theme .theme-seg button {
     width: 52px;
     height: 40px;
+  }
+  .side-nav__theme .palette-seg button {
+    width: 40px;
+    height: 40px;
+  }
+  .side-nav__theme .palette-dot {
+    width: 22px;
+    height: 22px;
   }
 }
 
@@ -1739,15 +1845,15 @@ code {
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  background: #e2f80d;
-  color: #0b3a45;
+  background: var(--lemon);
+  color: var(--noir);
   transform: translate(-50%, -50%);
   box-shadow: 0 10px 30px -10px rgb(2 20 26 / 0.7);
   transition: transform 0.2s ease;
 }
 .tut-player__play svg { margin-left: 3px; }
 .tut-player__start:hover .tut-player__play { transform: translate(-50%, -50%) scale(1.08); }
-.tut-player__start:focus-visible { outline: 3px solid #e2f80d; outline-offset: -5px; }
+.tut-player__start:focus-visible { outline: 3px solid var(--lemon); outline-offset: -5px; }
 .tut-player__time,
 .tut-item__time {
   position: absolute;
@@ -4262,25 +4368,28 @@ code {
 .dash__delta.is-good { background: var(--positive-soft); color: var(--positive); }
 .dash__delta.is-bad { background: var(--danger-soft); color: var(--danger); }
 /* KPI en bloque de color. Cada tono redefine los tokens de lo que lleva dentro,
-   para que etiqueta, número y variación lean sobre su fondo (mínimo 4,5:1). */
+   para que etiqueta, número y variación lean sobre su fondo (mínimo 4,5:1). Los
+   fondos salen de la paleta (--noir, --mist, --lemon, --bubble-out) y los grises
+   de apoyo llevan su valor de Petróleo por defecto: la otra paleta pone los suyos
+   en --kpi-*. */
 .dash__kpi[data-tone] { border-color: transparent; color: var(--text); }
 .dash__kpi[data-tone="blue"] {
-  --text: light-dark(#ffffff, #0b3a45); --muted: light-dark(#c4dadc, #35565d); --accent-text: light-dark(#e2f80d, #0b3a45);
-  --positive: light-dark(#8cecb6, #075433); --positive-soft: light-dark(rgba(255, 255, 255, 0.14), rgba(11, 58, 69, 0.1));
-  --danger: light-dark(#ffb0b8, #8a1029); --danger-soft: light-dark(rgba(255, 255, 255, 0.14), rgba(11, 58, 69, 0.1));
-  background: light-dark(#0b3a45, #e3edec);
+  --text: light-dark(#ffffff, var(--noir)); --muted: light-dark(var(--kpi-on-deep, #c4dadc), var(--kpi-on-soft, #35565d)); --accent-text: light-dark(var(--lemon), var(--noir));
+  --positive: light-dark(#8cecb6, #075433); --positive-soft: light-dark(rgba(255, 255, 255, 0.14), color-mix(in srgb, var(--noir) 10%, transparent));
+  --danger: light-dark(#ffb0b8, #8a1029); --danger-soft: light-dark(rgba(255, 255, 255, 0.14), color-mix(in srgb, var(--noir) 10%, transparent));
+  background: light-dark(var(--noir), var(--mist));
 }
 .dash__kpi[data-tone="lemon"] {
-  --text: var(--noir); --muted: #33500f; --accent-text: var(--noir);
-  --positive: #05512e; --positive-soft: rgba(11, 58, 69, 0.1);
-  --danger: #8c1d18; --danger-soft: rgba(11, 58, 69, 0.1);
+  --text: var(--noir); --muted: var(--kpi-on-accent, #33500f); --accent-text: var(--noir);
+  --positive: #05512e; --positive-soft: color-mix(in srgb, var(--noir) 10%, transparent);
+  --danger: #8c1d18; --danger-soft: color-mix(in srgb, var(--noir) 10%, transparent);
   background: var(--lemon);
 }
 .dash__kpi[data-tone="sea"] {
-  --text: light-dark(#0b3a45, #eef6f5); --muted: light-dark(#35565d, #bcd5d7); --accent-text: light-dark(#0b3a45, #e2f80d);
-  --positive: light-dark(#075433, #b4f5d0); --positive-soft: light-dark(rgba(11, 58, 69, 0.1), rgba(255, 255, 255, 0.1));
-  --danger: light-dark(#8a1029, #ffb0b8); --danger-soft: light-dark(rgba(11, 58, 69, 0.1), rgba(255, 255, 255, 0.12));
-  background: light-dark(#d8e6e4, #15545f);
+  --text: light-dark(var(--noir), #eef6f5); --muted: light-dark(var(--kpi-on-soft, #35565d), var(--kpi-on-bubble, #bcd5d7)); --accent-text: light-dark(var(--noir), var(--lemon));
+  --positive: light-dark(#075433, #b4f5d0); --positive-soft: light-dark(color-mix(in srgb, var(--noir) 10%, transparent), rgba(255, 255, 255, 0.1));
+  --danger: light-dark(#8a1029, #ffb0b8); --danger-soft: light-dark(color-mix(in srgb, var(--noir) 10%, transparent), rgba(255, 255, 255, 0.12));
+  background: light-dark(var(--kpi-tint, #d8e6e4), var(--bubble-out));
 }
 .dash__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
 .dash__card { padding: 16px 18px; border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--panel); box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
