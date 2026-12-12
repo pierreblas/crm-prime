@@ -3,6 +3,8 @@ import { EventEmitter2 } from "@nestjs/event-emitter";
 import type { Prisma } from "@prisma/client";
 import {
   contactCurrency,
+  formatMoney,
+  priceFor,
   countryFromPhone,
   COUNTRIES,
   directFileUrl,
@@ -154,8 +156,8 @@ export class AgentActionsService {
         return `Asignar a «${String(input.seller)}»`;
       case "mark_lead":
         return `Marcar como ${LEAD_LABEL[String(input.status)] ?? String(input.status)}${
-          input.reason ? ` (${String(input.reason)})` : ""
-        }`;
+          input.status === "purchase" && input.product ? ` de «${String(input.product)}»` : ""
+        }${input.reason ? ` (${String(input.reason)})` : ""}`;
       case "send_product_image":
         return `Enviar la foto de «${String(input.product)}»`;
       case "send_product_file":
@@ -208,7 +210,7 @@ export class AgentActionsService {
       case "assign_to_seller":
         return this.assignSeller(contactId, String(input.seller ?? ""));
       case "mark_lead":
-        return this.markLead(contactId, String(input.status ?? ""), String(input.reason ?? ""));
+        return this.markLead(contactId, String(input.status ?? ""), String(input.reason ?? ""), input);
       case "update_contact":
         return this.updateContact(contactId, input);
       case "send_product_image":
@@ -255,7 +257,7 @@ export class AgentActionsService {
    * Potencial / compra / perdido: la etapa que la empresa reservó para cada
    * caso en el embudo de su oportunidad (o en el predeterminado si no tiene).
    */
-  private async markLead(contactId: string, status: string, reason: string): Promise<string> {
+  private async markLead(contactId: string, status: string, reason: string, input: ActionInput = {}): Promise<string> {
     const label = LEAD_LABEL[status];
     if (!label) throw new Error(`Clasificación desconocida: ${status}`);
     const deal = await this.prisma.deal.findFirst({
@@ -274,23 +276,72 @@ export class AgentActionsService {
     const why = reason ? ` (${reason})` : "";
     const orgId = this.tenant.orgId();
     if (deal) {
-      if (deal.stageId === stage.id) return `Ya estaba marcado como ${label} («${stage.name}»).`;
-      await this.prisma.deal.update({ where: { id: deal.id }, data: { stageId: stage.id } });
+      // Una compra sin valor toma el del producto vendido; el que puso una persona no se toca.
+      const sale = status === "purchase" && !(Number(deal.value ?? 0) > 0) ? await this.saleValue(input, deal.currency) : null;
+      const priced = sale?.value != null ? { value: sale.value, currency: sale.currency } : {};
+      const note = sale?.note ?? "";
+      if (deal.stageId === stage.id) {
+        if (sale?.value != null) {
+          await this.prisma.deal.update({ where: { id: deal.id }, data: priced });
+          // La compra que esperaba el valor para avisar a Meta sale ahora (ConversionsService).
+          this.events.emit("deal.value_changed", { orgId, dealId: deal.id });
+          this.events.emit("pipeline.changed", { orgId, dealId: deal.id });
+        }
+        return `Ya estaba marcado como ${label} («${stage.name}»).${note}`;
+      }
+      // El valor va en el mismo guardado que la etapa: quien escucha el cambio ya lo encuentra.
+      await this.prisma.deal.update({ where: { id: deal.id }, data: { stageId: stage.id, ...priced } });
       this.events.emit("deal.stage_changed", { orgId, dealId: deal.id, contactId, stageId: stage.id });
       this.events.emit("pipeline.changed", { orgId, dealId: deal.id });
-      return `Marcado como ${label}: oportunidad movida a «${stage.name}»${why}.`;
+      return `Marcado como ${label}: oportunidad movida a «${stage.name}»${why}.${note}`;
     }
     const contact = await this.prisma.contact.findUnique({
       where: { id: contactId },
       select: { orgId: true, name: true, phone: true, currency: true },
     });
     if (!contact) throw new Error("El contacto ya no existe");
-    const created = await this.firstDeal(contactId, contact, stage.id);
+    const sale = status === "purchase" ? await this.saleValue(input, contactCurrency(contact) ?? null) : null;
+    const created = await this.firstDeal(contactId, contact, stage.id, sale?.value != null ? { value: sale.value, currency: sale.currency } : undefined);
     // Se creó por otro lado mientras tanto: se mueve esa.
-    if (!created) return this.markLead(contactId, status, reason);
+    if (!created) return this.markLead(contactId, status, reason, input);
     this.events.emit("deal.stage_changed", { orgId, dealId: created.id, contactId, stageId: stage.id });
     this.events.emit("pipeline.changed", { orgId, dealId: created.id });
-    return `Marcado como ${label}: oportunidad creada en «${stage.name}»${why}.`;
+    return `Marcado como ${label}: oportunidad creada en «${stage.name}»${why}.${sale?.note ?? ""}`;
+  }
+
+  /**
+   * Cuánto fue la venta, según el producto que el agente dice que compró: su
+   * precio de hoy (con el descuento vigente) por la cantidad, en la moneda de
+   * la oportunidad o, si el producto no la tiene, el precio base con su
+   * moneda. Sin valor, la compra no le llega a Meta ni suma en el panel hasta
+   * que una persona lo escriba; `note` se lo dice al modelo.
+   */
+  private async saleValue(input: ActionInput, currency: string | null): Promise<{ value: number | null; currency: string; note: string } | null> {
+    const wanted = String(input.product ?? "").trim();
+    if (!wanted) return null;
+    const product = await this.prisma.product.findFirst({
+      where: { name: { equals: wanted, mode: "insensitive" }, isActive: true },
+      select: { name: true, price: true, currency: true, regularPrice: true, saleEndsAt: true, prices: { select: { currency: true, amount: true, regularAmount: true } } },
+    });
+    if (!product) {
+      return { value: null, currency: currency ?? "USD", note: ` «${wanted}» no está en el catálogo: la venta queda sin valor hasta que el equipo lo ponga.` };
+    }
+    const unit = priceFor(
+      {
+        price: Number(product.price),
+        currency: product.currency,
+        regularPrice: product.regularPrice == null ? null : Number(product.regularPrice),
+        saleEndsAt: product.saleEndsAt,
+        prices: product.prices.map((p) => ({ currency: p.currency, amount: Number(p.amount), regularAmount: p.regularAmount == null ? null : Number(p.regularAmount) })),
+      },
+      currency,
+    );
+    if (!(unit.amount > 0)) {
+      return { value: null, currency: unit.currency, note: ` «${product.name}» no tiene precio en el catálogo: la venta queda sin valor hasta que el equipo lo ponga.` };
+    }
+    const quantity = Math.min(1000, Math.max(1, Math.floor(Number(input.quantity) || 1)));
+    const value = Math.round(unit.amount * quantity * 100) / 100;
+    return { value, currency: unit.currency, note: ` Valor de la venta: ${formatMoney(value, unit.currency)} (${quantity > 1 ? `${quantity} × ` : ""}«${product.name}»).` };
   }
 
   private async moveDeal(contactId: string, stageName: string): Promise<string> {
@@ -335,11 +386,13 @@ export class AgentActionsService {
     contactId: string,
     contact: { orgId: string; name: string | null; phone: string; currency: string | null },
     stageId: string,
+    // La venta que el agente acaba de cerrar: valor y moneda del producto.
+    sale?: { value: number; currency: string },
   ): Promise<{ id: string } | null> {
     return withContactLock(this.prisma, contactId, async (tx) => {
       if (await tx.deal.findFirst({ where: { contactId, discardedAt: null }, select: { id: true } })) return null;
       return tx.deal.create({
-        data: { orgId: contact.orgId, contactId, stageId, title: contact.name ?? contact.phone, currency: contactCurrency(contact) ?? "USD" },
+        data: { orgId: contact.orgId, contactId, stageId, title: contact.name ?? contact.phone, currency: contactCurrency(contact) ?? "USD", ...sale },
       });
     });
   }

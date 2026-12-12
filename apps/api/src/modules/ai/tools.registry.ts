@@ -374,6 +374,17 @@ function actionTool(name: ActionToolName, c: ToolContext): LlmTool | null {
           properties: {
             status: { type: "string", enum: c.leadStatuses, description: "potential | purchase | lost" },
             reason: { type: "string", description: "Qué dijo el cliente que lo justifica" },
+            // Con el producto la venta queda con su precio: sin valor no cuenta en el panel ni llega a Meta.
+            ...(c.leadStatuses.includes("purchase")
+              ? {
+                  product: {
+                    type: "string",
+                    description:
+                      "Solo con «purchase»: el nombre exacto del producto o servicio que compró, tal como salió en search_products. Con él la venta queda registrada con su precio. Si no está en el catálogo, no lo pongas.",
+                  },
+                  quantity: { type: "number", description: "Solo con «purchase» y product: cuántas unidades compró. Si no lo dijo, 1." },
+                }
+              : {}),
           },
           required: ["status"],
         },
