@@ -296,8 +296,17 @@ forma grande de la sección. En el celular la conversación va debajo de los bot
 
 ### Soluciones
 Una pestaña por problema, nombrada por lo que resuelve («Responde al instante», «Cada venta a la
-vista»), cada una con su grabación del panel real: las mismas de `/empieza`
-(`AdFeatureTabs.tsx`), con otros rótulos y otro orden. Debajo, un solo botón.
+vista»), cada una con su escena del panel: las mismas de `/empieza` (`AdFeatureTabs.tsx`), con
+otros rótulos y otro orden. Debajo, un solo botón.
+
+### Las escenas del panel
+`FeatureScenes.tsx`. El panel de Driony dibujado en la propia página (trazos y texto, no video ni
+imagen), con los colores del panel en oscuro, los nombres y los datos de la empresa de
+demostración, y un cursor normal que hace en cada escena lo que haría una persona: encender el
+Autopilot, preguntar un precio, arrastrar una oportunidad, probar un flujo. Ocho segundos por
+escena; la barra de la pestaña es su reloj. Todo mide en unidades de un lienzo de 112 × 70, así
+que se ve nítido a cualquier tamaño; en el celular el lienzo va ampliado y una cámara sigue la
+acción. Sin animación queda el final de la escena. Si el panel cambia, se redibuja aquí.
 
 ### El recorrido
 Cuatro frases, una por pieza del sistema («Te escriben.», «Tu agente responde.», «Todo queda en tu
@@ -306,8 +315,8 @@ la derecha, con filetes entre filas. Sin tarjetas ni números; sobre fondo liso.
 
 ### Copiloto
 Petróleo en degradado. Arriba, el titular y lo que se le puede preguntar, en globos niebla como
-quien escribe; debajo, la grabación del Copiloto real respondiendo (la misma pieza de las pestañas,
-con una sola grabación que se repite). Nada dibujado.
+quien escribe; debajo, la escena del Copiloto respondiendo (la misma pieza de las pestañas, con
+una sola escena que se repite).
 
 ### Se conecta
 Dos listas con filetes sobre un lavado: «Donde te escriben» y «Con tu negocio». Cada fila, su icono,

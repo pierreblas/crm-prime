@@ -13,12 +13,12 @@ import { PeriodPrice, PeriodToggle } from "./BillingPeriod";
 import { FAQ } from "./faq";
 
 // La página va al grano, en este orden: qué resuelve (el titular y la conversación de la noche),
-// cómo se ve resuelto (una grabación del producto real por problema), el recorrido completo en cuatro
+// cómo se ve resuelto (una escena del panel, dibujada y animada, por problema), el recorrido completo en cuatro
 // frases, el Copiloto respondiendo con los datos de la cuenta, con qué se conecta, cuánto tarda en
 // arrancar, cuánto cuesta y las dudas de siempre. Qué es ARM queda en el rótulo del titular y en las
 // preguntas; el detalle de precios y límites, en /precios.
 
-// Las soluciones, nombradas por lo que resuelven. Cada una es una grabación del panel real.
+// Las soluciones, nombradas por lo que resuelven. Cada una es una escena del panel (FeatureScenes).
 const SOLUTIONS: FeatureTab[] = [
   {
     key: "bandeja",
@@ -60,7 +60,7 @@ const JOURNEY = [
   ["El Copiloto te dice qué sigue.", "Le preguntas a quién escribirle hoy o cómo va el mes, y responde con nombres y cifras de tu cuenta."],
 ] as const;
 
-// La grabación del Copiloto (una sola, sin pestañas) y lo que el propio Copiloto propone preguntarle.
+// La escena del Copiloto (una sola, sin pestañas) y lo que el propio Copiloto propone preguntarle.
 const COPILOT_CLIP: FeatureTab[] = [
   {
     key: "copiloto",
@@ -214,7 +214,7 @@ export function Landing() {
           </div>
         </section>
 
-        {/* ── Soluciones: una pestaña por problema, cada una con su grabación del panel real ── */}
+        {/* ── Soluciones: una pestaña por problema, cada una con su escena del panel ── */}
         <section className="lp-section lp-band" id="soluciones">
           <div className="lp-wrap">
             <div className="lp-head lp-ad-head lp-reveal">
@@ -249,7 +249,7 @@ export function Landing() {
           </div>
         </section>
 
-        {/* ── El Copiloto: lo que se le pregunta y la grabación del real respondiendo ── */}
+        {/* ── El Copiloto: lo que se le pregunta y la escena del Copiloto respondiendo ── */}
         <section className="lp-section lp-petrol" id="copiloto">
           <div className="lp-wrap">
             <div className="lp-cop lp-reveal">

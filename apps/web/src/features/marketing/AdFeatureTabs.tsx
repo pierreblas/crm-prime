@@ -3,42 +3,37 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { NavIcon } from "@/components/NavIcons";
 import { Pause, Play } from "./chrome";
+import { FeatureScene, type SceneName } from "./FeatureScenes";
 
 /**
- * Lo que hace Driony, en pestañas que avanzan solas (la idea de NetHunt), pero con Driony de verdad: cada
- * pestaña es una grabación corta y muda del panel real con una empresa de demostración (una inmobiliaria
- * inventada con tres vendedores). Nada está dibujado: el agente que responde es la IA real, el embudo se
- * mueve de verdad y el flujo se prueba con el simulador del producto.
+ * Lo que hace Driony, en pestañas que avanzan solas (la idea de NetHunt). Cada pestaña es una escena del
+ * panel dibujada en la propia página (FeatureScenes): las pantallas, los nombres y los datos son los de la
+ * empresa de demostración de Driony (una inmobiliaria inventada con tres vendedores), y un cursor hace en
+ * cada una lo que haría una persona. No es video: se ve nítida a cualquier tamaño y no hay nada que
+ * descargar.
  *
- * En el celular se ve la grabación hecha en pantalla de teléfono (el panel es el mismo, adaptado); «Flujos»
- * usa la de computadora, recortada sobre el lienzo y el simulador, porque los flujos se arman en computadora.
- * Las grabaciones van a densidad alta (1920×1200 y 1170×1740) para que el texto del panel se lea nítido
- * también en pantallas retina; si se regraban, que no salgan a 1x: agrandadas se ven pixeladas.
- *
- * El video se descarga cuando la sección entra en pantalla; antes solo va su primer cuadro. Corre mientras
- * se ve, se detiene al pasar el ratón por encima o con el botón, y al terminar pasa a la pestaña siguiente.
- * Con «reducir movimiento» no arranca solo: queda el último cuadro y el botón de reproducir.
+ * La escena corre mientras la sección se ve y solo se detiene con el botón. Su reloj (`.fs-clock`, una
+ * animación de CSS que dura lo que la escena) llena la barra de la pestaña y, al terminar, pasa a la
+ * siguiente; con una sola escena, la repite. Con «reducir movimiento» no hay animación: queda el final de
+ * la escena, quieto, y se cambia de pestaña a mano.
  */
 
 export type FeatureTab = {
-  /** Nombre de la grabación en `BASE` (cada una tiene su versión de computadora y de teléfono). */
-  key: "bandeja" | "agente" | "embudo" | "flujos" | "panel" | "copiloto";
+  /** La escena que se dibuja (ver FeatureScenes). */
+  key: SceneName;
   label: string;
   icon: "inbox" | "bot" | "pipeline" | "flow" | "chart" | "sparkles";
   caption: string;
 };
 
-const BASE = "/landing/empieza/funciones/";
-
-/** Lo que se ve en cada grabación, para quien no la ve. */
-const ALT: Record<FeatureTab["key"], string> = {
-  bandeja: "La bandeja de Driony: se abre un chat sin asignar, se enciende el Autopilot y se asigna a una vendedora",
+/** Lo que pasa en cada escena, para quien no la ve. */
+const ALT: Record<SceneName, string> = {
+  bandeja: "La bandeja de Driony: en un chat sin asignar se enciende el Autopilot, el agente de IA responde con los precios y el chat se asigna a una vendedora",
   agente: "El probador de agentes de Driony: se le pregunta el precio de un departamento y el agente de IA responde con el precio y ofrece agendar una visita",
-  embudo: "El embudo de ventas de Driony: una oportunidad pasa de la etapa Contactado a Calificado",
+  embudo: "El embudo de ventas de Driony: una oportunidad pasa de la etapa Contactado a Calificado y el total de la etapa sube",
   flujos: "El editor de flujos de Driony: un seguimiento de propuestas con espera, botones y acciones, probado en el simulador",
-  panel: "El panel de Driony: ventas ganadas, ventas por anuncio, respuestas de la IA y de dónde vienen los leads",
-  copiloto:
-    "El Copiloto de Driony: se le pregunta a quién hay que escribirle hoy y responde con cinco clientes, cuánto llevan esperando, lo que vale cada oportunidad y el enlace a su chat",
+  panel: "El panel de Driony: conversaciones, ventas ganadas, respuestas de la IA y las ventas que trajo cada anuncio",
+  copiloto: "El Copiloto de Driony: se le pregunta a quién hay que escribirle hoy y responde con cuatro clientes, cuánto llevan esperando, lo que vale cada oportunidad y el enlace a su chat",
 };
 
 const TABS: FeatureTab[] = [
@@ -88,69 +83,34 @@ function useMedia(query: string): boolean {
 }
 
 /**
- * `tabs` cambia el orden y los textos (la portada las nombra por lo que resuelven); las grabaciones son las
- * mismas. Con una sola no hay pestañas: queda la grabación, que se repite, con su texto y su botón de pausa.
+ * `tabs` cambia el orden y los textos (la portada las nombra por lo que resuelven); las escenas son las
+ * mismas. Con una sola no hay pestañas: queda la escena, que se repite, con su texto y su botón de pausa.
  */
 export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" }: { tabs?: FeatureTab[]; label?: string }) {
   const uid = useId();
   const single = list.length === 1;
   const [active, setActive] = useState(0);
+  const [run, setRun] = useState(0); // cada vuelta de la escena: al cambiar, la escena empieza de nuevo
   const [live, setLive] = useState(false); // la sección está a la vista
-  const [seen, setSeen] = useState(false); // ya estuvo a la vista: se puede pedir el video
   const [held, setHeld] = useState(false); // en pausa a mano
-  const [touched, setTouched] = useState(false); // la persona ya usó el botón
-  const [hover, setHover] = useState(false);
-  const small = useMedia("(max-width: 720px)");
   const calm = useMedia("(prefers-reduced-motion: reduce)");
   const box = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const video = useRef<HTMLVideoElement>(null);
-  const bar = useRef<HTMLSpanElement>(null);
 
   const tab = list[active]!;
-  // Cada pestaña tiene dos grabaciones: la de computadora y la de pantalla de teléfono («-movil»).
-  const file = BASE + tab.key + (small ? "-movil" : "");
-  // Con «reducir movimiento» nada arranca solo: hasta que la persona pulse reproducir, queda el último cuadro.
-  const waiting = calm && !touched;
-  const paused = waiting || held;
-  const playing = live && !paused && !hover;
+  const playing = live && !held && !calm;
 
   useEffect(() => {
     const el = box.current;
     if (!el || typeof IntersectionObserver === "undefined") {
       setLive(true);
-      setSeen(true);
       return;
     }
-    const io = new IntersectionObserver(
-      ([e]) => {
-        setLive(e!.isIntersecting);
-        if (e!.isIntersecting) setSeen(true);
-      },
-      { threshold: 0.3 },
-    );
+    const io = new IntersectionObserver(([e]) => setLive(e!.isIntersecting), { threshold: 0.3 });
     io.observe(el);
     return () => io.disconnect();
   }, []);
-
-  // Reproducir o detener según se vea, y llevar la barra de la pestaña con el tiempo del video.
-  useEffect(() => {
-    const v = video.current;
-    if (!v) return;
-    if (!playing) {
-      v.pause();
-      return;
-    }
-    v.play().catch(() => {});
-    let raf = 0;
-    const tick = () => {
-      if (bar.current && v.duration) bar.current.style.transform = `scaleX(${Math.min(1, v.currentTime / v.duration)})`;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, file, seen, waiting]);
 
   // En el celular las pestañas se deslizan: la activa queda a la vista sin mover la página.
   useEffect(() => {
@@ -159,7 +119,10 @@ export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" 
     if (s && t && s.scrollWidth > s.clientWidth) s.scrollTo({ left: t.offsetLeft - (s.clientWidth - t.clientWidth) / 2, behavior: "smooth" });
   }, [active]);
 
-  const go = (i: number) => setActive(i);
+  const go = (i: number) => {
+    setActive(i);
+    setRun((n) => n + 1);
+  };
   const keys = (e: KeyboardEvent) => {
     const n = list.length;
     const to = e.key === "ArrowRight" ? (active + 1) % n : e.key === "ArrowLeft" ? (active - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;
@@ -168,59 +131,53 @@ export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" 
     go(to);
     tabs.current[to]?.focus();
   };
-  const toggle = () => {
-    setTouched(true);
-    setHeld(waiting ? false : !held);
-  };
 
   return (
-    <div className="ft" ref={box}>
+    <div className={`ft${playing ? " is-live" : ""}`} ref={box}>
       {!single && (
-      <div className="ft-tabs" role="tablist" aria-label={label} ref={strip}>
-        {list.map((t, i) => (
-          <button
-            key={t.key}
-            ref={(el) => {
-              tabs.current[i] = el;
-            }}
-            type="button"
-            role="tab"
-            id={`${uid}-tab-${t.key}`}
-            aria-selected={i === active}
-            aria-controls={`${uid}-panel`}
-            tabIndex={i === active ? 0 : -1}
-            className={`ft-tab${i === active ? " is-on" : ""}`}
-            onClick={() => go(i)}
-            onKeyDown={keys}
-          >
-            <NavIcon name={t.icon} size={15} />
-            <span>{t.label}</span>
-            {i === active && <span key={file} ref={bar} className="ft-tab__bar" aria-hidden="true" />}
-          </button>
-        ))}
-      </div>
+        <div className="ft-tabs" role="tablist" aria-label={label} ref={strip}>
+          {list.map((t, i) => (
+            <button
+              key={t.key}
+              ref={(el) => {
+                tabs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              id={`${uid}-tab-${t.key}`}
+              aria-selected={i === active}
+              aria-controls={`${uid}-panel`}
+              tabIndex={i === active ? 0 : -1}
+              className={`ft-tab${i === active ? " is-on" : ""}`}
+              onClick={() => go(i)}
+              onKeyDown={keys}
+            >
+              <NavIcon name={t.icon} size={15} />
+              <span>{t.label}</span>
+              {i === active && <span key={run} className="ft-tab__bar" aria-hidden="true" />}
+            </button>
+          ))}
+        </div>
       )}
       <div className="ft-panel" id={`${uid}-panel`} {...(single ? { role: "group", "aria-label": label } : { role: "tabpanel", "aria-labelledby": `${uid}-tab-${tab.key}` })}>
-        <div className={`ft-screen${small ? " is-phone" : ""}`}>
-          <div
-            className={`ft-video${small ? " is-phone" : ""}`}
-            onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
-            onPointerLeave={() => setHover(false)}
-          >
-            {/* El primer cuadro (o el último, si nada arranca solo) mientras llega el video. */}
-            <img key={`still-${file}${waiting ? "-fin" : ""}`} src={`${file}${waiting ? "-fin" : ""}.webp`} alt={ALT[tab.key]} loading="lazy" decoding="async" />
-            {seen && !waiting && (
-              <video key={`clip-${file}`} ref={video} src={`${file}.mp4`} muted playsInline preload="auto" aria-hidden="true" tabIndex={-1} loop={single} onEnded={() => go((active + 1) % list.length)} />
-            )}
+        <div className="ft-screen">
+          <div className="ft-video" role="img" aria-label={ALT[tab.key]}>
+            <div className="fs" key={`${tab.key}-${run}`} aria-hidden="true">
+              <FeatureScene name={tab.key} />
+              {/* El reloj de la escena: cuando termina, viene la siguiente (o la misma otra vez). */}
+              <span className="fs-clock" onAnimationEnd={() => go(single ? active : (active + 1) % list.length)} />
+            </div>
           </div>
         </div>
         <div className="ft-foot">
-          <button type="button" className="ft-hold" onClick={toggle} aria-label={paused ? "Reproducir la grabación" : "Pausar la grabación"}>
-            {paused ? <Play /> : <Pause />}
-          </button>
+          {!calm && (
+            <button type="button" className="ft-hold" onClick={() => setHeld(!held)} aria-label={held ? "Reanudar la animación" : "Pausar la animación"}>
+              {held ? <Play /> : <Pause />}
+            </button>
+          )}
           <p className="ft-caption">{tab.caption}</p>
         </div>
-        <p className="ft-note">Grabado en Driony, con datos de demostración.</p>
+        <p className="ft-note">Animación del panel de Driony, con datos de demostración.</p>
       </div>
     </div>
   );
