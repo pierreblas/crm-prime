@@ -26,12 +26,14 @@ import {
   fetchStages,
   moveDeal,
   updateContact,
+  updateDeal,
 } from "@/lib/bff";
 import { toast } from "@/lib/toast";
 import { NavIcon } from "@/components/NavIcons";
 import { useLocale, useT } from "@/i18n/I18nProvider";
 import type { Translator } from "@/i18n/translate";
 import { ContactDrawer } from "@/features/contacts/ContactDrawer";
+import { asksValue, WonValueDialog } from "@/features/pipeline/WonValue";
 import { useCalls } from "@/features/calls/CallProvider";
 import { TagEditor } from "@/features/contacts/TagEditor";
 import { CopilotPanel } from "./CopilotPanel";
@@ -344,6 +346,8 @@ function DealsSection({ contactId, contactName }: { contactId: string; contactNa
   const [title, setTitle] = useState(contactName);
   const [stageId, setStageId] = useState("");
   const [value, setValue] = useState("");
+  // La oportunidad sin valor que se va a marcar ganada: antes se pregunta cuánto fue la venta.
+  const [wonAsk, setWonAsk] = useState<{ deal: DealDto; stageId: string } | null>(null);
 
   const { data: deals = [], isLoading } = useQuery({
     queryKey: ["pipeline", "contact-deals", contactId],
@@ -378,6 +382,15 @@ function DealsSection({ contactId, contactName }: { contactId: string; contactNa
     },
     onError: (e) => toast.error((e as Error).message),
   });
+
+  // Como en el tablero: al ganarla sin valor (o al llegar a una etapa que avisa
+  // a Meta de la compra) se pregunta el valor. Sin él, el panel no suma la
+  // venta y la compra no le llega a Meta.
+  const moveTo = (deal: DealDto, to: string) => {
+    const stage = stages.find((s) => s.id === to);
+    if (stage && to !== deal.stageId && asksValue(deal, stage)) setWonAsk({ deal, stageId: to });
+    else move.mutate({ dealId: deal.id, stageId: to });
+  };
 
   const create = useMutation({
     mutationFn: () =>
@@ -417,7 +430,7 @@ function DealsSection({ contactId, contactName }: { contactId: string; contactNa
           stageLabel={stageLabel}
           locale={locale}
           busy={move.isPending}
-          onMove={(stageId) => move.mutate({ dealId: d.id, stageId })}
+          onMove={(stageId) => moveTo(d, stageId)}
           t={t}
         />
       ))}
@@ -496,6 +509,27 @@ function DealsSection({ contactId, contactName }: { contactId: string; contactNa
           <NavIcon name="plus" size={13} />
           {t("inbox.addToPipeline")}
         </button>
+      )}
+
+      {wonAsk && (
+        <WonValueDialog
+          currency={wonAsk.deal.currency}
+          onCancel={() => setWonAsk(null)}
+          onSkip={() => {
+            const ask = wonAsk;
+            setWonAsk(null);
+            move.mutate({ dealId: ask.deal.id, stageId: ask.stageId });
+          }}
+          onSave={(amount, currency) => {
+            const ask = wonAsk;
+            setWonAsk(null);
+            // Primero el valor: así la compra sale a Meta con él al cambiar de etapa.
+            updateDeal(ask.deal.id, { value: amount, currency }).then(
+              () => move.mutate({ dealId: ask.deal.id, stageId: ask.stageId }),
+              (e: Error) => toast.error(e.message),
+            );
+          }}
+        />
       )}
     </section>
   );
