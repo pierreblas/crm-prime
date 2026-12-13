@@ -306,7 +306,8 @@ const panel: React.CSSProperties = {
   width: 300,
   borderRadius: "var(--r-lg)",
   border: "1px solid var(--border)",
-  background: "var(--surface, var(--panel))",
+  // Opaco, como los menús del cuadro: con --surface se veían los mensajes detrás.
+  background: "var(--panel-2)",
   boxShadow: "0 6px 20px rgb(var(--shadow-rgb) / 0.45)",
   overflow: "hidden",
   zIndex: 30,

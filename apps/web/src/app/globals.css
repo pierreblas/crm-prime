@@ -331,6 +331,9 @@ body {
   position: relative;
   isolation: isolate;
   min-height: 100vh;
+  /* Igual que .app-shell: con 100vh el cuerpo medía más que el panel en el
+     celular y, al abrir el teclado, Chrome bajaba la página a una franja vacía. */
+  min-height: 100dvh;
   background: var(--bg);
 }
 
@@ -701,6 +704,14 @@ code {
   to {
     opacity: 1;
   }
+}
+/* El panel ocupa la pantalla que se ve. En el celular 100vh mide como si la
+   barra de direcciones de Chrome no estuviera: con ella a la vista, el cuadro
+   de escribir de la bandeja quedaba cortado por abajo. 100dvh sigue a la
+   barra; 100vh queda para navegadores viejos. */
+.app-shell {
+  height: 100vh;
+  height: 100dvh;
 }
 .app-content {
   animation: fadeIn 0.2s ease both;
@@ -1305,8 +1316,12 @@ code {
   .topbar-lang {
     display: none;
   }
+  /* Tema y paleta no caben en una fila del menú (226 px): sin saltar de
+     línea, la paleta asomaba fuera del menú cerrado y tapaba el «+» del
+     cuadro de escribir. */
   .side-nav__theme {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
   }

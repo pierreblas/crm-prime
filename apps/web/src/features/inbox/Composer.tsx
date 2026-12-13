@@ -1,7 +1,7 @@
 "use client";
 
 import { emptyMessageLabel } from "./emptyMessage";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ChannelKind, MessageDto, QuickReplyDto, RewriteMode } from "@crm/shared";
 import { renderQuickReply } from "@crm/shared";
@@ -12,6 +12,7 @@ import { toast } from "@/lib/toast";
 import type { MessageKey } from "@/i18n/translate";
 import { EmojiPicker } from "./EmojiPicker";
 import { ATTACH_ACCEPT, fileSizeLabel, pastedFiles } from "./attachFiles";
+import { composerMenu, isCompactComposer, type ComposerMenuId } from "./composerMenu";
 
 /** El archivo que se está subiendo, tal como se enseña sobre el cuadro de mensaje. */
 export interface ComposerUpload {
@@ -34,6 +35,10 @@ export interface ComposerUpload {
  * que *manda contenido* vive en un menú «+» con su nombre y una línea de
  * ayuda, y en la barra solo quedan las acciones de uso continuo: emoji,
  * respuestas rápidas, IA y enviar.
+ *
+ * En un cuadro angosto (el celular) ni eso cabe: la caja de texto quedaba en
+ * 52 px. Ahí la barra deja «+», la caja, la IA y enviar, y emojis, respuestas
+ * rápidas y copiloto pasan al menú «+».
  */
 export function Composer({
   text,
@@ -98,12 +103,27 @@ export function Composer({
   };
 }) {
   const t = useT();
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
+
+  // Se mide el cuadro, no la pantalla: también es angosto en una computadora
+  // con la lista y la ficha abiertas. Antes de pintar, para que en el celular
+  // no se vea un instante la barra entera.
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const update = () => setCompact(isCompactComposer(el.getBoundingClientRect().width));
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Las respuestas rápidas solo se piden cuando el usuario abre el menú.
   const { data: quickReplies = [] } = useQuery({
@@ -112,13 +132,16 @@ export function Composer({
     enabled: quickOpen,
   });
 
-  // Crecer con el contenido, con tope para no comerse el hilo.
+  // Crecer con el contenido, con tope para no comerse el hilo. El alto lleva
+  // el borde (la caja mide con él): sin sumarlo, a una línea le faltaban 2 px
+  // y salía una barra de desplazamiento.
   useEffect(() => {
     const el = areaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [text]);
+    const border = el.offsetHeight - el.clientHeight;
+    el.style.height = `${Math.min(el.scrollHeight + border, 160)}px`;
+  }, [text, compact]);
 
   // Al citar, el foco va al cuadro: se responde escribiendo, sin clic extra.
   useEffect(() => {
@@ -207,44 +230,43 @@ export function Composer({
     }
   }
 
-  // Lo que manda contenido distinto del texto. Cada entrada dice su nombre y
-  // para qué sirve, en vez de dejarlo en un icono que hay que adivinar.
-  const actions: {
-    icon: IconName;
-    labelKey: MessageKey;
-    hintKey: MessageKey;
-    onClick: () => void;
-    disabled?: boolean;
-    disabledHintKey?: MessageKey;
-  }[] = [
-    {
-      icon: "paperclip",
-      labelKey: "inbox.attach",
-      hintKey: "inbox.attachHint",
-      onClick: () => fileRef.current?.click(),
-      disabled: uploading || !!attachment,
-      disabledHintKey: "inbox.attachTaken",
-    },
-    {
-      icon: "template",
-      labelKey: "inbox.templateAction",
-      hintKey: "inbox.templateHint",
-      onClick: onOpenTemplates,
-      disabled: channelKind !== "whatsapp",
-      disabledHintKey: "inbox.templatesWhatsappOnly",
-    },
-    {
-      icon: "buttons",
-      labelKey: "inbox.buttonsAction",
-      hintKey: "inbox.buttonsHint",
-      onClick: onOpenButtons,
-      disabled: !windowOpen,
-      disabledHintKey: "inbox.buttonsClosed",
-    },
-  ];
+  // Lo que va en el menú «+». Cada entrada dice su nombre y para qué sirve,
+  // en vez de dejarlo en un icono que hay que adivinar.
+  const actions = composerMenu({
+    compact,
+    uploading,
+    hasAttachment: !!attachment,
+    channelKind,
+    windowOpen,
+    copilot: copilot && { ready: copilot.ready, busy: copilot.busy },
+  });
+
+  function runAction(id: ComposerMenuId) {
+    switch (id) {
+      case "attach":
+        fileRef.current?.click();
+        break;
+      case "template":
+        onOpenTemplates();
+        break;
+      case "buttons":
+        onOpenButtons();
+        break;
+      case "quick":
+        setQuickOpen(true);
+        areaRef.current?.focus();
+        break;
+      case "emoji":
+        setEmojiOpen(true);
+        break;
+      case "copilot":
+        setCopilotOpen(true);
+        break;
+    }
+  }
 
   return (
-    <div style={wrap} data-tour="inbox-composer">
+    <div ref={wrapRef} style={wrap} data-tour="inbox-composer" data-compact={compact || undefined}>
       {/* Cierra al pulsar fuera. El selector de emojis no entra aquí: ya
           vigila por su cuenta el clic fuera y la tecla Esc. */}
       {(menuOpen || copilotOpen || (quickOpen && slashQuery === null)) && (
@@ -399,12 +421,12 @@ export function Composer({
             const off = !!a.disabled;
             return (
               <button
-                key={a.labelKey}
+                key={a.id}
                 role="menuitem"
                 disabled={off}
                 onClick={() => {
                   setMenuOpen(false);
-                  a.onClick();
+                  runAction(a.id);
                 }}
                 title={off && a.disabledHintKey ? t(a.disabledHintKey) : undefined}
                 style={menuItem(off)}
@@ -469,7 +491,7 @@ export function Composer({
         <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />
       )}
 
-      <div style={bar}>
+      <div style={compact ? barCompact : bar}>
         <input
           ref={fileRef}
           type="file"
@@ -482,40 +504,54 @@ export function Composer({
           }}
         />
 
+        {/* En el celular el «+» lleva también emojis, respuestas rápidas y
+            copiloto: sigue abierto mientras sube un archivo. */}
         <BarButton
-          icon={uploading ? "clock" : "plus"}
-          label={uploading ? t("inbox.attachUploading") : t("inbox.moreActions")}
+          icon={uploading && !compact ? "clock" : "plus"}
+          label={
+            compact
+              ? t("inbox.moreActionsCompact")
+              : uploading
+                ? t("inbox.attachUploading")
+                : t("inbox.moreActions")
+          }
           active={menuOpen}
-          disabled={uploading}
+          disabled={uploading && !compact}
+          dataAttr="data-composer-more"
           onClick={() => {
+            setCopilotOpen(false);
             setEmojiOpen(false);
             setQuickOpen(false);
             setMenuOpen((v) => !v);
           }}
         />
 
-        <BarButton
-          icon="smile"
-          label={t("inbox.emojis")}
-          active={emojiOpen}
-          onClick={() => {
-            setMenuOpen(false);
-            setQuickOpen(false);
-            setEmojiOpen((v) => !v);
-          }}
-        />
+        {!compact && (
+          <BarButton
+            icon="smile"
+            label={t("inbox.emojis")}
+            active={emojiOpen}
+            onClick={() => {
+              setMenuOpen(false);
+              setQuickOpen(false);
+              setEmojiOpen((v) => !v);
+            }}
+          />
+        )}
 
-        <BarButton
-          icon="zap"
-          label={t("inbox.quickReplies")}
-          active={quickOpen}
-          onClick={() => {
-            setMenuOpen(false);
-            setEmojiOpen(false);
-            setQuickOpen((v) => !v);
-            areaRef.current?.focus();
-          }}
-        />
+        {!compact && (
+          <BarButton
+            icon="zap"
+            label={t("inbox.quickReplies")}
+            active={quickOpen}
+            onClick={() => {
+              setMenuOpen(false);
+              setEmojiOpen(false);
+              setQuickOpen((v) => !v);
+              areaRef.current?.focus();
+            }}
+          />
+        )}
 
         <textarea
           ref={areaRef}
@@ -534,12 +570,16 @@ export function Composer({
           placeholder={
             attachment
               ? t("inbox.placeholderCaption")
-              : t("inbox.placeholderQuickHint")
+              : compact
+                ? t("inbox.placeholder")
+                : t("inbox.placeholderQuickHint")
           }
-          style={area}
+          style={compact ? areaCompact : area}
         />
 
-        {copilot && (
+        {/* En el celular el copiloto se abre desde el «+»; aquí solo se ve
+            mientras reescribe, para que se note que está trabajando. */}
+        {copilot && (!compact || copilot.busy) && (
           <BarButton
             icon="wand"
             label={
@@ -604,6 +644,7 @@ function BarButton({
   active,
   disabled,
   busy,
+  dataAttr,
 }: {
   icon: IconName;
   label: string;
@@ -611,10 +652,12 @@ function BarButton({
   active?: boolean;
   disabled?: boolean;
   busy?: boolean;
+  dataAttr?: `data-${string}`;
 }) {
   return (
     <button
       type="button"
+      {...(dataAttr ? { [dataAttr]: "" } : {})}
       onClick={onClick}
       disabled={disabled}
       title={label}
@@ -675,8 +718,16 @@ const bar: React.CSSProperties = {
   padding: "10px 16px",
 };
 
+// El celular: menos margen y hueco, para que la caja se quede con el ancho.
+const barCompact: React.CSSProperties = {
+  ...bar,
+  gap: 6,
+  padding: "8px 10px",
+};
+
 const area: React.CSSProperties = {
   flex: 1,
+  minWidth: 0,
   minHeight: 38,
   maxHeight: 160,
   padding: "9px 12px",
@@ -689,6 +740,13 @@ const area: React.CSSProperties = {
   fontFamily: "inherit",
   resize: "none",
   overflowY: "auto",
+};
+
+// 16 px: con menos, el iPhone acerca la pantalla al tocar la caja.
+const areaCompact: React.CSSProperties = {
+  ...area,
+  fontSize: 16,
+  padding: "7px 12px",
 };
 
 const iconBtn: React.CSSProperties = {
@@ -793,13 +851,15 @@ const quoteText: React.CSSProperties = {
   whiteSpace: "nowrap",
 };
 
+// Fondo opaco: con --surface (un velo del 7 %) los mensajes se leían a
+// través del menú.
 const panelBase: React.CSSProperties = {
   position: "absolute",
   bottom: "100%",
   marginBottom: 8,
   borderRadius: "var(--r-lg)",
   border: "1px solid var(--border)",
-  background: "var(--surface)",
+  background: "var(--panel-2)",
   boxShadow: "var(--shadow-overlay)",
   overflow: "hidden",
   zIndex: 20,

@@ -70,7 +70,7 @@ export async function AppShell({
   return (
     <RealtimeProvider>
     <CallProvider>
-    <div style={shell}>
+    <div className="app-shell" style={shell}>
       <SideNav
         role={role}
         active={active}
@@ -148,9 +148,9 @@ export async function AppShell({
   );
 }
 
+// El alto, en .app-shell (globals.css): 100dvh, la pantalla que se ve de verdad.
 const shell: React.CSSProperties = {
   display: "flex",
-  height: "100vh",
   overflow: "hidden",
 };
 

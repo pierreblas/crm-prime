@@ -350,7 +350,7 @@ export function Inbox() {
   const showChat = !isMobile || mobilePane === "chat";
 
   return (
-    <div className="inbox" style={{ display: "flex", height: "calc(100vh - var(--header-h))" }}>
+    <div className="inbox" style={{ display: "flex", height: "100%" }}>
       {showList && (
         <aside className="inbox-list" style={listPane} data-tour="inbox-list">
           <div style={paneHeader}>
