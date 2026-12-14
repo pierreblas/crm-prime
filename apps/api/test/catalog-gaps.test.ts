@@ -12,6 +12,7 @@ import { AgentService } from "../src/modules/ai/agent.service";
 import { EMPTY_TOOL_CONTEXT, TOOL_REGISTRY, resolveTools, searchProductsTool } from "../src/modules/ai/tools.registry";
 import { traceToolCall } from "../src/modules/ai/playground-trace";
 import { CatalogGapsService } from "../src/modules/products/catalog-gaps.service";
+import { fieldsInInstructions } from "../src/modules/ai/product-details";
 
 type Row = Record<string, any>;
 
@@ -42,8 +43,9 @@ function agent(opts: { match?: boolean; fields?: typeof FIELDS } = {}) {
     $queryRaw: async () => (opts.match === false ? [] : [{ id: "p1" }]),
     aiToolCall: { create: async ({ data }: Row) => saved.push(data) },
   };
-  const search = (input: Row) =>
-    service.runTool("run1", CONTACT, { type: "tool_use", id: "t1", name: "search_products", input }, false, "cv1");
+  // Sin instrucciones, como antes: el modelo sabe de todos los campos vacíos.
+  const search = (input: Row, instructions?: string) =>
+    service.runTool("run1", CONTACT, { type: "tool_use", id: "t1", name: "search_products", input }, false, "cv1", undefined, instructions);
   return { search, saved };
 }
 
@@ -196,4 +198,47 @@ test("lo ya completado, un producto inactivo o borrado y un campo renombrado dej
     [GENOMICA, { ...GENOMICA, id: "p3", isActive: false, attributes: {} }],
   );
   assert.deepEqual(await service.list(), []);
+});
+
+test("los datos que nombran las instrucciones: sin importar tildes ni mayúsculas, en plural o entre corchetes", () => {
+  const labels = ["Fechas", "Horario", "Qué incluye", "Requisitos", "Con certificado UNALM", "Temario", "Modalidad", "Oferta"];
+  const lia =
+    "📅 «Fechas» · 🕐 «Horarios»\n✅ *Con certificado UNALM* — *[Con certificado UNALM]*\nSi preguntan que incluye: Meet en vivo.\n📲 Temario aquí: «Temario»\nLas ofertas, solo si hay.";
+  assert.deepEqual(fieldsInInstructions(lia, labels), ["Fechas", "Horario", "Qué incluye", "Con certificado UNALM", "Temario", "Oferta"]);
+  // Dentro de otra palabra no cuenta; en plural, sí.
+  assert.deepEqual(fieldsInInstructions("Fue ofertado ayer; hay varias modalidades", ["Oferta", "Modalidad"]), ["Modalidad"]);
+  assert.deepEqual(fieldsInInstructions("", labels), []);
+});
+
+test("de lo que no trae el producto, el modelo solo sabe lo que nombran sus instrucciones o lo que pidió el cliente", async () => {
+  // Visto en un agente real: a «información de Metagenómica Shotgun II» contestó «Qué incluye y Requisitos no
+  // aparecen en la info», dos campos vacíos que no estaban ni en su presentación ni en la pregunta.
+  const fields = [
+    ...FIELDS,
+    { key: "incluye", label: "Qué incluye", type: "text", unit: null, aiVisible: true },
+    { key: "requisitos", label: "Requisitos", type: "text", unit: null, aiVisible: true },
+  ];
+  const PITCH = "Presenta así: 📅 «Fechas» y 📲 Temario aquí: «Temario».";
+  const lia = agent({ fields });
+  const r = await lia.search({ query: "genómica" }, PITCH);
+  const seen = JSON.parse(r.output);
+  assert.deepEqual(seen.products[0].missingDetails, ["Temario"], "el de su presentación, para quitar la línea");
+  assert.match(seen.note, /Este producto no trae: «Temario»\./);
+  assert.doesNotMatch(r.output, /Qué incluye|Requisitos/);
+
+  // Si el cliente lo pregunta, sí: para no inventarlo y hacer lo que digan sus instrucciones.
+  const asked = agent({ fields });
+  const two = await asked.search({ query: "genómica", asks: ["Requisitos"] }, PITCH);
+  const seenAsked = JSON.parse(two.output);
+  assert.deepEqual(seenAsked.products[0].missingDetails, ["Temario", "Requisitos"]);
+  assert.match(seenAsked.note, /preguntó con sus palabras por «Requisitos»/);
+  assert.doesNotMatch(two.output, /Qué incluye/);
+  // «Lo que preguntan y falta» sigue contando igual.
+  assert.deepEqual(asked.saved[0]!.output.gaps, [{ productId: "p1", field: "Requisitos" }]);
+
+  // Unas instrucciones que no nombran ningún dato: nada de vacíos.
+  const plain = agent({ fields });
+  const none = JSON.parse((await plain.search({ query: "genómica" }, "Eres un asistente amable.")).output);
+  assert.equal(none.products[0].missingDetails, undefined);
+  assert.doesNotMatch(none.note, /no trae/);
 });

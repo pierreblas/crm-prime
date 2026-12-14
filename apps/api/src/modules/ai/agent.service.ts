@@ -39,9 +39,9 @@ import { buttonsSummary, knowledgeCall, traceToolCall } from "./playground-trace
 import { agentPrice, DEFAULT_DISCOUNT_TIME_ZONE } from "./product-agent-price";
 import { consultedProductNames, followUpDraftAsk, productFactLine } from "./follow-up.rules";
 import { AUTO_SENT_RULE, HISTORY_MAX, openHistory, repliedToAutomatic } from "./agent-history";
-import { checkReply, NO_REPLY_RULE, repeatedAction, REPLY_RULE, retryNote, SENDING_TOOLS } from "./agent-reply";
+import { checkReply, NO_REPLY_RULE, repeatedAction, REPLY_RULE, retryNote, saidBeside, SENDING_TOOLS, withSaidBefore } from "./agent-reply";
 import { classifyAbout } from "./classify.prompt";
-import { missingFilesNote, productDetails } from "./product-details";
+import { fieldsInInstructions, missingFilesNote, productDetails } from "./product-details";
 import { buttonRules, endsWithQuestion, parseReplyOptions, REPLY_OPTIONS_SYSTEM, replyOptionsInput } from "./reply-options";
 import { groundReview, parseSimulationReview, SIMULATION_REVIEW_MODEL, SIMULATION_REVIEW_SYSTEM, simulationReviewInput } from "./simulation-review";
 import { MediaUnderstandingService } from "./media-understanding.service";
@@ -296,6 +296,8 @@ export class AgentService {
     const sent: string[] = [];
     let silent = false;
     let retried = false;
+    // Lo que escribió junto a acciones internas (la ficha, al mover la etapa): va antes de lo del final.
+    const said: string[] = [];
 
     try {
       for (let i = 0; i < maxIterations; i++) {
@@ -329,7 +331,7 @@ export class AgentService {
 
         if (toolUses.length === 0) {
           const raw = stripOptionsNote(textOf(res.content));
-          const checked = checkReply(raw, sent.length ? sent : null);
+          const checked = withSaidBefore(said, checkReply(raw, sent.length ? sent : null));
           if (checked.kind === "note" && !retried && !escalate && i < maxIterations - 1) {
             retried = true;
             this.logger.warn(`El agente escribió algo que no es un mensaje para el cliente en ${conversationId}: se le pide otra vez`);
@@ -345,6 +347,8 @@ export class AgentService {
 
         // Añadir el turno del asistente con sus bloques (text + tool_use).
         messages.push({ role: "assistant", content: res.content });
+        const beside = saidBeside(res.content);
+        if (beside) said.push(beside);
 
         const results: LlmToolResultBlock[] = [];
         for (const tu of toolUses) {
@@ -370,6 +374,7 @@ export class AgentService {
             autoApply,
             conversationId,
             (t) => sent.push(t),
+            config?.systemPrompt ?? "",
           );
           seenCalls.set(key, output);
           if (escalated) {
@@ -598,6 +603,8 @@ export class AgentService {
     const sent: string[] = [];
     let silent = false;
     let retried = false;
+    // Lo que escribió junto a acciones internas (la ficha, al mover la etapa): va antes de lo del final.
+    const said: string[] = [];
 
     try {
       for (let i = 0; i < maxIterations; i++) {
@@ -629,7 +636,7 @@ export class AgentService {
 
         if (toolUses.length === 0) {
           const raw = stripOptionsNote(textOf(res.content));
-          const checked = checkReply(raw, sent.length ? sent : null);
+          const checked = withSaidBefore(said, checkReply(raw, sent.length ? sent : null));
           if (checked.kind === "note" && !retried && !escalate && i < maxIterations - 1) {
             retried = true;
             messages.push({ role: "assistant", content: raw || "…" }, { role: "user", content: retryNote(sent.length > 0) });
@@ -641,6 +648,8 @@ export class AgentService {
         }
 
         messages.push({ role: "assistant", content: res.content });
+        const beside = saidBeside(res.content);
+        if (beside) said.push(beside);
         const results: LlmToolResultBlock[] = [];
         for (const tu of toolUses) {
           toolsUsed.push(tu.name);
@@ -650,6 +659,8 @@ export class AgentService {
             tu,
             false,
             null,
+            undefined,
+            opts.systemPrompt ?? config?.systemPrompt ?? "",
           );
           if (isActionTool(tu.name)) simulatedActions.push(output);
           if (wouldSend(tu, output)) sent.push(String(tu.input?.caption ?? "").trim());
@@ -989,6 +1000,11 @@ export class AgentService {
     conversationId: string | null,
     /** Con el texto de lo que la acción le mandó al cliente, cuando ya salió. */
     onSent?: (text: string) => void,
+    /**
+     * Las instrucciones del agente: de lo que no trae un producto, el modelo solo
+     * sabe lo que ellas nombran y lo que pidió el cliente. Sin ellas, todo.
+     */
+    instructions?: string,
   ): Promise<{ output: string; escalated: boolean; reason?: string }> {
     let output = "";
     let escalated = false;
@@ -1058,6 +1074,11 @@ export class AgentService {
       // cuentan como pregunta, ni para «Lo que preguntan y falta» ni para avisarle.
       const askedFields = claimed.filter((a) => fieldDefs.some((f) => f.label === a));
       const asks = askedFields.length > 2 ? [] : askedFields;
+      // De lo que no trae un producto, solo lo que usan sus instrucciones o pidió el
+      // cliente. Con la lista entera, un agente contestó a «información de
+      // Metagenómica» con «Qué incluye y Requisitos no aparecen en la info».
+      const named = instructions === undefined ? null : new Set([...fieldsInInstructions(instructions, fieldDefs.map((f) => f.label)), ...asks]);
+      const shown = (labels: string[]) => (named ? labels.filter((l) => named.has(l)) : labels);
 
       const orgId = currentOrgId() ?? "";
       // Un listado del catálogo (sin término o sin coincidencias) va compacto:
@@ -1100,9 +1121,10 @@ export class AgentService {
         description: trim(p.description),
         // Datos, archivos que puede enviar (con send_product_file) y lo que no tiene.
         ...(() => {
-          const d = productDetails(p.attributes, fieldDefs);
-          missingOf.set(p.id, d.missingDetails ?? []);
-          return d;
+          const { missingDetails = [], ...d } = productDetails(p.attributes, fieldDefs);
+          missingOf.set(p.id, missingDetails);
+          const visible = shown(missingDetails);
+          return { ...d, ...(visible.length ? { missingDetails: visible } : {}) };
         })(),
         // Se expone solo si TIENE foto, no la URL: así el modelo sabe que
         // puede mandarla (con send_product_image) pero no puede inventarse
@@ -1124,7 +1146,7 @@ export class AgentService {
       // hay que hacer: con la regla general sola, la línea de la presentación
       // salía igual («Requisitos: No especificado») o rellena con la descripción.
       const hit = !!q && !listedAll && rows.length <= 3;
-      const missing = hit ? [...new Set(rows.flatMap((p) => missingOf.get(p.id) ?? []))].map((l) => `«${l}»`) : [];
+      const missing = hit ? [...new Set(rows.flatMap((p) => shown(missingOf.get(p.id) ?? [])))].map((l) => `«${l}»`) : [];
       output = JSON.stringify({
         clientCurrency,
         // Nota para el agente: si filtró y no hubo match, le devolvemos todo.

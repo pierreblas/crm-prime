@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { productPitchTemplate } from "@crm/shared";
 import { AgentService } from "../src/modules/ai/agent.service";
 import { traceToolCall } from "../src/modules/ai/playground-trace";
+import { EMPTY_TOOL_CONTEXT } from "../src/modules/ai/tools.registry";
 
 type Row = Record<string, any>;
 
@@ -39,7 +40,7 @@ function setup(opts: { splitReplies?: boolean; replies?: Row[]; tools?: string[]
       findUnique: async () => ({
         id: "bot1",
         orgId: "org1",
-        systemPrompt: "Eres Lia. Trata al cliente por su nombre, {{nombre}}, de {{pais}}. Presenta «Fechas» y «Temario».",
+        systemPrompt: "Eres Lia. Trata al cliente por su nombre, {{nombre}}, de {{pais}}. Presenta «Fechas», «Temario» y «Oferta».",
         enabledTools: opts.tools ?? ["search_products"],
         splitReplies: !!opts.splitReplies,
         model: "gpt-4.1-mini",
@@ -198,4 +199,28 @@ test("un producto sin descuento no trae nada de descuento (ni hace falta la zona
   const product = JSON.parse(calls[1]!.messages.at(-1).content[0].content).products[0];
   assert.equal(product.price, 80);
   for (const key of ["regularPrice", "discount", "discountUntil"]) assert.equal(key in product, false, key);
+});
+
+test("en la prueba, los vacíos que ve el modelo salen de las instrucciones que se prueban", async () => {
+  const { service, calls } = setup();
+  await service.playground({ message: "info de genómica", botId: "bot1", history: [] }, "playground", { systemPrompt: "Presenta «Fechas» y «Temario»." });
+  const toolResult = JSON.parse(calls[1]!.messages.at(-1).content[0].content);
+  assert.equal(toolResult.products[0].missingDetails, undefined, "«Oferta» no está en esas instrucciones");
+  assert.doesNotMatch(toolResult.note, /Oferta/);
+});
+
+test("la ficha escrita junto a «mover la etapa» le llega al cliente: antes solo salía lo del final", async () => {
+  const ficha = "🔬 *Genómica bacteriana*\n📅 29 de junio\n\n¿Te queda alguna duda?";
+  const { service } = setup({
+    tools: ["search_products", "move_deal_stage"],
+    replies: [
+      { stopReason: "tool_use", content: [{ type: "text", text: "Déjame revisar 👀" }, { type: "tool_use", id: "t1", name: "search_products", input: { query: "genómica" } }] },
+      { stopReason: "tool_use", content: [{ type: "text", text: ficha }, { type: "tool_use", id: "t2", name: "move_deal_stage", input: { stage: "Interesado" } }] },
+      { stopReason: "end_turn", content: [{ type: "text", text: "¿Te lo reservo?" }] },
+    ],
+  });
+  service.actions = { loadContext: async () => ({ ...EMPTY_TOOL_CONTEXT, stages: ["Interesado"] }), summarize: () => "Mover a «Interesado»" };
+  const r = await service.playground({ message: "info de genómica", botId: "bot1", history: [] });
+  assert.equal(r.reply, `${ficha}\n\n¿Te lo reservo?`, "sin el «déjame revisar» de la consulta");
+  assert.deepEqual(r.simulatedActions, ["(simulado, no se aplicó) Mover a «Interesado»"]);
 });

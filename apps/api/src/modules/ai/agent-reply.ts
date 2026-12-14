@@ -1,4 +1,5 @@
 import { PAYMENT_METHODS_TOOL, stripOptionsNote } from "@crm/shared";
+import type { LlmContentBlock } from "./llm.types";
 
 /**
  * Lo que escribe el agente, revisado antes de que salga. Un modelo tiene que
@@ -99,4 +100,41 @@ export function checkReply(raw: string, sent: string[] | null): CheckedReply {
 
   const text = sent ? withoutCaptions(said, sent) : said;
   return text ? { kind: "text", text } : { kind: "silent" };
+}
+
+/**
+ * Acciones internas del CRM: lo que el modelo escribe junto a ellas no depende de
+ * cómo salgan. Las que pueden fallar (una reserva) o ya le mandan algo al cliente
+ * (un archivo) no cuentan: ese texto se escribe antes de saber el resultado.
+ */
+const QUIET_ACTIONS: ReadonlySet<string> = new Set(["add_tag", "remove_tag", "move_deal_stage", "update_contact", "assign_to_seller", "mark_lead"]);
+
+/**
+ * El mensaje que el modelo escribió en el mismo paso en que usó solo acciones
+ * internas (mover la etapa, poner una etiqueta…). No se enviaba: con «al mandar
+ * la ficha, mueve la etapa a Interesado», el cliente recibía solo «¿Te queda
+ * alguna duda?» sin la ficha (3 de 22 veces con gpt-4.1-mini). Lo escrito junto a
+ * una consulta no cuenta: suele ser «déjame revisar».
+ */
+export function saidBeside(content: LlmContentBlock[]): string | null {
+  const tools = content.filter((b) => b.type === "tool_use");
+  if (!tools.length || !tools.every((t) => QUIET_ACTIONS.has(t.name))) return null;
+  const text = content.map((b) => (b.type === "text" ? b.text : "")).join("");
+  const checked = checkReply(text, null);
+  return checked.kind === "text" ? checked.text : null;
+}
+
+/** Lo dicho junto a las acciones va antes de lo del final, y lo que se repite va una vez. */
+export function withSaidBefore(said: string[], reply: CheckedReply): CheckedReply {
+  if (!said.length) return reply;
+  // Palabras enteras: «Anoto» no está repetido por ir dentro de «Te anoto».
+  const words = (t: string) => ` ${bare(t)} `;
+  const parts: string[] = [];
+  for (const t of [...said, reply.kind === "text" ? reply.text : ""]) {
+    if (!bare(t)) continue;
+    const i = parts.findIndex((p) => words(p).includes(words(t)) || words(t).includes(words(p)));
+    if (i < 0) parts.push(t);
+    else if (bare(t).length > bare(parts[i]!).length) parts[i] = t;
+  }
+  return parts.length ? { kind: "text", text: parts.join("\n\n") } : reply;
 }

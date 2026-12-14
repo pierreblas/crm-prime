@@ -33,6 +33,30 @@ export function productDetails(attributes: unknown, fields: DetailField[]): { de
   };
 }
 
+/** Sin tildes ni mayúsculas y con los espacios juntos: para buscar el nombre de un campo en un texto. */
+const plain = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Los campos de producto que nombran las instrucciones del agente: «Temario»,
+ * [Con certificado UNALM], «los horarios»… (sin importar tildes ni mayúsculas,
+ * en singular o en plural). De esos se le dice al modelo si un producto no los
+ * trae, para que quite su línea de la presentación. De los demás no: con la
+ * lista entera de vacíos, un agente contestó a «información de Metagenómica
+ * Shotgun II» con «Qué incluye y Requisitos no aparecen en la info», dos datos
+ * que no estaban ni en su presentación ni en la pregunta.
+ */
+export function fieldsInInstructions(instructions: string, labels: string[]): string[] {
+  const text = plain(instructions);
+  if (!text) return [];
+  return labels.filter((label) => {
+    const l = plain(label);
+    if (!l) return false;
+    const stem = l.endsWith("s") ? l.slice(0, -1) : l;
+    return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(stem)}(?:e?s)?(?![\\p{L}\\p{N}])`, "u").test(text);
+  });
+}
+
 /**
  * Los archivos que NO tienen los productos encontrados, dichos con lo que hay que
  * hacer: solo con la lista de datos que faltan, gpt-5-mini ofrecía «¿te paso el

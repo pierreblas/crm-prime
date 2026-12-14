@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { AgentActionsService } from "../src/modules/ai/agent-actions.service";
 import { improveLine } from "../src/modules/ai/agent-improve.logic";
-import { checkReply, NO_REPLY, NO_REPLY_RULE, REPLY_RULE } from "../src/modules/ai/agent-reply";
+import { checkReply, NO_REPLY, NO_REPLY_RULE, REPLY_RULE, saidBeside, withSaidBefore } from "../src/modules/ai/agent-reply";
 import { AgentService } from "../src/modules/ai/agent.service";
 import { AutopilotService } from "../src/modules/ai/autopilot.service";
 
@@ -392,4 +392,40 @@ test("un seguimiento redactado por la IA sale sin la línea de botones; si era s
   };
   assert.equal(await draft(BUTTONS_AS_TEXT), "¿Quieres que revise algún punto del temario o prefieres separar tu cupo?");
   assert.equal(await draft("[Botones: «Sí, sepárame» / «Tengo dudas»]"), null);
+});
+
+test("lo escrito junto a una acción interna es para el cliente; junto a una consulta, una reserva o un envío, no", () => {
+  const step = (text: string, ...tools: string[]): any[] => [
+    { type: "text", text },
+    ...tools.map((name, i) => ({ type: "tool_use", id: `t${i}`, name, input: {} })),
+  ];
+  const ficha = "🔬 *Genómica*\n📅 29 de junio\n\n¿Te queda alguna duda?";
+  assert.equal(saidBeside(step(ficha, "move_deal_stage")), ficha);
+  assert.equal(saidBeside(step("Listo, te anoto 👍", "add_tag", "update_contact")), "Listo, te anoto 👍");
+  assert.equal(saidBeside(step("Déjame revisar 👀", "search_products")), null, "suele ser un «déjame ver»");
+  assert.equal(saidBeside(step(ficha, "move_deal_stage", "search_products")), null, "con una consulta en el mismo paso, tampoco");
+  assert.equal(saidBeside(step("Te reservé el lunes a las 10", "book_appointment")), null, "antes de saber si se pudo reservar");
+  assert.equal(saidBeside(step("Te mando el temario 👇", "send_product_file")), null, "el envío ya lleva su texto");
+  assert.equal(saidBeside(step("(Nota interna: muevo la etapa)", "move_deal_stage")), null);
+  assert.equal(saidBeside(step("", "move_deal_stage")), null);
+  assert.equal(saidBeside([{ type: "text", text: ficha }]), null, "sin herramientas es la respuesta final, no esto");
+});
+
+test("lo dicho junto a la acción va antes que lo del final, sin repetirse", () => {
+  const ficha = "🔬 *Genómica*\n📅 29 de junio\n\n¿Te queda alguna duda?";
+  assert.deepEqual(withSaidBefore([ficha], { kind: "text", text: "¿Te lo reservo?" }), { kind: "text", text: `${ficha}\n\n¿Te lo reservo?` });
+  // El final repite la pregunta que ya iba en la ficha: una vez.
+  assert.deepEqual(withSaidBefore([ficha], { kind: "text", text: "¿Te queda alguna duda? 😊" }), { kind: "text", text: ficha });
+  // El final repite la ficha entera y añade algo: va solo el final.
+  const full = `${ficha}\n\n¿Te lo reservo?`;
+  assert.deepEqual(withSaidBefore([ficha], { kind: "text", text: full }), { kind: "text", text: full });
+  // Palabras sueltas no cuentan como repetidas por estar dentro de otra.
+  assert.deepEqual(withSaidBefore(["Te anoto"], { kind: "text", text: "Anoto" }), { kind: "text", text: "Te anoto" });
+  assert.deepEqual(withSaidBefore(["Gracias por escribir"], { kind: "text", text: "Gracia" }), { kind: "text", text: "Gracias por escribir\n\nGracia" });
+  // Sin nada al final (o solo una nota para sí), sale lo que ya había escrito.
+  assert.deepEqual(withSaidBefore([ficha], { kind: "note" }), { kind: "text", text: ficha });
+  assert.deepEqual(withSaidBefore([ficha], { kind: "silent" }), { kind: "text", text: ficha });
+  // Sin nada antes, lo de siempre.
+  assert.deepEqual(withSaidBefore([], { kind: "note" }), { kind: "note" });
+  assert.deepEqual(withSaidBefore([], { kind: "text", text: "Hola" }), { kind: "text", text: "Hola" });
 });
