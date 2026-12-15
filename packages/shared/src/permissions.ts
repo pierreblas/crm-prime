@@ -8,7 +8,8 @@ import { z } from "zod";
  *  - `scope`: qué chats y contactos ve (todos, los de sus fuentes, o solo los
  *    que tiene asignados).
  *  - `sections`: qué partes del menú puede abrir.
- *  - `actions`: cosas puntuales (ver el teléfono completo, asignar chats a otros).
+ *  - `actions`: cosas puntuales (ver el teléfono completo, asignar chats a
+ *    otros, eliminar contactos y oportunidades).
  *
  * Se guardan en `User.permissions` (JSON). Lo que falte toma el valor por
  * defecto, así un usuario anterior a esta versión sigue viendo lo mismo.
@@ -32,11 +33,12 @@ export const SECTION_LABELS: Record<PermissionSection, string> = {
   knowledge: "Base de conocimiento",
 };
 
-export const permissionActions = ["seePhone", "reassign"] as const;
+export const permissionActions = ["seePhone", "reassign", "delete"] as const;
 export type PermissionAction = (typeof permissionActions)[number];
 export const ACTION_LABELS: Record<PermissionAction, string> = {
   seePhone: "Ver el teléfono completo de los contactos",
   reassign: "Asignar chats a otras personas del equipo",
+  delete: "Eliminar contactos y oportunidades",
 };
 
 export const userPermissionsSchema = z.object({
@@ -51,6 +53,7 @@ export const userPermissionsSchema = z.object({
   actions: z.object({
     seePhone: z.boolean(),
     reassign: z.boolean(),
+    delete: z.boolean(),
   }),
 });
 export type UserPermissions = z.infer<typeof userPermissionsSchema>;
@@ -59,17 +62,21 @@ export type UserPermissions = z.infer<typeof userPermissionsSchema>;
 export const FULL_PERMISSIONS: UserPermissions = {
   scope: "all",
   sections: { dashboard: true, pipeline: true, products: true, automation: true, knowledge: true },
-  actions: { seePhone: true, reassign: true },
+  actions: { seePhone: true, reassign: true, delete: true },
 };
 
 /**
  * Lo que tenía un vendedor antes de existir los permisos: sus fuentes, todas
  * las secciones y sin restricciones. Así nadie pierde nada al actualizar.
+ *
+ * Salvo eliminar: borra chats e historial sin vuelta atrás, así que un
+ * vendedor solo puede si un administrador se lo activa (decisión del dueño,
+ * 15-12-2026). Antes cualquiera podía eliminar una oportunidad.
  */
 export const DEFAULT_AGENT_PERMISSIONS: UserPermissions = {
   scope: "sources",
   sections: { dashboard: true, pipeline: true, products: true, automation: true, knowledge: true },
-  actions: { seePhone: true, reassign: true },
+  actions: { seePhone: true, reassign: true, delete: false },
 };
 
 /** Plantillas para no configurar casilla a casilla. */
@@ -80,7 +87,7 @@ export const PERMISSION_PRESETS = {
     permissions: {
       scope: "sources",
       sections: { dashboard: false, pipeline: true, products: true, automation: false, knowledge: true },
-      actions: { seePhone: true, reassign: false },
+      actions: { seePhone: true, reassign: false, delete: false },
     } satisfies UserPermissions,
   },
   supervisor: {
@@ -89,7 +96,7 @@ export const PERMISSION_PRESETS = {
     permissions: {
       scope: "all",
       sections: { dashboard: true, pipeline: true, products: true, automation: true, knowledge: true },
-      actions: { seePhone: true, reassign: true },
+      actions: { seePhone: true, reassign: true, delete: false },
     } satisfies UserPermissions,
   },
 } as const;

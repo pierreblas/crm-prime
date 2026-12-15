@@ -114,8 +114,8 @@ export class PipelineController {
 
   /** Varias a la vez: mover, cambiar vendedor, etiquetar o descartar. */
   @Post("deals/bulk")
-  bulkDeals(@Body(new ZodValidationPipe(bulkDealsSchema)) body: BulkDealsInput) {
-    return this.pipeline.bulk(body);
+  bulkDeals(@CurrentUser() user: AccessTokenClaims, @Body(new ZodValidationPipe(bulkDealsSchema)) body: BulkDealsInput) {
+    return this.pipeline.bulk(body, user.sub);
   }
 
   /** Quién la movió, cuándo y por qué. */
@@ -164,8 +164,8 @@ export class PipelineController {
   }
 
   @Delete("deals/:id")
-  deleteDeal(@Param("id") id: string) {
-    return this.pipeline.deleteDeal(id);
+  deleteDeal(@CurrentUser() user: AccessTokenClaims, @Param("id") id: string) {
+    return this.pipeline.deleteDeal(id, user.sub);
   }
 
   // ── Etapas ─────────────────────────────────────────────────

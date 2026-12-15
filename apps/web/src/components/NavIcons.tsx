@@ -40,6 +40,7 @@ export type IconName =
   | "reply"
   | "zap"
   | "x"
+  | "trash"
   | "alert"
   | "smile"
   // Plantillas y ajustes
@@ -474,6 +475,15 @@ export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) 
       return (
         <svg {...p}>
           <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      );
+    case "trash":
+      return (
+        <svg {...p}>
+          <path d="M4 6.5h16" />
+          <path d="M18.5 6.5V19a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V6.5" />
+          <path d="M8.5 6.5V4.8A1.8 1.8 0 0 1 10.3 3h3.4a1.8 1.8 0 0 1 1.8 1.8v1.7" />
+          <path d="M10 11v5.5M14 11v5.5" />
         </svg>
       );
     case "bell":

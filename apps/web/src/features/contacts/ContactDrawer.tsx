@@ -2,7 +2,7 @@
 
 import { readableInk } from "@/lib/readable-ink";
 import { useEffect, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   CONTACT_EMAIL_KEY,
@@ -20,6 +20,9 @@ import {
 import { setContactSource, updateContact } from "@/lib/bff";
 import { NavIcon } from "@/components/NavIcons";
 import { toast } from "@/lib/toast";
+import { dangerBtn } from "@/components/ui";
+import { useCan } from "@/lib/use-can";
+import { confirmAndDeleteContacts, refreshAfterContactDeletion } from "./delete-contacts";
 import { ContactEmails } from "@/features/email/ContactEmails";
 
 /**
@@ -37,12 +40,15 @@ export function ContactDrawer({
   fields,
   onClose,
   onSaved,
+  onDeleted,
 }: {
   contact: ContactListItem;
   sources: SourceDto[];
   fields: CustomFieldDto[];
   onClose: () => void;
   onSaved: () => void;
+  /** Tras eliminarlo (sin él, se cierra la ficha). */
+  onDeleted?: () => void;
 }) {
   const [name, setName] = useState(contact.name ?? "");
   const [optIn, setOptIn] = useState(contact.optIn);
@@ -96,6 +102,19 @@ export function ContactDrawer({
     onSuccess: () => {
       toast.success("Contacto guardado");
       onSaved();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
+  const canDelete = useCan("delete");
+  const queryClient = useQueryClient();
+  const remove = useMutation({
+    mutationFn: () => confirmAndDeleteContacts([contact.id]),
+    onSuccess: (n) => {
+      if (n === null) return;
+      toast.success("Contacto eliminado");
+      refreshAfterContactDeletion(queryClient);
+      (onDeleted ?? onClose)();
     },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -362,6 +381,15 @@ export function ContactDrawer({
               </Section>
             );
           })()}
+
+          {canDelete && (
+            <div style={deleteZone}>
+              <button type="button" onClick={() => remove.mutate()} disabled={remove.isPending} style={dangerBtn} data-delete-contact>
+                <NavIcon name="trash" size={14} />
+                {remove.isPending ? "Eliminando…" : "Eliminar contacto"}
+              </button>
+            </div>
+          )}
         </div>
 
         <footer style={foot}>
@@ -471,6 +499,8 @@ const body: React.CSSProperties = {
   overflowY: "auto",
   padding: "18px",
 };
+
+const deleteZone: React.CSSProperties = { paddingTop: 6 };
 
 const foot: React.CSSProperties = {
   display: "flex",

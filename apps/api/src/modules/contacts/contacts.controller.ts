@@ -18,6 +18,7 @@ import {
   contactCurrency,
   countryFromPhone,
   createContactSchema,
+  deleteContactsSchema,
   normalizeEmail,
   setContactTagsSchema,
   updateContactSchema,
@@ -25,10 +26,13 @@ import {
   currentUtms,
   utmKeys,
   utmLastKeys,
+  type ContactDeleteImpact,
   type ContactDto,
   type ContactListItem,
   type ContactTagsDto,
   type CreateContactInput,
+  type DeleteContactsInput,
+  type DeleteContactsResult,
   type SetContactTagsInput,
   type UpdateContactInput,
 } from "@crm/shared";
@@ -43,6 +47,7 @@ import { CurrentUser } from "../../common/decorators/current-user.decorator";
 import { RolesGuard } from "../../common/guards/roles.guard";
 import { Roles } from "../../common/decorators/roles.decorator";
 import { ContactImportService } from "./contact-import.service";
+import { ContactDeleteService } from "./contact-delete.service";
 import { importContactsSchema, Role, type ImportContactsInput, type ImportContactsResult } from "@crm/shared";
 import { maskPhone, readAdReferral, type AccessTokenClaims } from "@crm/shared";
 
@@ -80,6 +85,7 @@ export class ContactsController {
     private readonly plans: PlansService,
     private readonly perms: PermissionsService,
     private readonly importer: ContactImportService,
+    private readonly deleter: ContactDeleteService,
   ) {}
 
   // Autocompletar (id/name/phone) — lo usa el pipeline.
@@ -254,6 +260,24 @@ export class ContactsController {
   @Roles(Role.ADMIN)
   importContacts(@Body(new ZodValidationPipe(importContactsSchema)) body: ImportContactsInput): Promise<ImportContactsResult> {
     return this.importer.import(body);
+  }
+
+  /** Cuánto se iría al eliminar estos contactos (chats, oportunidades…): antes de confirmar. */
+  @Post("delete/preview")
+  deletePreview(
+    @CurrentUser() user: AccessTokenClaims,
+    @Body(new ZodValidationPipe(deleteContactsSchema)) body: DeleteContactsInput,
+  ): Promise<ContactDeleteImpact> {
+    return this.deleter.impact(user.sub, body.ids);
+  }
+
+  /** Eliminar uno o varios, con todo lo suyo. Pide el permiso de eliminar. */
+  @Post("delete")
+  deleteContacts(
+    @CurrentUser() user: AccessTokenClaims,
+    @Body(new ZodValidationPipe(deleteContactsSchema)) body: DeleteContactsInput,
+  ): Promise<DeleteContactsResult> {
+    return this.deleter.delete(user.sub, body.ids);
   }
 
   @Post()

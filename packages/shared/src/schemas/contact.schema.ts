@@ -151,3 +151,49 @@ export const createContactSchema = z.object({
   sourceId: z.string().nullable().default(null),
 });
 export type CreateContactInput = z.infer<typeof createContactSchema>;
+
+// ── Eliminar contactos ──────────────────────────────────────
+// Se borran con todo lo suyo (chats, oportunidades, citas, correos): así está
+// la base. Antes de confirmar se enseña cuánto es, con la misma consulta.
+export const CONTACT_DELETE_MAX = 500;
+export const deleteContactsSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(CONTACT_DELETE_MAX),
+});
+export type DeleteContactsInput = z.infer<typeof deleteContactsSchema>;
+
+export const contactDeleteImpactSchema = z.object({
+  contacts: z.number(),
+  conversations: z.number(),
+  messages: z.number(),
+  deals: z.number(),
+  bookings: z.number(),
+  emails: z.number(),
+});
+export type ContactDeleteImpact = z.infer<typeof contactDeleteImpactSchema>;
+export const deleteContactsResultSchema = z.object({ deleted: z.number() });
+export type DeleteContactsResult = z.infer<typeof deleteContactsResultSchema>;
+
+/**
+ * El aviso antes de eliminar: «Se eliminarán 3 contactos junto con 5 chats
+ * (420 mensajes) y 2 oportunidades. …». Lo que no hay no se nombra.
+ */
+export function describeContactDeletion(i: ContactDeleteImpact): string {
+  const n = (v: number) => v.toLocaleString("es");
+  const one = i.contacts === 1;
+  const parts: string[] = [];
+  if (i.conversations) {
+    const chats = `${n(i.conversations)} chat${i.conversations === 1 ? "" : "s"}`;
+    parts.push(i.messages ? `${chats} (${n(i.messages)} mensaje${i.messages === 1 ? "" : "s"})` : chats);
+  }
+  if (i.deals) parts.push(`${n(i.deals)} oportunidad${i.deals === 1 ? "" : "es"}`);
+  if (i.bookings) parts.push(`${n(i.bookings)} cita${i.bookings === 1 ? "" : "s"}`);
+  if (i.emails) parts.push(`${n(i.emails)} correo${i.emails === 1 ? "" : "s"}`);
+  const what = one ? "Se eliminará el contacto" : `Se eliminarán ${n(i.contacts)} contactos`;
+  const extra = parts.length
+    ? ` junto con ${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts[parts.length - 1]}` : parts[0]}.`
+    : one
+      ? ". No tiene chats ni oportunidades."
+      : ". No tienen chats ni oportunidades.";
+  const back = one ? "Si vuelve a escribir, llegará como contacto nuevo." : "Si alguno vuelve a escribir, llegará como contacto nuevo.";
+  return `${what}${extra} No se puede deshacer. ${back}`;
+}

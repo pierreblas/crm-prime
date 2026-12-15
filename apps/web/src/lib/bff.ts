@@ -1690,6 +1690,27 @@ export async function setContactSource(
 }
 
 // ── Contactos (directorio) ───────────────────────────────────
+/** Cuánto se iría al eliminar estos contactos (chats, oportunidades, citas, correos). */
+export async function previewContactDeletion(ids: string[]): Promise<import("@crm/shared").ContactDeleteImpact> {
+  const res = await bffFetch("/api/bff/contacts/delete/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo revisar qué se eliminaría"));
+  return res.json();
+}
+
+export async function deleteContacts(ids: string[]): Promise<import("@crm/shared").DeleteContactsResult> {
+  const res = await bffFetch("/api/bff/contacts/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron eliminar los contactos"));
+  return res.json();
+}
+
 export async function fetchContactDirectory(
   search = "",
 ): Promise<ContactListItem[]> {
@@ -2175,7 +2196,7 @@ export async function updateDeal(
 
 export async function deleteDeal(dealId: string): Promise<void> {
   const res = await bffFetch(`/api/bff/deals/${dealId}`, { method: "DELETE" });
-  if (!res.ok) throw new Error("No se pudo eliminar el deal");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo eliminar la oportunidad"));
 }
 
 // ── Etapas del pipeline ──────────────────────────────────────

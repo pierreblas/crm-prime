@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -489,12 +490,24 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
     return this.toDealDto(deal);
   }
 
-  async deleteDeal(id: string): Promise<{ ok: true }> {
-    const deal = await this.prisma.deal.findUnique({ where: { id } });
-    if (!deal) throw new NotFoundException("Deal no encontrado");
-    await this.prisma.deal.delete({ where: { id } });
-    this.changed(id);
+  async deleteDeal(id: string, userId: string): Promise<{ ok: true }> {
+    if (!(await this.deleteDeals(userId, [id]))) throw new NotFoundException("Deal no encontrado");
     return { ok: true };
+  }
+
+  /**
+   * Eliminar de verdad (descartar solo las aparta): con el permiso de
+   * eliminar y solo las de contactos que esa persona ve. Se va su historial;
+   * el contacto y su chat se quedan.
+   */
+  async deleteDeals(userId: string, ids: string[]): Promise<number> {
+    await this.perms.assertAction(userId, "delete");
+    const scope = await this.perms.contactWhere(userId);
+    const { count } = await this.prisma.deal.deleteMany({
+      where: { id: { in: [...new Set(ids)] }, ...(scope ? { contact: scope } : {}) },
+    });
+    if (count) this.changed();
+    return count;
   }
 
   // ── Entrada automática desde WhatsApp ───────────────────────
@@ -686,7 +699,12 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ── Acciones en bloque ──────────────────────────────────────
-  async bulk(input: BulkDealsInput): Promise<BulkDealsResult> {
+  async bulk(input: BulkDealsInput, userId?: string): Promise<BulkDealsResult> {
+    if (input.action === "delete") {
+      if (!userId) throw new ForbiddenException("Eliminar necesita saber quién lo pide");
+      const deleted = await this.deleteDeals(userId, input.ids);
+      return { updated: deleted, skipped: new Set(input.ids).size - deleted };
+    }
     const deals = await this.prisma.deal.findMany({
       where: { id: { in: input.ids } },
       select: { id: true, contactId: true, stageId: true, discardedAt: true, ownerId: true },

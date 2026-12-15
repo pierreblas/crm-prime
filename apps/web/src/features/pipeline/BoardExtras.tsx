@@ -12,6 +12,7 @@ export type BulkRequest =
   | { action: "owner"; ownerId: string | null }
   | { action: "tag"; tag: string }
   | { action: "discard" }
+  | { action: "delete" }
   | { action: "flow"; flowId: string; flowName: string }
   | { action: "broadcast" };
 
@@ -24,6 +25,7 @@ export function BulkBar({
   visibleCount,
   stages,
   busy,
+  canDelete = false,
   onSelectAll,
   onClear,
   onExit,
@@ -33,6 +35,8 @@ export function BulkBar({
   visibleCount: number;
   stages: StageDto[];
   busy: boolean;
+  /** Con el permiso de eliminar aparece «Eliminar» (borra de verdad, no descarta). */
+  canDelete?: boolean;
   onSelectAll: () => void;
   onClear: () => void;
   onExit: () => void;
@@ -149,6 +153,12 @@ export function BulkBar({
         <button type="button" className="btn btn-ghost btn-sm kb-bulk__danger" disabled={disabled} onClick={() => run({ action: "discard" })} data-bulk="discard">
           <NavIcon name="x" size={13} /> Descartar
         </button>
+
+        {canDelete && (
+          <button type="button" className="btn btn-danger btn-sm" disabled={disabled} onClick={() => run({ action: "delete" })} data-bulk="delete">
+            <NavIcon name="trash" size={13} /> Eliminar
+          </button>
+        )}
       </div>
 
       <button type="button" className="btn btn-ghost btn-sm" onClick={onExit} title="Salir de la selección (Esc)">

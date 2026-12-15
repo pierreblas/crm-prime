@@ -119,7 +119,8 @@
     "test:devshortcuts": "tsx --test test/dev-shortcuts.test.ts",
     "test:waconnect": "tsx --test test/whatsapp-connect.test.ts",
     "pretest:impldb": "node ../../scripts/setup-rls-test-db.mjs",
-    "test:contactimport": "tsx --test test/contact-import.test.ts"
+    "test:contactimport": "tsx --test test/contact-import.test.ts",
+    "test:contactdelete": "tsx --test test/contact-delete.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

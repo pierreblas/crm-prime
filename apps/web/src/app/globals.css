@@ -1187,6 +1187,10 @@ code {
 .contact-row:hover {
   background: rgb(var(--smoke-rgb) / 0.035);
 }
+/* Elegida para eliminar: se nota sin tapar el resto de la fila. */
+.contact-row.is-checked {
+  background: var(--accent-soft);
+}
 
 /* Bandeja: latido del esqueleto de carga y puntos de "IA escribiendo".
    Ambos son decorativos sobre contenido que ya dice lo suyo en texto, así que

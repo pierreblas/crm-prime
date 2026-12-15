@@ -135,7 +135,7 @@ export function ContactPanel({
             </div>
           ) : (
             <>
-              <Identity conversation={conversation} contact={contact ?? null} sources={sources} fields={fields} />
+              <Identity conversation={conversation} contact={contact ?? null} sources={sources} fields={fields} onContactDeleted={onClose} />
               <OriginSection ad={conversation.ad} contact={contact ?? null} />
               <DealsSection contactId={contactId} contactName={conversation.contact.name ?? phoneLabel(conversation.contact.phone, conversation.contact.waUsername)} />
               <ContactBookings
@@ -190,11 +190,14 @@ function Identity({
   contact,
   sources,
   fields,
+  onContactDeleted,
 }: {
   conversation: ConversationDto;
   contact: ContactListItem | null;
   sources: SourceDto[];
   fields: CustomFieldDto[];
+  /** Se eliminó el contacto desde su ficha: el panel se cierra. */
+  onContactDeleted: () => void;
 }) {
   const t = useT();
   const queryClient = useQueryClient();
@@ -330,6 +333,11 @@ function Identity({
           onSaved={() => {
             setProfileOpen(false);
             refresh();
+          }}
+          // Se fue con su chat: se cierra el panel y la bandeja lo quita al recargar.
+          onDeleted={() => {
+            setProfileOpen(false);
+            onContactDeleted();
           }}
         />
       )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { readableInk } from "@/lib/readable-ink";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "@/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,6 +16,8 @@ import { NavIcon } from "@/components/NavIcons";
 import { CustomFieldsEditor } from "./CustomFieldsEditor";
 import { ImportContactsDialog } from "./ImportContactsDialog";
 import { contactFieldsOnly } from "@/lib/custom-fields";
+import { useCan } from "@/lib/use-can";
+import { confirmAndDeleteContacts, refreshAfterContactDeletion } from "./delete-contacts";
 import {
   ContactDrawer,
   ORIGIN_COLORS,
@@ -60,8 +62,34 @@ export function ContactsManager() {
   // El panel lee del listado, así que al guardar se refresca solo.
   const openContact = (contacts ?? []).find((c) => c.id === openId) ?? null;
 
+  // Elegir varios para eliminarlos: solo con permiso, y solo de lo que se ve
+  // (si la búsqueda esconde alguno elegido, no entra).
+  const canDelete = useCan("delete");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const visibleIds = (contacts ?? []).map((c) => c.id);
+  const picked = visibleIds.filter((id) => selected.has(id));
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const clearSelection = () => setSelected(new Set());
+  const remove = useMutation({
+    mutationFn: (ids: string[]) => confirmAndDeleteContacts(ids),
+    onSuccess: (n, ids) => {
+      if (n === null) return;
+      toast.success(n === 1 ? "Contacto eliminado" : `${n.toLocaleString("es")} contactos eliminados`);
+      clearSelection();
+      if (openId && ids.includes(openId)) setOpenId(null);
+      refreshAfterContactDeletion(queryClient);
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
   return (
-    <div style={{ maxWidth: 1200, margin: "0 auto", padding: 24 }}>
+    <div style={{ maxWidth: 1200, margin: "0 auto", padding: 24, paddingBottom: picked.length ? 110 : 24 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <input
           style={searchInput}
@@ -110,6 +138,15 @@ export function ContactsManager() {
       <table style={table}>
         <thead>
           <tr>
+            {canDelete && (
+              <th style={checkCell}>
+                <SelectAllBox
+                  state={!picked.length ? "none" : picked.length === visibleIds.length ? "all" : "some"}
+                  disabled={!visibleIds.length}
+                  onToggle={() => (picked.length === visibleIds.length ? clearSelection() : setSelected(new Set(visibleIds)))}
+                />
+              </th>
+            )}
             <Th>Contacto</Th>
             <Th>Llegó por</Th>
             <Th>Fuente</Th>
@@ -120,7 +157,14 @@ export function ContactsManager() {
         </thead>
         <tbody>
           {(contacts ?? []).map((c) => (
-            <ContactRow key={c.id} contact={c} onOpen={() => setOpenId(c.id)} />
+            <ContactRow
+              key={c.id}
+              contact={c}
+              onOpen={() => setOpenId(c.id)}
+              selectable={canDelete}
+              checked={selected.has(c.id)}
+              onToggle={() => toggle(c.id)}
+            />
           ))}
         </tbody>
       </table>
@@ -135,6 +179,33 @@ export function ContactsManager() {
               ? `Ningún contacto coincide con «${search.trim()}».`
               : "Llegarán solos en cuanto alguien escriba a tu WhatsApp, o créalos a mano."}
           </p>
+        </div>
+      )}
+
+      {canDelete && picked.length > 0 && (
+        <div className="kb-bulk" role="toolbar" aria-label="Acciones con los contactos elegidos" data-contacts-bulk>
+          <div className="kb-bulk__count">
+            <strong>{picked.length.toLocaleString("es")}</strong> {picked.length === 1 ? "elegido" : "elegidos"}
+            {picked.length < visibleIds.length && (
+              <button type="button" className="kb-bulk__link" onClick={() => setSelected(new Set(visibleIds))} data-select-all>
+                Elegir los {visibleIds.length.toLocaleString("es")} de la lista
+              </button>
+            )}
+          </div>
+          <div className="kb-bulk__actions">
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate(picked)}
+              data-bulk="delete"
+            >
+              <NavIcon name="trash" size={13} /> {remove.isPending ? "Eliminando…" : "Eliminar"}
+            </button>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm btn-icon" onClick={clearSelection} aria-label="Quitar la selección" title="Quitar la selección">
+            <NavIcon name="x" size={14} />
+          </button>
         </div>
       )}
 
@@ -173,17 +244,57 @@ function WebhookInfo() {
   );
 }
 
+/** La casilla de la cabecera: todos, ninguno o algunos (raya). */
+function SelectAllBox({ state, disabled, onToggle }: { state: "all" | "some" | "none"; disabled: boolean; onToggle: () => void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = state === "some";
+  }, [state]);
+  return (
+    <label style={checkLabel}>
+      <input
+        ref={ref}
+        type="checkbox"
+        checked={state === "all"}
+        disabled={disabled}
+        onChange={onToggle}
+        aria-label={state === "all" ? "Quitar la selección" : "Elegir todos los de la lista"}
+        data-select-page
+      />
+    </label>
+  );
+}
+
 function ContactRow({
   contact: c,
   onOpen,
+  selectable,
+  checked,
+  onToggle,
 }: {
   contact: ContactListItem;
   onOpen: () => void;
+  selectable: boolean;
+  checked: boolean;
+  onToggle: () => void;
 }) {
   const last = c.lastMessageAt ? new Date(c.lastMessageAt) : null;
 
   return (
-    <tr style={tr} onClick={onOpen} className="contact-row">
+    <tr style={tr} onClick={onOpen} className={`contact-row${checked ? " is-checked" : ""}`}>
+      {selectable && (
+        <td style={checkCell} onClick={(e) => e.stopPropagation()}>
+          <label style={checkLabel}>
+            <input
+              type="checkbox"
+              checked={checked}
+              onChange={onToggle}
+              aria-label={`Elegir ${c.name || phoneLabel(c.phone, c.waUsername)}`}
+              data-contact-check
+            />
+          </label>
+        </td>
+      )}
       <td style={td}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span style={avatar}>{initials(c.name ?? phoneLabel(c.phone, c.waUsername))}</span>
@@ -403,6 +514,9 @@ const table: React.CSSProperties = {
 };
 
 const tr: React.CSSProperties = { borderBottom: "1px solid var(--border)" };
+// La casilla ocupa toda la celda: atinarle no debe abrir la ficha.
+const checkCell: React.CSSProperties = { width: 44, padding: 0, borderBottom: "1px solid var(--border)", verticalAlign: "middle" };
+const checkLabel: React.CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 44, minHeight: 44, cursor: "pointer" };
 const td: React.CSSProperties = { padding: "12px", fontSize: 14, verticalAlign: "middle" };
 const muted: React.CSSProperties = { color: "var(--muted)", fontSize: 14 };
 

@@ -34,6 +34,7 @@ import {
   updateStage,
 } from "@/lib/bff";
 import { useRealtimeCtx } from "@/components/RealtimeProvider";
+import { useCan } from "@/lib/use-can";
 import { BulkBar, DealHistory, DropZones, daysInStage, type BulkRequest, type DropTarget } from "./BoardExtras";
 import { LostReasonDialog } from "./LossReasons";
 import { asksValue, WonValueDialog } from "./WonValue";
@@ -146,6 +147,7 @@ export function KanbanBoard() {
   // Descartar) y el motivo de pérdida que se pregunta antes de cerrar como perdida.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const canDelete = useCan("delete");
   const [dragging, setDragging] = useState(false);
   const [lostAsk, setLostAsk] = useState<{ ids: string[]; stageId: string; bulk: boolean } | null>(null);
   // Ganada sin valor: antes, «¿Cuánto fue la venta?».
@@ -260,7 +262,8 @@ export function KanbanBoard() {
         ...(r.action === "owner" ? { ownerId: r.ownerId } : {}),
         ...(r.action === "tag" ? { tag: r.tag } : {}),
       });
-      const verb = r.action === "move" ? "movida" : r.action === "owner" ? "reasignada" : r.action === "tag" ? "etiquetada" : "descartada";
+      const verb =
+        r.action === "move" ? "movida" : r.action === "owner" ? "reasignada" : r.action === "tag" ? "etiquetada" : r.action === "delete" ? "eliminada" : "descartada";
       return `${res.updated} ${verb}${res.updated === 1 ? "" : "s"}${res.skipped ? ` · ${res.skipped} sin cambios` : ""}.`;
     },
     onSuccess: (msg) => {
@@ -596,6 +599,7 @@ export function KanbanBoard() {
           visibleCount={filtered.length}
           stages={data.stages}
           busy={bulk.isPending}
+          canDelete={canDelete}
           onSelectAll={() => setSelected(new Set(filtered.map((d) => d.id)))}
           onClear={() => setSelected(new Set())}
           onExit={exitSelecting}
@@ -614,6 +618,16 @@ export function KanbanBoard() {
             }
             if (r.action === "move" && data.stages.find((s) => s.id === r.stageId)?.isLost) {
               setLostAsk({ ids, stageId: r.stageId, bulk: true });
+              return;
+            }
+            if (r.action === "delete") {
+              const one = ids.length === 1;
+              void confirmDialog({
+                title: one ? "Eliminar la oportunidad" : `Eliminar ${ids.length} oportunidades`,
+                message: `Se ${one ? "eliminará 1 oportunidad" : `eliminarán ${ids.length} oportunidades`} con su historial. Los contactos y sus chats se quedan. No se puede deshacer: si solo ya no siguen, mejor «Descartar».`,
+                confirmLabel: "Eliminar",
+                danger: true,
+              }).then((ok) => ok && bulk.mutate({ ...r, ids }));
               return;
             }
             if (r.action === "discard" || r.action === "flow") {
@@ -933,6 +947,7 @@ function DealDetail({
   onDeleted: () => void;
 }) {
   const { data: agents = [] } = useQuery({ queryKey: ["agents"], queryFn: fetchAgents });
+  const canDelete = useCan("delete");
   const { data: customFields = [] } = useQuery({ queryKey: ["custom-fields"], queryFn: fetchCustomFields });
   const [title, setTitle] = useState(deal.title);
   const [value, setValue] = useState(deal.value != null ? String(deal.value) : "");
@@ -969,7 +984,11 @@ function DealDetail({
     mutationFn: (stageId: string) => moveDeal(deal.id, stageId),
     onSuccess: onChanged,
   });
-  const remove = useMutation({ mutationFn: () => deleteDeal(deal.id), onSuccess: onDeleted });
+  const remove = useMutation({
+    mutationFn: () => deleteDeal(deal.id),
+    onSuccess: onDeleted,
+    onError: (e) => toast.error((e as Error).message),
+  });
 
   // Esc cierra el panel, como la ficha de contacto.
   useEffect(() => {
@@ -1257,16 +1276,23 @@ function DealDetail({
             <DealHistory dealId={deal.id} />
           </section>
 
-          <button
-            onClick={() => {
-              void confirmDialog({ message: "¿Eliminar esta oportunidad definitivamente?", danger: true }).then(
-                (ok) => ok && remove.mutate(),
-              );
-            }}
-            style={dangerBtn}
-          >
-            Eliminar oportunidad
-          </button>
+          {canDelete && (
+            <button
+              onClick={() => {
+                void confirmDialog({
+                  title: "Eliminar la oportunidad",
+                  message: "Se eliminará con su historial. El contacto y su chat se quedan. No se puede deshacer: si solo ya no sigue, mejor «Descartar».",
+                  confirmLabel: "Eliminar",
+                  danger: true,
+                }).then((ok) => ok && remove.mutate());
+              }}
+              style={dangerBtn}
+              data-delete-deal
+            >
+              <NavIcon name="trash" size={14} />
+              Eliminar oportunidad
+            </button>
+          )}
         </div>
       </aside>
     </>

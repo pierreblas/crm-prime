@@ -212,7 +212,8 @@ export type SaveLossReasonsInput = z.infer<typeof saveLossReasonsSchema>;
 
 // ── Acciones en bloque ──────────────────────────────────────
 export const BULK_MAX = 500;
-export const bulkDealActions = ["move", "owner", "tag", "discard"] as const;
+/** «delete» borra de verdad (con permiso); «discard» solo las aparta. */
+export const bulkDealActions = ["move", "owner", "tag", "discard", "delete"] as const;
 export type BulkDealAction = (typeof bulkDealActions)[number];
 export const bulkDealsSchema = z
   .object({
