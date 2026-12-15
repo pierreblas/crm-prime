@@ -38,7 +38,7 @@ import { searchProducts } from "./product-search";
 import { buttonsSummary, knowledgeCall, traceToolCall } from "./playground-trace";
 import { agentPrice, DEFAULT_DISCOUNT_TIME_ZONE } from "./product-agent-price";
 import { consultedProductNames, followUpDraftAsk, productFactLine } from "./follow-up.rules";
-import { AUTO_SENT_RULE, HISTORY_MAX, openHistory, repliedToAutomatic } from "./agent-history";
+import { AUTO_SENT_RULE, HISTORY_MAX, INSTRUCTIONS_FORMAT_RULE, openHistory, repliedToAutomatic } from "./agent-history";
 import { checkReply, NO_REPLY_RULE, repeatedAction, REPLY_RULE, retryNote, saidBeside, SENDING_TOOLS, withSaidBefore } from "./agent-reply";
 import { classifyAbout } from "./classify.prompt";
 import { fieldsInInstructions, missingFilesNote, productDetails } from "./product-details";
@@ -1338,6 +1338,8 @@ export class AgentService {
       "Eres un asistente de atención al cliente por WhatsApp. Responde en español, breve y cordial. Redacta una posible respuesta para que un agente humano la revise antes de enviarla. Si no estás seguro o el caso lo amerita, usa la herramienta handoff_to_human.";
     const system = [
       fill(base ?? fallback),
+      // Solo con instrucciones del dueño: el texto por defecto no fija ningún formato.
+      base?.trim() ? INSTRUCTIONS_FORMAT_RULE : "",
       // Messenger e Instagram: que no hable de WhatsApp ni de plantillas.
       extra.channel && extra.channel !== "whatsapp"
         ? `\n\nEsta conversación es por ${extra.channel === "instagram" ? "Instagram (mensaje directo)" : extra.channel === "tiktok" ? "TikTok (mensaje directo)" : "Messenger (la página de Facebook)"}, no por WhatsApp: no menciones WhatsApp ni plantillas, y no pidas el teléfono salvo que haga falta para atenderle.${extra.channel === "tiktok" ? " En TikTok los enlaces no se pueden pulsar y solo se envían texto e imágenes: pon los datos en el propio mensaje." : ""}`

@@ -39,6 +39,16 @@ export function repliedToAutomatic(rows: { direction: string; author: string; te
   return true;
 }
 
+/**
+ * El formato de las instrucciones manda sobre el del chat. Con un historial
+ * largo, el modelo copiaba cómo se escribió antes (una ficha de un vendedor o
+ * de un prompt viejo, con «Modalidad:» y «Requisitos») en vez del formato del
+ * dueño, y buscaba esos datos; si venían vacíos, lo decía: «No se especifican
+ * requisitos ni qué incluye». En «Probar agente», sin historial, no pasaba.
+ */
+export const INSTRUCTIONS_FORMAT_RULE =
+  "\n\nCuando escribas un mensaje que tus instrucciones describen (una ficha, un saludo, un cierre), usa su formato aunque antes en esta conversación se haya escrito con otro formato u otros datos, por ti o por una persona del equipo: lo anterior es contexto, no un modelo a copiar. No agregues datos que ese formato no trae, salvo que el cliente los pida.";
+
 /** Para que no presente otra vez lo que el cliente ya recibió. */
 export const AUTO_SENT_RULE =
   "\n\n## Ya se le envió\nA este cliente se le mandó un mensaje automático (una bienvenida, una difusión o un flujo) que ves en el historial como si fuera tuyo: cuenta como dicho por ti. No repitas su saludo, su presentación ni los datos que ya trae (precio, fechas, qué incluye), aunque tus instrucciones pidan presentarlo así, y no te presentes otra vez: responde a lo que dice el cliente y da el siguiente paso. Si te pregunta un dato, contéstalo aunque ya estuviera, en corto y solo ese.";

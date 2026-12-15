@@ -7,7 +7,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AUTO_SENT_RULE, HISTORY_MAX, openHistory, repliedToAutomatic } from "../src/modules/ai/agent-history";
+import { AUTO_SENT_RULE, HISTORY_MAX, INSTRUCTIONS_FORMAT_RULE, openHistory, repliedToAutomatic } from "../src/modules/ai/agent-history";
 import { AgentService } from "../src/modules/ai/agent.service";
 
 type Row = Record<string, unknown>;
@@ -114,4 +114,16 @@ test("al agente se le dice que no lo repita, solo cuando toca", () => {
   assert.ok(on.systemDynamic.includes(AUTO_SENT_RULE));
   assert.ok(!off.systemDynamic.includes("Ya se le envió"));
   assert.equal(on.system, off.system, "la parte fija no cambia: no rompe la caché");
+});
+
+test("el formato de las instrucciones manda sobre el de los mensajes anteriores del chat", () => {
+  const svc = Object.create(AgentService.prototype) as unknown as { buildSystemParts(p: string | undefined, c: unknown, t: string[], s: boolean, e: unknown): { system: string; systemDynamic: string } };
+  const contact = { name: "Ana", phone: "+51987654321" };
+  const own = svc.buildSystemParts("Eres Lia. Ficha: 📅 «Fechas» · 💰 «Precio».", contact, ["search_products"], false, {});
+  assert.ok(own.system.includes(INSTRUCTIONS_FORMAT_RULE), "con instrucciones del dueño va la regla");
+  assert.ok(own.system.indexOf(INSTRUCTIONS_FORMAT_RULE) > own.system.indexOf("Eres Lia."), "va después de sus instrucciones");
+  assert.ok(!own.systemDynamic.includes(INSTRUCTIONS_FORMAT_RULE), "en la parte fija: no rompe la caché");
+  // Sin instrucciones (el texto por defecto) no hay formato que defender.
+  assert.ok(!svc.buildSystemParts(undefined, contact, [], false, {}).system.includes(INSTRUCTIONS_FORMAT_RULE));
+  assert.ok(!svc.buildSystemParts("   ", contact, [], false, {}).system.includes(INSTRUCTIONS_FORMAT_RULE));
 });
