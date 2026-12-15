@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { customFieldTypes, phoneField } from "./contact.schema.js";
-import { normalizePhone, isValidPhone } from "../phone.js";
+import { normalizePhone, isValidPhone, phoneVariants } from "../phone.js";
 
 // ── Claves de los campos personalizados ──────────────────────
 /**
@@ -105,8 +105,10 @@ export type ImportContactsResult = z.infer<typeof importContactsResultSchema>;
 
 /** Columnas fijas que se reconocen por su título. */
 export const CONTACT_IMPORT_COLUMNS = [
-  { key: "phone", label: "Teléfono", required: true, aliases: ["telefono", "phone", "celular", "movil", "whatsapp", "numero", "tel", "mobile", "cel", "phone number", "numero de telefono"] },
-  { key: "name", label: "Nombre", required: false, aliases: ["nombre", "name", "nombre completo", "cliente", "full name", "contacto", "nombres"] },
+  { key: "phone", label: "Teléfono", required: true, aliases: ["telefono", "phone", "celular", "movil", "whatsapp", "numero", "tel", "mobile", "cel", "phone number", "numero de telefono", "telefono movil", "telefono celular", "mobile phone", "phone 1 value"] },
+  { key: "name", label: "Nombre", required: false, aliases: ["nombre", "name", "nombre completo", "cliente", "full name", "contacto", "nombres", "first name", "given name"] },
+  // Se une al nombre: «Nombres» y «Apellidos» por separado es lo habitual en un Excel de clientes.
+  { key: "lastName", label: "Apellidos", required: false, aliases: ["apellidos", "apellido", "last name", "surname", "family name", "apellido paterno"] },
   { key: "tags", label: "Etiquetas", required: false, aliases: ["etiquetas", "etiqueta", "tags", "tag", "labels"] },
   { key: "source", label: "Fuente", required: false, aliases: ["fuente", "source", "origen", "canal"] },
 ] as const;
@@ -147,7 +149,7 @@ export function toContactImportRow(
   fieldColumns: ReadonlyArray<{ column: string; key: string }>,
   opts: { defaultDial: string | null },
 ): { ok: true; value: ContactImportRow } | { ok: false; error: string } {
-  const cell = (c: string | null) => (c ? (record[c] ?? "").trim() : "");
+  const cell = (c: string | null | undefined) => (c ? (record[c] ?? "").trim() : "");
   const rawPhone = cell(columns.phone);
   if (!rawPhone) return { ok: false, error: "Sin teléfono" };
   const phone = importPhone(rawPhone, opts.defaultDial);
@@ -162,10 +164,84 @@ export function toContactImportRow(
     value: {
       line,
       phone,
-      name: cell(columns.name).slice(0, 160) || null,
+      name: fullName(cell(columns.name), cell(columns.lastName)).slice(0, 160) || null,
       tags: [...new Set(cell(columns.tags).split(/[,;|]/).map((t) => t.trim().slice(0, 60)).filter(Boolean))].slice(0, 20),
       source: cell(columns.source).slice(0, 80) || null,
       fields,
     },
   };
+}
+
+/** Nombre y apellidos en uno; si el nombre ya trae los apellidos («Ana Torres» y «Torres»), no se repiten. */
+function fullName(first: string, last: string): string {
+  if (!last) return first;
+  if (!first) return last;
+  const words = (s: string) => ` ${normHeader(s)} `;
+  return words(first).includes(words(last)) ? first : `${first} ${last}`;
+}
+
+/**
+ * Un mismo teléfono dos veces en el archivo: vale la primera fila. También si
+ * está escrito distinto («+52…» y «+521…» son el mismo móvil de México). Se
+ * mira en el navegador porque el archivo se envía por partes y el servidor
+ * solo ve una parte cada vez.
+ */
+export function dedupeImportRows(rows: ContactImportRow[]): {
+  rows: ContactImportRow[];
+  repeated: { line: number; firstLine: number; phone: string }[];
+} {
+  const firstLineOf = new Map<string, number>();
+  const out: ContactImportRow[] = [];
+  const repeated: { line: number; firstLine: number; phone: string }[] = [];
+  for (const r of rows) {
+    const keys = phoneVariants(r.phone);
+    const firstLine = keys.map((k) => firstLineOf.get(k)).find((l) => l !== undefined);
+    if (firstLine !== undefined) {
+      repeated.push({ line: r.line, firstLine, phone: r.phone });
+      continue;
+    }
+    for (const k of keys) firstLineOf.set(k, r.line);
+    out.push(r);
+  }
+  return { rows: out, repeated };
+}
+
+/** Filas por envío: unas 120 KB con varios campos, lejos del límite del servidor (512 KB) y de su tiempo de espera. */
+export const IMPORT_BATCH_SIZE = 500;
+
+export interface ImportProgress {
+  done: number;
+  total: number;
+}
+
+/**
+ * Importa por partes y suma los resultados. Antes iba todo en un solo envío:
+ * con más de unas 2000 filas pasaba del tamaño que acepta el servidor y salía
+ * «Error interno del servidor» sin importar nada. Si una parte falla se para
+ * ahí: lo anterior ya quedó guardado y se dice desde qué línea falta.
+ */
+export async function importInBatches(
+  rows: ContactImportRow[],
+  send: (batch: ContactImportRow[], first: boolean) => Promise<ImportContactsResult>,
+  onProgress?: (p: ImportProgress) => void,
+  size = IMPORT_BATCH_SIZE,
+): Promise<{ result: ImportContactsResult; failed: { fromLine: number; message: string } | null }> {
+  const result: ImportContactsResult = { created: 0, updated: 0, skipped: 0, fieldsCreated: 0, errors: [] };
+  onProgress?.({ done: 0, total: rows.length });
+  for (let i = 0; i < rows.length; i += size) {
+    const batch = rows.slice(i, i + size);
+    let r: ImportContactsResult;
+    try {
+      r = await send(batch, i === 0);
+    } catch (e) {
+      return { result, failed: { fromLine: batch[0]!.line, message: e instanceof Error ? e.message : String(e) } };
+    }
+    result.created += r.created;
+    result.updated += r.updated;
+    result.skipped += r.skipped;
+    result.fieldsCreated += r.fieldsCreated;
+    result.errors.push(...r.errors);
+    onProgress?.({ done: Math.min(i + size, rows.length), total: rows.length });
+  }
+  return { result, failed: null };
 }

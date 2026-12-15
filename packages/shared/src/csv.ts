@@ -28,6 +28,24 @@ export function detectDelimiter(text: string): string {
   return best;
 }
 
+type TextDecoderLike = { decode(input: ArrayBuffer | Uint8Array): string };
+type TextDecoderCtor = new (label: string, options?: { fatal?: boolean }) => TextDecoderLike;
+
+/**
+ * El texto de un archivo CSV a partir de sus bytes. Excel en español guarda
+ * «CSV (delimitado por comas)» en Windows-1252, no en UTF-8: leído como UTF-8,
+ * «José Peña» quedaba «Jos� Pe�a» y la columna «Teléfono» no se reconocía.
+ * Se lee como UTF-8 y, si los bytes no lo son, como Windows-1252.
+ */
+export function decodeText(bytes: ArrayBuffer | Uint8Array): string {
+  const Decoder = (globalThis as unknown as { TextDecoder: TextDecoderCtor }).TextDecoder;
+  try {
+    return new Decoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new Decoder("windows-1252").decode(bytes);
+  }
+}
+
 export interface CsvTable {
   headers: string[];
   rows: string[][];

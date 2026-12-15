@@ -25,6 +25,17 @@ export class I18nExceptionFilter implements ExceptionFilter {
     const req = ctx.getRequest<Request>();
     const locale = resolveLocale(req.headers["accept-language"]);
 
+    // El lector del cuerpo de la petición (body-parser) avisa con su propio
+    // error: sin esto, un envío más grande de lo que se acepta salía como
+    // «Error interno del servidor».
+    if (isTooLarge(exception)) {
+      res.status(HttpStatus.PAYLOAD_TOO_LARGE).json({
+        statusCode: HttpStatus.PAYLOAD_TOO_LARGE,
+        message: translateMessage("El envío es demasiado grande. Divídelo en partes más pequeñas.", locale),
+      });
+      return;
+    }
+
     if (!(exception instanceof HttpException)) {
       // Un fallo no previsto no se traduce ni se detalla: solo se registra.
       this.logger.error(
@@ -70,4 +81,8 @@ export class I18nExceptionFilter implements ExceptionFilter {
         : {}),
     });
   }
+}
+
+function isTooLarge(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { type?: unknown }).type === "entity.too.large";
 }

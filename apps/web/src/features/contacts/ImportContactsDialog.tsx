@@ -8,9 +8,12 @@ import {
   CONTACT_IMPORT_COLUMNS,
   COUNTRIES,
   csvToRecords,
+  decodeText,
+  dedupeImportRows,
   dialCodeOf,
   fieldKeyFromLabel,
   guessContactColumns,
+  importInBatches,
   parseCsv,
   sheetToTable,
   toContactImportRow,
@@ -19,6 +22,7 @@ import {
   type ContactImportRow,
   type CustomFieldDto,
   type ImportContactsResult,
+  type ImportProgress,
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { fetchCustomFields, importContacts } from "@/lib/bff";
@@ -68,6 +72,9 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
   const [updateExisting, setUpdateExisting] = useState(true);
   const [optIn, setOptIn] = useState(true);
   const [result, setResult] = useState<ImportContactsResult | null>(null);
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  // Si una parte falla: desde qué línea no se importó (lo anterior ya quedó guardado).
+  const [failed, setFailed] = useState<{ fromLine: number; message: string } | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -107,23 +114,30 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
     const dial = country ? dialCodeOf(country) : null;
     return parsed.records.map((r, i) => toContactImportRow(r, i + 2, columns, fieldColumns, { defaultDial: dial }));
   }, [parsed, columns, fieldColumns, country]);
-  const valid = rows.filter((r) => r.ok).map((r) => (r as { value: ContactImportRow }).value);
-  const invalid = rows
-    .map((r, i) => ({ r, line: i + 2 }))
-    .filter((x) => !x.r.ok)
-    .map((x) => ({ line: x.line, error: (x.r as { error: string }).error }));
+  // El archivo va al servidor por partes: los teléfonos repetidos se miran aquí, en el archivo entero.
+  const deduped = useMemo(() => dedupeImportRows(rows.filter((r) => r.ok).map((r) => (r as { value: ContactImportRow }).value)), [rows]);
+  const valid = deduped.rows;
+  const invalid = [
+    ...rows
+      .map((r, i) => ({ r, line: i + 2 }))
+      .filter((x) => !x.r.ok)
+      .map((x) => ({ line: x.line, error: (x.r as { error: string }).error })),
+    ...deduped.repeated.map((d) => ({ line: d.line, error: `Teléfono repetido: ya está en la línea ${d.firstLine}` })),
+  ].sort((a, b) => a.line - b.line);
 
   const run = useMutation({
-    mutationFn: () =>
-      importContacts({
-        rows: valid,
-        newFields: otherHeaders.filter((h) => targets[h] === NEW).map((h) => ({ key: newFieldKeys[h]!, label: h.trim().slice(0, 80), type: "text" as const })),
-        updateExisting,
-        optIn,
-        fileName: parsed?.fileName ?? null,
-      }),
-    onSuccess: (r) => {
+    // Por partes de 500: todo de una vez pasaba del tamaño que acepta el servidor.
+    mutationFn: () => {
+      const newFields = otherHeaders.filter((h) => targets[h] === NEW).map((h) => ({ key: newFieldKeys[h]!, label: h.trim().slice(0, 80), type: "text" as const }));
+      return importInBatches(
+        valid,
+        (batch, first) => importContacts({ rows: batch, newFields: first ? newFields : [], updateExisting, optIn, fileName: parsed?.fileName ?? null }),
+        setProgress,
+      );
+    },
+    onSuccess: ({ result: r, failed: f }) => {
       setResult(r);
+      setFailed(f);
       qc.invalidateQueries({ queryKey: ["contacts"] });
       qc.invalidateQueries({ queryKey: ["custom-fields"] });
       qc.invalidateQueries({ queryKey: ["custom-fields-unmapped"] });
@@ -135,13 +149,15 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
   async function onFile(file: File) {
     setReadError(null);
     setResult(null);
+    setFailed(null);
+    setProgress(null);
     try {
       if (/\.xls$/i.test(file.name)) {
         setReadError("Los .xls antiguos no se pueden leer. En Excel: «Guardar como» → Libro de Excel (.xlsx), o exporta a CSV.");
         return;
       }
       const isXlsx = /\.xlsx$/i.test(file.name) || file.type.includes("spreadsheetml");
-      const table = isXlsx ? sheetToTable((await readSheet(file, 1)) as unknown[][]) : parseCsv(await file.text());
+      const table = isXlsx ? sheetToTable((await readSheet(file, 1)) as unknown[][]) : parseCsv(decodeText(await file.arrayBuffer()));
       if (!table.headers.length) return setReadError("El archivo está vacío.");
       const records = csvToRecords(table);
       if (!records.length) return setReadError("El archivo solo tiene la fila de títulos.");
@@ -159,10 +175,10 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
   }
 
   function downloadTemplate() {
-    const headers = ["telefono", "nombre", "etiquetas", "fuente", ...fields.map((f) => f.label)];
+    const headers = ["telefono", "nombre", "apellidos", "etiquetas", "fuente", ...fields.map((f) => f.label)];
     const rowsT = [
-      ["+51987654321", "Lucía Ramos", "cliente, vip", "Feria 2026", ...fields.map(() => "")],
-      ["987123456", "Diego Paredes", "interesado", "", ...fields.map(() => "")],
+      ["+51987654321", "Lucía", "Ramos", "cliente, vip", "Feria 2026", ...fields.map(() => "")],
+      ["987123456", "Diego", "Paredes", "interesado", "", ...fields.map(() => "")],
     ];
     const url = URL.createObjectURL(new Blob(["﻿" + toCsv(headers, rowsT)], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
@@ -205,6 +221,11 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
                 <div><strong>{result.skipped}</strong><span>saltados</span></div>
                 {result.fieldsCreated > 0 && <div><strong>{result.fieldsCreated}</strong><span>campos creados</span></div>}
               </div>
+              {failed && (
+                <p className="imp__error" role="alert" data-import-failed>
+                  Se detuvo en la línea {failed.fromLine}: {failed.message}. Lo anterior quedó guardado: si vuelves a importar el mismo archivo, los que ya están se completan y se agregan los que faltan.
+                </p>
+              )}
               {result.errors.length > 0 && (
                 <ul className="imp__errors">
                   {result.errors.slice(0, 20).map((e, i) => (
@@ -337,6 +358,12 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
                   <span>Aceptaron recibir mensajes por WhatsApp. Sin esto, los contactos nuevos no entran en las difusiones.</span>
                 </label>
               </section>
+              {run.isPending && progress && (
+                <div className="imp__progress" role="status" aria-live="polite" data-import-progress>
+                  <progress value={progress.done} max={progress.total} />
+                  <span>{progress.done} de {progress.total} contactos</span>
+                </div>
+              )}
               {run.isError && <p className="imp__error" role="alert">{(run.error as Error).message}</p>}
             </>
           )}
@@ -350,7 +377,7 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
               <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
               {parsed && (
                 <button type="button" className="btn btn-primary" disabled={!columns?.phone || valid.length === 0 || run.isPending} onClick={() => run.mutate()} data-import-run>
-                  {run.isPending ? "Importando…" : `Importar ${valid.length} contacto${valid.length === 1 ? "" : "s"}`}
+                  {run.isPending ? (progress && progress.total > 500 ? `Importando… ${progress.done} de ${progress.total}` : "Importando…") : `Importar ${valid.length} contacto${valid.length === 1 ? "" : "s"}`}
                 </button>
               )}
             </>

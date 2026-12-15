@@ -7275,6 +7275,12 @@ button.pc-market__row:hover {
 .imp__stats span { color: var(--muted); font-size: 12.5px; }
 .imp__errors { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--danger); }
 .imp__note { margin: 0; color: var(--muted); font-size: 12.5px; }
+.imp__progress { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.imp__progress progress { flex: 1; height: 6px; appearance: none; border: 0; border-radius: 999px; background: var(--border); overflow: hidden; accent-color: var(--accent); }
+.imp__progress progress::-webkit-progress-bar { background: var(--border); border-radius: 999px; }
+.imp__progress progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
+.imp__progress progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .imp__progress progress::-webkit-progress-value { transition: none; } }
 @media (max-width: 600px) {
   .imp__fieldrow { grid-template-columns: 1fr; }
   .imp__fieldrow > svg { display: none; }

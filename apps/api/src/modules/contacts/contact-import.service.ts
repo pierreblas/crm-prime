@@ -1,11 +1,18 @@
 import { Injectable, Logger } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { resolveFieldKeys, type ImportContactsInput, type ImportContactsResult } from "@crm/shared";
+import { phoneVariants, resolveFieldKeys, type ImportContactsInput, type ImportContactsResult } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
 import { PlansService } from "../plans/plans.service";
 
 const CHUNK = 500;
+/**
+ * Contactos que ya existían, actualizados en una sola transacción por tanda.
+ * De uno en uno, cada cambio abría su propia transacción (por las reglas de
+ * seguridad por empresa): 1000 contactos tardaban 26 s y un archivo grande
+ * pasaba del tiempo de espera.
+ */
+const UPDATE_CHUNK = 200;
 
 /**
  * Importación de contactos desde un archivo (leído en el navegador: aquí
@@ -42,24 +49,36 @@ export class ContactImportService {
     const defs = await this.prisma.customField.findMany({ select: { key: true, label: true } });
 
     // ── Teléfonos repetidos en el propio archivo: vale el primero ──
+    // (también escritos distinto: «+52…» y «+521…» son el mismo móvil de México)
     const seen = new Set<string>();
     const rows = input.rows.filter((r) => {
-      if (seen.has(r.phone)) {
+      const keys = phoneVariants(r.phone);
+      if (keys.some((k) => seen.has(k))) {
         result.skipped++;
         result.errors.push({ row: r.line, message: `El teléfono ${r.phone} está repetido en el archivo` });
         return false;
       }
-      seen.add(r.phone);
+      for (const k of keys) seen.add(k);
       return true;
     });
 
-    const existing = new Map<string, { id: string; metadata: unknown; sourceId: string | null }>();
-    for (let i = 0; i < rows.length; i += CHUNK) {
+    // ── Los que ya existen, guardados con este número o con su forma de
+    // WhatsApp (México «521», Argentina «549»): se completa ese contacto en
+    // vez de crear otro igual. ──
+    type Existing = { id: string; metadata: unknown; sourceId: string | null };
+    const byPhone = new Map<string, Existing>();
+    const lookup = [...new Set(rows.flatMap((r) => phoneVariants(r.phone)))];
+    for (let i = 0; i < lookup.length; i += CHUNK) {
       const found = await this.prisma.contact.findMany({
-        where: { phone: { in: rows.slice(i, i + CHUNK).map((r) => r.phone) } },
+        where: { phone: { in: lookup.slice(i, i + CHUNK) } },
         select: { id: true, phone: true, metadata: true, sourceId: true },
       });
-      for (const c of found) existing.set(c.phone, c);
+      for (const c of found) byPhone.set(c.phone, c);
+    }
+    const existing = new Map<string, Existing>();
+    for (const r of rows) {
+      const own = byPhone.get(r.phone) ?? phoneVariants(r.phone).map((p) => byPhone.get(p)).find(Boolean);
+      if (own) existing.set(r.phone, own);
     }
 
     // ── Límite del plan: solo cuentan los contactos nuevos ──
@@ -117,16 +136,16 @@ export class ContactImportService {
     }
 
     // ── Existentes: se completan (o se saltan) ──
-    for (const r of rows) {
+    const toUpdate = rows.flatMap((r) => {
       const c = existing.get(r.phone);
-      if (!c) continue;
-      if (!input.updateExisting) {
-        result.skipped++;
-        continue;
-      }
-      try {
+      return c ? [{ r, c }] : [];
+    });
+    if (!input.updateExisting) {
+      result.skipped += toUpdate.length;
+    } else {
+      const update = ({ r, c }: { r: (typeof rows)[number]; c: Existing }) => {
         const meta = c.metadata && typeof c.metadata === "object" ? (c.metadata as Record<string, unknown>) : {};
-        await this.prisma.contact.update({
+        return this.prisma.contact.update({
           where: { id: c.id },
           data: {
             ...(r.name ? { name: r.name } : {}),
@@ -136,13 +155,32 @@ export class ContactImportService {
             metadata: { ...meta, ...resolveFieldKeys(r.fields, defs) } as Prisma.InputJsonObject,
           },
         });
-        if (r.tags.length) {
-          await this.prisma.contactTag.createMany({ data: r.tags.map((t) => ({ contactId: c.id, tagId: tagIds.get(t)! })), skipDuplicates: true });
-        }
+      };
+      const links: { contactId: string; tagId: string }[] = [];
+      const done = (u: (typeof toUpdate)[number]) => {
         result.updated++;
-      } catch (e) {
-        result.skipped++;
-        result.errors.push({ row: r.line, message: (e as Error).message.slice(0, 160) });
+        for (const t of u.r.tags) links.push({ contactId: u.c.id, tagId: tagIds.get(t)! });
+      };
+      for (let i = 0; i < toUpdate.length; i += UPDATE_CHUNK) {
+        const part = toUpdate.slice(i, i + UPDATE_CHUNK);
+        try {
+          await this.prisma.$transaction(part.map(update));
+          part.forEach(done);
+        } catch {
+          // Una fila que falla no debe tumbar a las otras de su tanda.
+          for (const u of part) {
+            try {
+              await update(u);
+              done(u);
+            } catch (e) {
+              result.skipped++;
+              result.errors.push({ row: u.r.line, message: (e as Error).message.slice(0, 160) });
+            }
+          }
+        }
+      }
+      for (let i = 0; i < links.length; i += CHUNK) {
+        await this.prisma.contactTag.createMany({ data: links.slice(i, i + CHUNK), skipDuplicates: true });
       }
     }
 

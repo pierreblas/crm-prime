@@ -6,6 +6,7 @@
 // ningún mensaje del código se quede fuera de esta tabla.
 
 export const ES_TO_EN: Record<string, string> = {
+  "El envío es demasiado grande. Divídelo en partes más pequeñas.": "The request is too large. Split it into smaller parts.",
   "Agente no encontrado": "Agent not found",
   "Archivo no encontrado": "File not found",
   "Bot no encontrado": "Agent not found",
