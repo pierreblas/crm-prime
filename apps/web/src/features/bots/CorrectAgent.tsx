@@ -432,8 +432,8 @@ function Chat({ chat: x }: { chat: CorrectionChat }) {
             Productos
           </Link>{" "}
           (si es de un producto) o en{" "}
-          <Link className="improve-link" href="/knowledge">
-            Conocimiento
+          <Link className="improve-link" href="/agentes?ver=conocimiento">
+            Lo que saben tus agentes
           </Link>
           .
         </p>

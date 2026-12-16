@@ -20,7 +20,7 @@ import {
 } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { runInOrg, tenancyMode } from "../../infra/tenant/tenant.context";
-import { KnowledgeService } from "../knowledge/knowledge.service";
+import { KnowledgeService, isRelevant } from "../knowledge/knowledge.service";
 import { AiSettingsService } from "./ai-settings.service";
 import { estimateCostUsd, memoryText } from "./agent.service";
 import { LLM_PROVIDER, type LLMProvider } from "./llm.provider";
@@ -331,7 +331,7 @@ export class CopilotService {
 
     try {
       const hits = await this.knowledge.search(question, 3);
-      const useful = hits.filter((h) => h.score > 0.15);
+      const useful = hits.filter(isRelevant);
       if (useful.length) {
         blocks.push(`Base de conocimiento:\n${useful.map((h) => `[${h.docTitle}] ${h.content}`).join("\n\n")}`);
       }

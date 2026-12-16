@@ -8,13 +8,25 @@ import { apiForward } from "@/lib/api";
  * Si la API no responde, no se bloquea: el menú y la propia API ya acotan.
  */
 export async function requireSection(section: PermissionSection): Promise<void> {
+  await requireAnySection([section]);
+}
+
+/**
+ * Como requireSection, pero basta con una de las secciones. Devuelve qué
+ * secciones tiene el usuario, o null si las tiene todas (administrador, o no
+ * se pudo saber).
+ */
+export async function requireAnySection(
+  sections: PermissionSection[],
+): Promise<Record<PermissionSection, boolean> | null> {
   let me: PublicUser | null = null;
   try {
     const res = await apiForward("/auth/me");
     if (res.ok) me = (await res.json()) as PublicUser;
   } catch {
-    return;
+    return null;
   }
-  if (!me || me.role === "ADMIN" || !me.permissions) return;
-  if (!me.permissions.sections[section]) redirect("/");
+  if (!me || me.role === "ADMIN" || !me.permissions) return null;
+  if (!sections.some((s) => me.permissions!.sections[s])) redirect("/");
+  return me.permissions.sections;
 }

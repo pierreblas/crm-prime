@@ -17,30 +17,34 @@ import {
   fetchKnowledgeSuggestions,
   importKnowledgeUrl,
   ingestKnowledge,
-  reindexKnowledge,
   searchKnowledge,
 } from "@/lib/bff";
 import { useAiStatus } from "@/features/copilot/useAiStatus";
 
 type Tab = "docs" | "gaps" | "web";
 
-const EMBEDDER_LABEL: Record<string, string> = {
-  voyage: "Voyage",
-  openai: "tu clave de OpenAI",
-  fake: "modo de prueba (sin clave)",
-};
-
 /**
- * Conocimiento: lo que el agente sabe del negocio. Tres formas de llenarlo:
- * escribirlo, importarlo de una web, y aprobar las preguntas que la IA detecta
- * en las conversaciones y que todavía no tienen respuesta.
+ * Lo que saben los agentes del negocio (antes, el menú «Conocimiento»; desde
+ * el 2026-12-15 vive dentro de Agentes IA, como en Kommo o Leadsales). Tres
+ * formas de llenarlo: escribirlo, importarlo de una web, y aprobar las
+ * preguntas que la IA detecta en las conversaciones y que no tienen respuesta.
+ * Cómo se indexa (embeddings, proveedor, reindexar) lo resuelve Driony solo.
  */
 export function KnowledgeManager() {
   const [tab, setTab] = useState<Tab>("docs");
   const { data: gaps = [] } = useQuery({ queryKey: ["knowledge-suggestions"], queryFn: fetchKnowledgeSuggestions });
 
   return (
-    <div className="kb">
+    <div className="kb" data-knowledge>
+      <header className="chat-review__head">
+        <div>
+          <h2>Lo que saben tus agentes</h2>
+          <p>
+            Precios, envíos, horarios, formas de pago, lo que dice tu web. Tus agentes lo consultan antes de responder y el Copiloto
+            también. Lo que no esté aquí ni en Productos, no lo saben.
+          </p>
+        </div>
+      </header>
       <IndexBanner />
       <div className="kb-tabs">
         <div className="seg" role="tablist" aria-label="Conocimiento">
@@ -63,50 +67,18 @@ export function KnowledgeManager() {
   );
 }
 
-/** Con qué se indexa, y aviso si hay documentos indexados con otro proveedor. */
+/** Solo avisa si los agentes no pueden buscar por significado: sin la IA activa. */
 function IndexBanner() {
-  const queryClient = useQueryClient();
   const { data } = useQuery({ queryKey: ["knowledge-status"], queryFn: fetchKnowledgeStatus });
-  const { data: ai } = useAiStatus();
-  // Sin clave propia de OpenAI, se indexa con la IA incluida en el plan.
-  const viaDriony = !!ai?.included && ai.source !== "own" && data?.embedder === "openai";
-  const reindex = useMutation({
-    mutationFn: reindexKnowledge,
-    onSuccess: (r) => {
-      toast.success(`Reindexados ${r.docs} documentos`);
-      void queryClient.invalidateQueries({ queryKey: ["knowledge-status"] });
-    },
-  });
-  if (!data) return null;
-  const fake = data.embedder === "fake";
+  if (!data || data.embedder !== "fake") return null;
   return (
-    <div className={`kb-banner${fake || data.stale ? " is-warn" : ""}`}>
-      <NavIcon name={fake ? "alert" : "book"} size={16} />
+    <div className="kb-banner is-warn" data-knowledge-no-ai>
+      <NavIcon name="alert" size={16} />
       <span className="kb-banner__text">
-        {fake ? (
-          <>
-            La búsqueda funciona en modo de prueba. Pon tu clave de OpenAI en{" "}
-            <Link href="/settings?tab=ai">Ajustes › Inteligencia Artificial</Link> para que el agente
-            encuentre de verdad lo que subes.
-          </>
-        ) : data.stale > 0 ? (
-          <>
-            {data.stale === 1 ? "1 documento está indexado" : `${data.stale} documentos están indexados`} con
-            otro proveedor. Reindexa para que la búsqueda los encuentre.
-          </>
-        ) : (
-          viaDriony ? (
-            <>Indexado con la IA incluida en tu plan. Buscar en el conocimiento no gasta conversaciones de tu cupo.</>
-          ) : (
-            <>Indexado con {EMBEDDER_LABEL[data.embedder] ?? data.embedder}. Sin créditos: cada búsqueda va con tu clave.</>
-          )
-        )}
+        Sin la IA activa, tus agentes solo encuentran lo que coincide palabra por palabra. Actívala en{" "}
+        <Link href="/settings?tab=ai">Ajustes › Inteligencia Artificial</Link> para que entiendan también lo que se pregunta con otras
+        palabras.
       </span>
-      {!fake && data.stale > 0 && (
-        <button type="button" className="btn btn-primary btn-sm" disabled={reindex.isPending} onClick={() => reindex.mutate()}>
-          {reindex.isPending ? "Reindexando…" : "Reindexar"}
-        </button>
-      )}
     </div>
   );
 }
@@ -128,7 +100,7 @@ function DocsTab() {
       setTitle("");
       setSource("");
       setContent("");
-      toast.success("Documento indexado");
+      toast.success("Guardado: tus agentes ya lo pueden consultar");
       refresh();
     },
   });
@@ -155,14 +127,14 @@ function DocsTab() {
             onClick={() => title.trim() && content.trim() && add.mutate()}
             disabled={add.isPending || !title.trim() || !content.trim()}
           >
-            {add.isPending ? "Indexando…" : "Indexar documento"}
+            {add.isPending ? "Guardando…" : "Guardar documento"}
           </button>
         </section>
         <SearchPreview />
       </div>
 
       <section className="card-lift kb-card" style={{ marginTop: 16 }}>
-        <h3>Documentos indexados</h3>
+        <h3>Documentos</h3>
         {isPending && <div className="skeleton" style={{ height: 60 }} />}
         {!isPending && docs.length === 0 && (
           <p className="kb-muted">Sin documentos todavía. Escribe uno, importa tu web o aprueba preguntas detectadas.</p>
@@ -173,7 +145,7 @@ function DocsTab() {
               <div style={{ minWidth: 0 }}>
                 <strong>{d.title}</strong>
                 <div className="kb-muted kb-small">
-                  {d.chunks} fragmentos{d.source ? ` · ${d.source}` : ""} · {new Date(d.createdAt).toLocaleDateString("es")}
+                  {d.source ? `${d.source} · ` : ""}{new Date(d.createdAt).toLocaleDateString("es")}
                 </div>
               </div>
               <button
@@ -221,7 +193,8 @@ function SearchPreview() {
         {hits?.map((h, i) => (
           <div key={i} className="kb-hit">
             <div className="kb-small kb-muted">
-              {h.docTitle} · {(h.score * 100).toFixed(0)} %
+              {h.docTitle}
+              {h.exact ? " · tiene tus mismas palabras" : ""}
             </div>
             <div className="kb-hit__text">{h.content}</div>
           </div>

@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { SECTION_LABELS, type PermissionSection } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
-import { KnowledgeService } from "../knowledge/knowledge.service";
+import { KnowledgeService, isRelevant } from "../knowledge/knowledge.service";
 import { memoryText } from "./agent.service";
 import { MediaUnderstandingService } from "./media-understanding.service";
 import type { LlmTool } from "./llm.types";
@@ -865,7 +865,7 @@ export class CopilotSalesTools {
   private async searchKnowledge(rawQuery: string) {
     const q = rawQuery.trim().slice(0, 300);
     if (q.length < 2) return "Escribe qué quieres buscar en el conocimiento.";
-    const hits = (await this.knowledge.search(q, 5)).filter((h) => h.score > 0.15);
+    const hits = (await this.knowledge.search(q, 5)).filter(isRelevant);
     if (!hits.length) return `No hay nada en el conocimiento sobre «${q}».`;
     return { resultados: hits.map((h) => ({ documento: h.docTitle, texto: clip(h.content, 1500) })) };
   }

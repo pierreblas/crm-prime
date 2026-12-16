@@ -903,8 +903,8 @@ function tasksFor(input: BusinessSetupInput): Task[] {
       doneTitle: "Base de conocimiento",
       icon: "book",
       hints: input.website
-        ? ["Ordenando tus respuestas…", `Leyendo ${host}…`, "Indexando para que tu IA lo encuentre al instante…"]
-        : ["Ordenando tus respuestas…", "Indexando para que tu IA lo encuentre al instante…"],
+        ? ["Ordenando tus respuestas…", `Leyendo ${host}…`, "Guardándolo para que tu IA lo encuentre al instante…"]
+        : ["Ordenando tus respuestas…", "Guardándolo para que tu IA lo encuentre al instante…"],
     },
     input.website
       ? { key: "website", phase: "knowledge", title: `Aprendiendo de ${host}`, doneTitle: `Tu web, ${host}`, icon: "globe" }
@@ -958,15 +958,15 @@ function outcome(task: Task, input: BusinessSetupInput, r: BuildResults): { stat
         : { status: "skipped", detail: "Ya tenías estas respuestas rápidas" };
     }
     case "knowledge":
-      if (kError) return { status: "warn", detail: `No pudimos guardarlo (${kError}). Puedes subirlo en Conocimiento.` };
+      if (kError) return { status: "warn", detail: `No pudimos guardarlo (${kError}). Puedes subirlo en Agentes IA › Lo que saben.` };
       return k?.facts
         ? { status: "done", detail: `${k.facts} ${k.facts === 1 ? "dato" : "datos"} de tu negocio, listos para consultar` }
-        : { status: "skipped", detail: "Sin datos por ahora: súbelos cuando quieras en Conocimiento" };
+        : { status: "skipped", detail: "Sin datos por ahora: súbelos cuando quieras en Agentes IA › Lo que saben" };
     case "website":
-      if (kError || !k?.website) return { status: "warn", detail: "No pudimos leerla. Puedes importarla en Conocimiento." };
+      if (kError || !k?.website) return { status: "warn", detail: "No pudimos leerla. Puedes importarla en Agentes IA › Lo que saben." };
       return k.website.ok
         ? { status: "done", detail: `${k.website.pages} ${k.website.pages === 1 ? "página aprendida" : "páginas aprendidas"}` }
-        : { status: "warn", detail: `No pudimos leerla (${k.website.error}). Puedes importarla en Conocimiento.` };
+        : { status: "warn", detail: `No pudimos leerla (${k.website.error}). Puedes importarla en Agentes IA › Lo que saben.` };
     case "prompt":
       return {
         status: "done",

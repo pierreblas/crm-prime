@@ -6,7 +6,8 @@ import { toast } from "@/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirmDialog } from "@/lib/confirm";
 import { formatTokens, aiQuotaLevel, type BotDto } from "@crm/shared";
-import { deleteBot, fetchBots, fetchChatReviews } from "@/lib/bff";
+import { deleteBot, fetchBots, fetchChatReviews, fetchKnowledge, fetchMe } from "@/lib/bff";
+import { KnowledgeManager } from "@/features/knowledge/KnowledgeManager";
 import { BotEditor } from "./BotEditor";
 import { AgentPlayground } from "./AgentPlayground";
 import { AgentImprove } from "./AgentImprove";
@@ -19,7 +20,7 @@ import { NavIcon } from "@/components/NavIcons";
 import Link from "next/link";
 import { resetLabel, useAiStatus } from "@/features/copilot/useAiStatus";
 
-type Selection = { kind: "none" } | { kind: "new" } | { kind: "edit"; id: string } | { kind: "reviews" };
+type Selection = { kind: "none" } | { kind: "new" } | { kind: "edit"; id: string } | { kind: "reviews" } | { kind: "knowledge" };
 
 export function BotsManager() {
   const queryClient = useQueryClient();
@@ -71,7 +72,11 @@ export function BotsManager() {
   useEffect(() => {
     if (!data || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get("probar") === "1") {
+    if (params.get("ver") === "conocimiento") {
+      // Lo que saben los agentes (antes, el menú «Conocimiento»).
+      setSel({ kind: "knowledge" });
+      params.delete("ver");
+    } else if (params.get("probar") === "1") {
       const main = data.bots.find((b) => b.isDefault) ?? data.bots[0];
       if (main) {
         setSel({ kind: "edit", id: main.id });
@@ -177,6 +182,7 @@ export function BotsManager() {
           )}
         </div>
         <ReviewsCard active={sel.kind === "reviews"} onClick={() => select({ kind: "reviews" })} />
+        <KnowledgeCard active={sel.kind === "knowledge"} onClick={() => select({ kind: "knowledge" })} />
       </aside>
 
       {/* Detalle */}
@@ -213,6 +219,8 @@ export function BotsManager() {
             }}
           />
         )}
+
+        {sel.kind === "knowledge" && <KnowledgeManager />}
 
         {sel.kind === "new" && data && (
           <>
@@ -351,6 +359,24 @@ function ReviewsCard({ active, onClick }: { active: boolean; onClick: () => void
       <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
         {data?.enabled ? "Revisa cada día lo que atendió la IA" : "La IA revisa lo que atendió tu agente"}
       </div>
+    </button>
+  );
+}
+
+/** Lo que saben los agentes: solo para quien puede ver el conocimiento. */
+function KnowledgeCard({ active, onClick }: { active: boolean; onClick: () => void }) {
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
+  const allowed = !!me && (me.role === "ADMIN" || !!me.permissions?.sections?.knowledge);
+  const { data: docs } = useQuery({ queryKey: ["knowledge"], queryFn: fetchKnowledge, enabled: allowed });
+  if (!allowed) return null;
+  return (
+    <button onClick={onClick} style={{ ...card(active), marginTop: 8 }} data-knowledge-card>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <NavIcon name="book" size={14} />
+        <strong style={{ fontSize: 14, flex: 1 }}>Lo que saben</strong>
+        {docs && <span style={{ fontSize: 12, color: "var(--muted)" }}>{docs.length === 1 ? "1 documento" : `${docs.length} documentos`}</span>}
+      </div>
+      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>Precios, envíos, tu web: lo que consultan antes de responder</div>
     </button>
   );
 }

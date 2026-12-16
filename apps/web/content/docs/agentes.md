@@ -122,11 +122,11 @@ Además del agente que responde solo, Driony ayuda a tu equipo dentro de cada co
 - **Preguntar**: «¿qué le ofrecimos?», «¿cuánto presupuesto tiene?», «redáctale un seguimiento». Responde con la ficha, las oportunidades, las notas internas, las conversaciones anteriores y tu base de conocimiento. Cualquier respuesta se puede usar como borrador.
 - **Memoria del cliente**: un resumen y los datos útiles de todas sus conversaciones (preferencias, productos que le interesan, presupuesto, compromisos). Se actualiza sola al cerrar cada conversación y **el agente automático la usa** para no volver a preguntar lo que ya sabe.
 
-**En Conocimiento**:
+**En Agentes IA › Lo que saben**:
 
 - **Preguntas sin respuesta**: la IA lee las conversaciones de los últimos 30 días y detecta lo que tus clientes preguntan y tu conocimiento no cubre, con una respuesta propuesta a partir de cómo contestó tu equipo. La revisas, la apruebas y el agente la usa desde ese momento. Lo que descartas no vuelve a salir.
 - **Importar web**: pega la dirección de tu página de preguntas frecuentes o de envíos (y, si quieres, las del mismo sitio que enlaza). Volver a importarla la actualiza.
-- Indexar y buscar en el conocimiento usa **OpenAI**: tu clave de OpenAI si la tienes; si no, también cuando tu clave es solo de Anthropic, la IA incluida de Driony dentro de su tope de seguridad (ver [qué credencial usa cada función](/docs/planes#que-credencial-usa-cada-funcion)). Si cambias de proveedor, Driony te avisa para **reindexar** los documentos.
+- Para buscar por significado («¿llegan a provincia?» encuentra «envíos a todo el Perú») se usa **OpenAI**: tu clave de OpenAI si la tienes; si no, también cuando tu clave es solo de Anthropic, la IA incluida de Driony dentro de su tope de seguridad (ver [qué credencial usa cada función](/docs/planes#que-credencial-usa-cada-funcion)). No tienes que conectar nada más: si cambias de clave, Driony vuelve a preparar tus documentos solo.
 
 ## Qué sabe del catálogo y del contacto
 
@@ -253,7 +253,7 @@ El gasto aparece en **Consumo de IA** como «Seguimientos automáticos».
 
 ## Base de conocimiento
 
-En **Conocimiento** subes documentos (precios, condiciones, preguntas frecuentes, guías). Se trocean y se indexan para que el agente responda **con tu información** en vez de inventar. Cada consulta suma un poco de tiempo y de gasto; activa la herramienta solo en los agentes que la necesiten.
+En **Agentes IA › Lo que saben** subes documentos (precios, condiciones, preguntas frecuentes, guías) para que el agente responda **con tu información** en vez de inventar. Busca de dos formas a la vez: por significado y por las palabras exactas, así un código de producto, el nombre de una agencia o un precio aparecen aunque el cliente lo pregunte a su manera. Sin la IA activa, solo encuentra lo que coincide palabra por palabra. Cada consulta suma un poco de tiempo y de gasto; activa la herramienta solo en los agentes que la necesiten.
 
 ## Límite de gasto
 
@@ -287,7 +287,7 @@ En **Agentes IA › Revisión de chats**, la IA revisa las conversaciones que at
 3. La IA propone un cambio puntual en sus instrucciones y lo prueba **en el momento exacto** en que falló: ves lo que respondió, lo que respondería hoy y lo que respondería con el cambio. Tarda uno o dos minutos; puedes cerrar la ventana y volver con **Ver corrección**.
 4. **Aplicar al agente**, **Descartar** o **Probar de otra forma**. Al aplicar, el chat queda visto y su situación (sin datos personales) pasa a los casos de prueba.
 
-A veces no hay nada que cambiar, y lo dice: **Hoy ya responde bien** (por ejemplo, porque ya habías cambiado las instrucciones) o **Falta un dato**, con lo que hay que poner en Productos o en Conocimiento.
+A veces no hay nada que cambiar, y lo dice: **Hoy ya responde bien** (por ejemplo, porque ya habías cambiado las instrucciones) o **Falta un dato**, con lo que hay que poner en Productos o en «Lo que saben» (dentro de Agentes IA).
 
 Un cambio nunca hace que el agente ofrezca algo que no esté en sus instrucciones o en lo que escribiste: cuotas, descuentos, garantías, grabaciones, becas. Antes de aplicar puedes **Medir con mis casos**, para ver que no estropea otras conversaciones (opcional, gasta más). El agente **solo cambia si pulsas «Aplicar»**, y las instrucciones de antes quedan en **Mejorar › Versiones anteriores**.
 

@@ -97,7 +97,7 @@ export const STEPS: StepMeta[] = [
     title: "Sube lo que tu agente debe saber",
     why: "Preguntas frecuentes, envíos, devoluciones, horarios: lo que hoy respondes a mano.",
     minutes: 3,
-    href: "/knowledge",
+    href: "/agentes?ver=conocimiento",
     cta: "Subir conocimiento",
     details: [
       "Pega texto o sube documentos: cómo comprar, envíos, garantías, políticas.",

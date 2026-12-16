@@ -478,7 +478,7 @@ function Done({ bot, isNew, onTest, onEdit }: { bot: BotDto; isNew: boolean; onT
           <NavIcon name="tag" size={13} /> Carga tus productos para que dé precios reales.
         </li>
         <li>
-          <NavIcon name="book" size={13} /> Sube tus preguntas frecuentes a Conocimiento.
+          <NavIcon name="book" size={13} /> Sube tus preguntas frecuentes en Agentes IA › Lo que saben.
         </li>
         <li>
           <NavIcon name="whatsapp" size={13} /> Conecta un número si aún no lo hiciste.

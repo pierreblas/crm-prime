@@ -118,6 +118,10 @@ export function IntegrationsSettings() {
       <MetaConversionsCard />
 
       {/* ── Embeddings ─────────────────────────────────────── */}
+      {/* En el SaaS la búsqueda del conocimiento la resuelve Driony con su IA:
+          el cliente no conecta nada. La tarjeta queda para instalaciones
+          propias, o si la empresa ya había guardado su clave (para quitarla). */}
+      {(!saas || data.voyageKey.source === "db") && (
       <div style={card}>
         <div style={rowHead}>
           <strong style={{ fontSize: 14 }}>Embeddings (Voyage AI)</strong>
@@ -126,7 +130,7 @@ export function IntegrationsSettings() {
               data.embeddingsProvider === "voyage" ? "#0a6b42" : "#8a5300",
             )}
           >
-            {data.embeddingsProvider === "voyage" ? "Activo" : "Simulado"}
+            {data.embeddingsProvider === "voyage" ? "Activo" : "Opcional"}
           </span>
           <div style={{ flex: 1 }} />
           <button
@@ -139,8 +143,9 @@ export function IntegrationsSettings() {
           </button>
         </div>
         <p style={hint}>
-          Convierte tu base de conocimiento en vectores para que el bot
-          encuentre la respuesta correcta. Sin key, la búsqueda es pobre.
+          Opcional. Sin esta clave, la búsqueda por significado usa la IA de
+          Ajustes › Inteligencia Artificial; sin ninguna, los agentes solo
+          encuentran lo que coincide palabra por palabra.
         </p>
 
         <SecretField
@@ -166,15 +171,12 @@ export function IntegrationsSettings() {
           </div>
         )}
 
-        {data.embeddingsProvider === "voyage" && (
-          <p style={{ ...hint, color: "var(--warning)", display: "flex", alignItems: "flex-start", gap: 6 }}>
-            <NavIcon name="alert" size={14} />
-            Si cambias de embedder (o pones/quitas la key), los vectores
-            antiguos dejan de ser comparables: hay que reindexar la base de
-            conocimiento.
-          </p>
-        )}
+        <p style={hint}>
+          Si pones o quitas la clave, el conocimiento se vuelve a indexar solo
+          la próxima vez que alguien lo abra.
+        </p>
       </div>
+      )}
 
       {/* ── WhatsApp a nivel de app ────────────────────────── */}
       <div style={card}>

@@ -4142,6 +4142,13 @@ code {
   flex-direction: column;
   gap: 16px;
 }
+/* Dentro de Agentes IA ocupa la columna de la derecha: sin margen propio. */
+.agents-detail .kb {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.kb > .chat-review__head h2 { text-wrap: balance; }
 .kb-banner {
   display: flex;
   align-items: center;

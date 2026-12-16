@@ -62,7 +62,7 @@ export const CORRECTION_SYSTEM = [
   "",
   "Primero decides la causa de cada chat:",
   '- "instructions": se arregla con las instrucciones (falta una regla, está mal puesta o se contradice).',
-  '- "data": al agente le faltaba un dato del negocio que no está en sus instrucciones ni en lo que consultó (un precio, un horario, un requisito). Una regla no lo arregla: hay que ponerlo en el catálogo o en Conocimiento. En "note" dices qué dato falta.',
+  '- "data": al agente le faltaba un dato del negocio que no está en sus instrucciones ni en lo que consultó (un precio, un horario, un requisito). Una regla no lo arregla: hay que ponerlo en el catálogo o en «Lo que saben» (dentro de Agentes IA). En "note" dices qué dato falta.',
   '- "system": no depende de sus instrucciones (una consulta falló, el mensaje no salió, contestó una persona).',
   'Si el dueño pide una conducta, o escribe él mismo el dato, la causa es "instructions".',
   "",

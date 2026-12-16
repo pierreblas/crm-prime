@@ -15,17 +15,20 @@ import type { PermissionSection } from "@crm/shared";
 import { fetchMe } from "@/lib/bff";
 import { PaletteSwitcher, ThemeSwitcher } from "./ThemeSwitcher";
 
-/** Qué sección de los permisos manda sobre cada entrada del menú (las demás, siempre). */
-const SECTION_OF: Record<string, PermissionSection | undefined> = {
+/**
+ * Qué sección de los permisos manda sobre cada entrada del menú (las demás,
+ * siempre). Con varias, basta una: Agentes IA también lo ve quien solo puede
+ * ver lo que saben los agentes.
+ */
+const SECTION_OF: Record<string, PermissionSection | PermissionSection[] | undefined> = {
   dashboard: "dashboard",
   pipeline: "pipeline",
   products: "products",
-  bots: "automation",
+  bots: ["automation", "knowledge"],
   flows: "automation",
   campaigns: "automation",
   templates: "automation",
   emailTemplates: "automation",
-  knowledge: "knowledge",
 };
 
 export type NavKey =
@@ -107,7 +110,6 @@ const NAV: Group[] = [
   {
     labelKey: "nav.groupResources",
     items: [
-      { key: "knowledge", href: "/knowledge", labelKey: "nav.knowledge", icon: "book" },
       { key: "whatsapp", href: "/whatsapp", labelKey: "nav.whatsapp", icon: "whatsapp" },
     ],
   },
@@ -209,7 +211,7 @@ export function SideNav({
           const allowed = (it: Item) =>
             (!it.adminOnly || role === "ADMIN") &&
             (!it.platformOnly || platformAdmin) &&
-            (role === "ADMIN" || !sections || !SECTION_OF[it.key] || sections[SECTION_OF[it.key]!]);
+            (role === "ADMIN" || !sections || !SECTION_OF[it.key] || [SECTION_OF[it.key]!].flat().some((s) => sections[s]));
           const items = group.items.filter(allowed);
           if (items.length === 0) return null;
           return (

@@ -16,7 +16,7 @@ const WORK_ROUTES = `- [Bandeja](/): conversaciones. Un chat concreto: /?c=<id d
 - [Agenda](/agenda): citas.
 - [Difusiones](/difusiones): envíos masivos.
 - [Plantillas](/plantillas): plantillas de WhatsApp (normales, carrusel de tarjetas y con formulario) y [de correo](/plantillas/correo).
-- [Conocimiento](/knowledge): documentos que usa la IA para responder.
+- [Lo que saben tus agentes](/agentes?ver=conocimiento): documentos que usan los agentes y el Copiloto para responder (dentro de Agentes IA).
 - [Mi cuenta](/account)`;
 
 /** Pantallas de configuración: solo el administrador. */

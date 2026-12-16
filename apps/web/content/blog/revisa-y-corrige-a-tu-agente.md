@@ -27,4 +27,4 @@ Tu agente ya atendió chats de verdad. ¿Cómo sabes si lo hizo bien? En **Agent
 
 - El agente solo cambia cuando tú lo decides, y las instrucciones de antes quedan guardadas en **Mejorar › Versiones anteriores**.
 - Si varios chats fallan por lo mismo, marca hasta ocho del mismo agente y pulsa **Corregir juntos**: sale un solo cambio que los cubre.
-- A veces no hay nada que cambiar y te lo dice: **Hoy ya responde bien** o **Falta un dato**, con lo que hay que poner en Productos o en Conocimiento.
+- A veces no hay nada que cambiar y te lo dice: **Hoy ya responde bien** o **Falta un dato**, con lo que hay que poner en Productos o en «Lo que saben» (dentro de Agentes IA).

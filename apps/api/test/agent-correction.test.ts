@@ -72,7 +72,7 @@ test("la IA lee las instrucciones, cada chat con lo que se marcó y lo que pide 
   assert.match(req, /Repitió lo mismo/);
   assert.doesNotMatch(req, /Amable/, "lo que hizo bien no es un fallo");
   assert.match(CORRECTION_SYSTEM, /"cause"/);
-  assert.match(CORRECTION_SYSTEM, /catálogo o en Conocimiento/);
+  assert.match(CORRECTION_SYSTEM, /catálogo o en «Lo que saben»/);
   assert.match(CORRECTION_SYSTEM, /nombres, teléfonos/);
   assert.match(CORRECTION_SYSTEM, /No juntes en una línea dos temas/);
   assert.match(CORRECTION_SYSTEM, /sin contar lo que hizo el agente/);

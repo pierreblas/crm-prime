@@ -18,10 +18,13 @@ export const ingestKnowledgeSchema = z.object({
 });
 export type IngestKnowledgeInput = z.infer<typeof ingestKnowledgeSchema>;
 
-// Resultado de una búsqueda semántica (para previsualizar).
+// Resultado de una búsqueda en el conocimiento (por significado y por palabras).
 export const knowledgeHitSchema = z.object({
   content: z.string(),
   docTitle: z.string(),
+  /** Parecido por significado, de 0 a 1 (0 si no se pudo medir). */
   score: z.number(),
+  /** Comparte palabras exactas con la pregunta (un código, un nombre, un precio). */
+  exact: z.boolean().optional(),
 });
 export type KnowledgeHit = z.infer<typeof knowledgeHitSchema>;
