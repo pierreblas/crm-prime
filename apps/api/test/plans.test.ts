@@ -231,19 +231,19 @@ test("la retención borra solo los adjuntos antiguos del almacén y marca el men
   assert.deepEqual(marcados, ["m1"]);
 });
 
-test("la prueba del alta: Pro durante 15 días, luego Gratis; un plan de pago manda", () => {
+test("la prueba del alta: Pro durante 7 días, luego Gratis; un plan de pago manda", () => {
   const { TRIAL_DAYS, effectivePlan, inTrial, trialDaysLeft, trialEndsFrom } = shared;
-  assert.equal(TRIAL_DAYS, 15);
+  assert.equal(TRIAL_DAYS, 7);
   const now = new Date("2026-11-01T12:00:00Z");
   const ends = trialEndsFrom(now);
-  assert.equal(ends.toISOString(), "2026-11-16T12:00:00.000Z");
+  assert.equal(ends.toISOString(), "2026-11-08T12:00:00.000Z");
 
   assert.equal(effectivePlan("free", ends, now).key, "pro", "en prueba cuenta como Pro");
   assert.equal(inTrial("free", ends, now), true);
-  assert.equal(trialDaysLeft(ends, now), 15);
-  assert.equal(trialDaysLeft(ends, new Date("2026-11-16T11:00:00Z")), 1, "el último día cuenta como 1");
+  assert.equal(trialDaysLeft(ends, now), 7);
+  assert.equal(trialDaysLeft(ends, new Date("2026-11-08T11:00:00Z")), 1, "el último día cuenta como 1");
 
-  const despues = new Date("2026-11-16T12:00:01Z");
+  const despues = new Date("2026-11-08T12:00:01Z");
   assert.equal(effectivePlan("free", ends, despues).key, "free", "al terminar, Gratis");
   assert.equal(inTrial("free", ends, despues), false);
   assert.equal(trialDaysLeft(ends, despues), 0);

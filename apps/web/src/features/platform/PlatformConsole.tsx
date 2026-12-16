@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AGENT_GOALS, BUSINESS_TYPE_KEYS, formatTokens, ASSIGNABLE_PLAN_KEYS, planFor, type AssignablePlanKey, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
+import { AGENT_GOALS, BUSINESS_TYPE_KEYS, formatTokens, ASSIGNABLE_PLAN_KEYS, planFor, TRIAL_DAYS, type AssignablePlanKey, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { toast } from "@/lib/toast";
 import { fetchPlatformAudit, fetchPlatformHealth, fetchPlatformOrgs, fetchPlatformOverview, updatePlatformOrg } from "@/lib/bff";
@@ -197,7 +197,7 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
         <Kpi label="Altas en 7 días" value={o?.new7d} sub={o ? `${o.new30d} en 30 días` : undefined} accent />
         <Kpi label="Con actividad" value={o?.orgsActive7d} sub="mensajes esta semana" />
         <Kpi label="De pago" value={o?.payingOrgs} sub={o ? `${money(o.mrrUsd)} al mes a precio de lista` : undefined} />
-        <Kpi label="En prueba" value={o?.trialing} sub="Pro de 15 días al darse de alta" />
+        <Kpi label="En prueba" value={o?.trialing} sub={`Pro de ${TRIAL_DAYS} días al darse de alta`} />
         <Kpi label="Vencen en 7 días" value={o?.expiring7d} sub="o ya vencidas" warn={!!o && o.expiring7d > 0} />
         <Kpi label="Números" value={o?.numbers} sub={o ? `${o.coexistenceNumbers} en coexistencia` : undefined} />
         <Kpi label="Números con error" value={o?.numbersWithError} sub="token caducado, etc." warn={!!o && o.numbersWithError > 0} />

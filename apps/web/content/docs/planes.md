@@ -28,9 +28,9 @@ Para más de 10 números, más de 30 usuarios o un volumen muy alto de conversac
 
 Hasta diciembre de 2026 el plan Empresa no tenía topes. Si tu empresa ya tenía más de lo que ahora admite, lo conserva: como siempre, los límites cuentan al añadir.
 
-## Prueba de 15 días
+## Prueba de 7 días
 
-Al crear tu empresa en la nube tienes **15 días del plan Pro completo**, sin tarjeta: más números y usuarios, difusiones, API, coexistencia y **12 M de tokens de IA** para probar el agente. En **Ajustes › Plan** y en el menú lateral ves los días que quedan, y 3 días antes de que termine te avisamos por correo.
+Al crear tu empresa en la nube tienes **7 días del plan Pro completo**, sin tarjeta: más números y usuarios, difusiones, API, coexistencia y **12 M de tokens de IA** para probar el agente. En **Ajustes › Plan** y en el menú lateral ves los días que quedan, y 3 días antes de que termine te avisamos por correo.
 
 Al terminar la prueba tu empresa sigue en el plan **Gratis**, sin cortar ni borrar nada: como en cualquier bajada de plan, lo que ya tienes se queda (números, usuarios, contactos, un número en coexistencia) y lo que se frena es añadir más. El cupo de IA pasa al de Gratis y cuenta lo que ya gastaste ese mes: si probaste mucho el agente, puede quedarse sin cupo hasta el día 1.
 

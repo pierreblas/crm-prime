@@ -192,8 +192,12 @@ export function planFor(key: string | null | undefined): PlanDef {
  * La IA incluida de la prueba es menor que la de Pro (TRIAL_AI_TOKENS): 12 M
  * de tokens son unas 600 conversaciones, sobra para probar el agente en serio
  * y cada alta no puede gastar más de unos pocos dólares de la plataforma.
+ *
+ * Eran 15 días hasta el 2026-12-16; desde entonces, 7. El fin se guarda al
+ * darse de alta (`trialEndsAt`), así que cambiar esto no toca a quien ya se
+ * registró: solo a las altas nuevas.
  */
-export const TRIAL_DAYS = 15;
+export const TRIAL_DAYS = 7;
 /** Días antes de que termine la prueba en que se avisa por correo a los administradores (una vez). */
 export const TRIAL_NOTICE_DAYS = 3;
 export const TRIAL_PLAN: PlanKey = "pro";
