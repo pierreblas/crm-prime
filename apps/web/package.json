@@ -27,6 +27,7 @@
     "test:platformcsv": "tsx --test test/platform-csv.test.ts",
     "test:platformpayments": "tsx --test test/platform-payments.test.ts",
     "test:templateformat": "tsx --test test/template-format.test.ts",
+    "test:diagnosis": "tsx --test test/diagnosis.test.ts",
     "test:quickreplyformat": "tsx --test test/quick-reply-format.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",
     "test:attach": "tsx --test test/inbox-attach.test.ts",

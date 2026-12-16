@@ -9,6 +9,7 @@ import { fetchDashboard } from "@/lib/bff";
 import { Funnel, Heatmap, HBars, StackedBars, TimeChart } from "./charts";
 import { AdSales } from "./AdSales";
 import { SourceMark } from "./SourceMark";
+import { DiagnosisBanner } from "./DiagnosisBanner";
 
 const PERIODS: { key: DashboardPeriod; label: string }[] = [
   { key: "7d", label: "7 días" },
@@ -57,7 +58,11 @@ const compactNum = (n: number) =>
  * resuelve la IA, de dónde vienen los leads, el embudo, las ventas y el
  * equipo. Todo en la zona horaria de quien mira.
  */
-export function Dashboard() {
+/**
+ * `diagnosis`: muestra la invitación al diagnóstico gratis (administrador del
+ * SaaS), con el subdominio de la empresa en el mensaje.
+ */
+export function Dashboard({ diagnosis }: { diagnosis?: { orgSlug: string | null } }) {
   const [period, setPeriod] = useState<DashboardPeriod>("30d");
   const [pipelineId, setPipelineId] = useState<string | undefined>(undefined);
   const tz = typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
@@ -95,6 +100,8 @@ export function Dashboard() {
           </div>
         </div>
       </header>
+
+      {diagnosis && <DiagnosisBanner orgSlug={diagnosis.orgSlug} />}
 
       {isError && (
         <p style={{ color: "var(--danger)" }}>

@@ -4382,6 +4382,19 @@ code {
 .dash__alert:hover { text-decoration: none; filter: brightness(1.07); }
 .dash__pulse { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 0 rgb(36 21 0 / 0.45); animation: dashPulse 1.8s ease-out infinite; }
 @keyframes dashPulse { 0% { box-shadow: 0 0 0 0 rgb(36 21 0 / 0.45); } 100% { box-shadow: 0 0 0 9px rgb(36 21 0 / 0); } }
+/* Invitación al diagnóstico gratis (administrador del SaaS). Tinte del acento de cada tema y paleta. */
+.dash__offer { display: flex; align-items: center; gap: 14px; padding: 14px 12px 14px 16px; border-radius: var(--r-lg); border: 1px solid color-mix(in srgb, var(--accent-text) 32%, transparent); background: color-mix(in srgb, var(--accent-text) 7%, var(--panel)); }
+.dash__offericon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--accent-text) 16%, transparent); color: var(--accent-text); }
+.dash__offertext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dash__offertext strong { font-size: 15px; text-wrap: balance; }
+.dash__offertext span { font-size: 13px; color: var(--muted); text-wrap: pretty; }
+.dash__offerclose { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.dash__offerclose:hover { background: var(--surface); color: var(--text); }
+@media (max-width: 640px) {
+  .dash__offer { flex-wrap: wrap; align-items: flex-start; }
+  .dash__offertext { flex-basis: calc(100% - 100px); }
+  .dash__offer .btn { order: 3; width: 100%; }
+}
 .dash__body { display: flex; flex-direction: column; gap: 16px; transition: opacity 0.2s ease; }
 .dash__body.is-loading { opacity: 0.6; }
 .dash__kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
