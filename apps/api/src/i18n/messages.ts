@@ -90,6 +90,7 @@ export const ES_TO_EN: Record<string, string> = {
   "Oportunidad no encontrada": "Deal not found",
   "Plantilla no encontrada": "Template not found",
   "Hay muchas solicitudes en este momento. Inténtalo en unos minutos.": "There are a lot of requests right now. Try again in a few minutes.",
+  "Esta plantilla ya está en Meta.": "This template is already in Meta.",
   "Producto no encontrado": "Product not found",
   "Página no encontrada": "Page not found",
   "Refresh token inválido": "Invalid refresh token",

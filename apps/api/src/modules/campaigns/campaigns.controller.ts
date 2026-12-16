@@ -70,6 +70,14 @@ export class CampaignsController {
     return this.templates.update(id, body);
   }
 
+  // Un borrador (guardado sin mandar) se manda a Meta para que lo revise.
+  @Post("templates/:id/submit")
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
+  submitTemplate(@Param("id") id: string) {
+    return this.templates.submit(id);
+  }
+
   @Put("templates/:id/header-media")
   @UseGuards(RolesGuard)
   @Roles(Role.ADMIN)

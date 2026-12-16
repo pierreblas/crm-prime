@@ -88,7 +88,7 @@ export const en = {
     agents: { title: "AI agents", subtitle: "They reply for you on WhatsApp" },
     flows: { title: "Flows", subtitle: "Automate conversations step by step" },
     broadcasts: { title: "Broadcasts", subtitle: "Bulk sends to your contacts" },
-    templates: { title: "WhatsApp templates", subtitle: "Meta-approved messages: carousel, form, buttons" },
+    templates: { title: "WhatsApp templates", subtitle: "Meta templates and plain messages for quick replies" },
     emailTemplates: { title: "Email templates", subtitle: "Emails your team reuses" },
     sellers: { title: "Sellers", subtitle: "Lead sources and assignment" },
     knowledge: { title: "Knowledge", subtitle: "Knowledge base for the AI" },

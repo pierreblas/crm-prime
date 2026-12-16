@@ -1,315 +1,304 @@
 "use client";
 
-import { useRef, useState } from "react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { confirmDialog } from "@/lib/confirm";
-import { isMediaHeader, type TemplateDto } from "@crm/shared";
-import { deleteTemplate, fetchTemplates, setTemplateHeaderMedia, syncTemplates, uploadMedia } from "@/lib/bff";
+import type { QuickReplyDto, TemplateDto } from "@crm/shared";
+import { fetchQuickReplies, fetchTemplates, syncTemplates } from "@/lib/bff";
 import { toast } from "@/lib/toast";
-import { badge, box, ghostBtn, primaryBtn } from "./styles";
-import { TemplateEditor } from "./TemplateEditor";
-import { TemplatePreview } from "./TemplatePreview";
-import { useHeaderMedia } from "./useHeaderMedia";
+import { NavIcon } from "@/components/NavIcons";
+import { StageChip } from "./StageChip";
+import {
+  CATEGORY_LABEL,
+  KIND_ICON,
+  KIND_LABEL,
+  STAGE_FILTERS,
+  languageName,
+  matchesSearch,
+  templateIssue,
+  templateKind,
+  templateStage,
+  type TemplateStage,
+} from "./templateFormat";
+import { matchesQuickSearch } from "./quickReplyFormat";
+import type { TemplateType } from "./TemplateScreens";
 
-const TEMPLATE_STATUS_COLOR: Record<string, string> = {
-  APPROVED: "#0a6b42",
-  PENDING: "var(--warning)",
-  IN_APPEAL: "var(--warning)",
-  PENDING_DELETION: "#b3261e",
-  REJECTED: "#b3261e",
-  PAUSED: "#8a5300",
-  DISABLED: "var(--surface-3)",
-};
-
-const STATUS_TEXT: Record<string, string> = {
-  APPROVED: "Aprobada",
-  PENDING: "En revisión",
-  IN_APPEAL: "En apelación",
-  PENDING_DELETION: "Eliminándose",
-  REJECTED: "Rechazada",
-  PAUSED: "Pausada",
-  DISABLED: "Deshabilitada",
-};
-
-const CATEGORY_TEXT: Record<string, string> = {
-  MARKETING: "Marketing",
-  UTILITY: "Utilidad",
-  AUTHENTICATION: "Autenticación",
-};
-
-export function TemplatesPanel() {
+/**
+ * Las plantillas de WhatsApp, una por fila, en dos pestañas: las de Meta y los
+ * mensajes normales (respuestas rápidas). Cada una abre su propia pantalla.
+ */
+export function TemplatesPanel({ type }: { type: TemplateType }) {
   const queryClient = useQueryClient();
-  const { data: templates, isPending } = useQuery({
-    queryKey: ["templates"],
-    queryFn: fetchTemplates,
-  });
-  const [creating, setCreating] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-
-  const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ["templates"] });
-
-  const remove = useMutation({
-    mutationFn: deleteTemplate,
-    onSuccess: invalidate,
-  });
+  const { data: templates } = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates });
+  const { data: replies } = useQuery({ queryKey: ["quick-replies"], queryFn: fetchQuickReplies });
 
   const sync = useMutation({
     mutationFn: syncTemplates,
     onSuccess: (r) => {
-      toast.success(
-        `Sincronizado con Meta: ${r.imported} nueva(s), ${r.updated} actualizada(s).`,
-      );
-      invalidate();
-    },
-  });
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
-        <p style={{ color: "var(--muted)", margin: 0, fontSize: 14, maxWidth: 600 }}>
-          Mensajes aprobados por Meta: lo único que se puede enviar fuera de la
-          ventana de 24 h. Salen en las difusiones, la bandeja, la agenda, los
-          flujos y los seguimientos. Pueden ser normales (encabezado, texto y
-          botones), un <strong>carrusel</strong> de tarjetas con foto o video, o
-          llevar un botón que abre un <strong>formulario</strong> dentro de
-          WhatsApp. Usa <code>{"{{1}}"}</code>, <code>{"{{2}}"}</code>… para los
-          datos que cambian en cada envío.
-        </p>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            onClick={() => sync.mutate()}
-            disabled={sync.isPending}
-            style={ghostBtn}
-          >
-            {sync.isPending ? "Importando…" : "Importar de Meta"}
-          </button>
-          <button
-            onClick={() => {
-              setEditingId(null);
-              setCreating(true);
-            }}
-            style={primaryBtn}
-          >
-            + Nueva plantilla
-          </button>
-        </div>
-      </div>
-
-      {creating && (
-        <TemplateEditor
-          onClose={() => setCreating(false)}
-          onSaved={() => {
-            setCreating(false);
-            invalidate();
-          }}
-        />
-      )}
-
-      {isPending && <p style={{ color: "var(--muted)" }}>Cargando…</p>}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {(templates ?? []).map((t) =>
-          editingId === t.id ? (
-            <TemplateEditor
-              key={t.id}
-              template={t}
-              onClose={() => setEditingId(null)}
-              onSaved={() => {
-                setEditingId(null);
-                invalidate();
-              }}
-            />
-          ) : (
-            <TemplateRow
-              key={t.id}
-              template={t}
-              onEdit={() => {
-                setCreating(false);
-                setEditingId(t.id);
-              }}
-              onDelete={() => remove.mutate(t.id)}
-            />
-          ),
-        )}
-        {templates && templates.length === 0 && !creating && (
-          <p style={{ color: "var(--muted)" }}>
-            Aún no hay plantillas. Crea una, o impórtalas si ya las tienes en el
-            panel de Meta.
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const MEDIA_TEXT = { IMAGE: "Imagen", VIDEO: "Video", DOCUMENT: "Documento" } as const;
-const MEDIA_ACCEPT = { IMAGE: "image/jpeg,image/png", VIDEO: "video/mp4", DOCUMENT: "application/pdf,.doc,.docx,.xls,.xlsx" } as const;
-
-/**
- * El archivo del encabezado que sale en los envíos que no eligen uno: flujos,
- * seguimientos, citas y la bienvenida de los formularios. Sin él, Meta los rechaza.
- */
-function HeaderMediaField({ template }: { template: TemplateDto }) {
-  const queryClient = useQueryClient();
-  const picker = useRef<HTMLInputElement>(null);
-  const header = isMediaHeader(template.header) ? template.header : null;
-  const save = useMutation({
-    mutationFn: async (file: File) => setTemplateHeaderMedia(template.id, (await uploadMedia(file)).mediaUrl),
-    onSuccess: (t) => {
-      queryClient.setQueryData<TemplateDto[]>(["templates"], (old) => old?.map((x) => (x.id === t.id ? t : x)));
-      toast.success("Archivo del encabezado guardado.");
+      toast.success(`Listo: ${r.imported} nueva(s) y ${r.updated} actualizada(s) desde Meta.`);
+      void queryClient.invalidateQueries({ queryKey: ["templates"] });
     },
     onError: (e) => toast.error((e as Error).message),
-    onSettled: () => {
-      if (picker.current) picker.current.value = "";
-    },
   });
-  const { loading } = useHeaderMedia(template);
-  if (!header) return null;
-  const what = MEDIA_TEXT[header.format];
+
   return (
-    <div className={`tpl-media${header.example || loading ? "" : " is-missing"}`} data-header-media={header.example ? "ok" : "missing"}>
-      <span>
-        {loading && !header.example
-          ? "Trayendo de Meta el archivo del encabezado…"
-          : header.example
-          ? `${what} del encabezado: lista. Sale en los flujos, seguimientos, citas y bienvenidas que usen esta plantilla.`
-          : `Falta ${what.toLowerCase() === "imagen" ? "la imagen" : `el ${what.toLowerCase()}`} del encabezado: los flujos, seguimientos, citas y bienvenidas que usen esta plantilla fallarán. Súbela aquí o pulsa «Importar de Meta».`}
-      </span>
-      <button type="button" style={ghostBtn} disabled={save.isPending} onClick={() => picker.current?.click()}>
-        {save.isPending ? "Subiendo…" : header.example ? "Cambiar" : "Subir"}
-      </button>
-      <input ref={picker} type="file" hidden accept={MEDIA_ACCEPT[header.format]} aria-label={`${what} del encabezado de ${template.name}`} onChange={(e) => e.target.files?.[0] && save.mutate(e.target.files[0])} />
+    <div className="tpls">
+      <header className="tpls-head">
+        <nav className="tpls-types" aria-label="Tipo de plantilla">
+          <Link href="/plantillas" className={type === "meta" ? "is-on" : undefined} aria-current={type === "meta" ? "page" : undefined} data-type-tab="meta">
+            <NavIcon name="whatsapp" size={14} />
+            De Meta{templates ? ` · ${templates.length}` : ""}
+          </Link>
+          <Link
+            href="/plantillas?tipo=normal"
+            className={type === "normal" ? "is-on" : undefined}
+            aria-current={type === "normal" ? "page" : undefined}
+            data-type-tab="normal"
+          >
+            <NavIcon name="zap" size={14} />
+            Mensajes normales{replies ? ` · ${replies.length}` : ""}
+          </Link>
+        </nav>
+        <div className="tpls-head__actions">
+          {type === "meta" && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => sync.mutate()} disabled={sync.isPending} data-import-meta>
+              <NavIcon name="arrow-down" size={14} />
+              {sync.isPending ? "Importando…" : "Importar de Meta"}
+            </button>
+          )}
+          <Link href="/plantillas/nueva" className="btn btn-primary btn-sm" data-new-template>
+            <NavIcon name="plus" size={14} />
+            Nueva plantilla
+          </Link>
+        </div>
+      </header>
+
+      {type === "meta" ? (
+        <MetaTemplates onImport={() => sync.mutate()} importing={sync.isPending} />
+      ) : (
+        <NormalMessages />
+      )}
     </div>
   );
 }
 
-function TemplateRow({
-  template,
-  onEdit,
-  onDelete,
-}: {
-  template: TemplateDto;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const [open, setOpen] = useState(false);
+/** Las plantillas de Meta, con su estado. */
+function MetaTemplates({ onImport, importing }: { onImport: () => void; importing: boolean }) {
+  const { data: templates, isPending, isError } = useQuery({ queryKey: ["templates"], queryFn: fetchTemplates });
+  const [query, setQuery] = useState("");
+  const [stage, setStage] = useState<TemplateStage | "all">("all");
+
+  const all = templates ?? [];
+  const counts = useMemo(() => {
+    const c: Partial<Record<TemplateStage, number>> = {};
+    for (const t of all) c[templateStage(t)] = (c[templateStage(t)] ?? 0) + 1;
+    return c;
+  }, [all]);
+  const shown = all.filter((t) => (stage === "all" || templateStage(t) === stage) && matchesSearch(t, query));
+  // Un filtro que se quedó sin plantillas (se borró la última) vuelve a «Todas».
+  const activeStage = stage !== "all" && !counts[stage] ? "all" : stage;
 
   return (
-    <div style={{ ...box, display: "flex", gap: 14, alignItems: "flex-start" }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <strong>{template.name}</strong>
-          <span style={badge("#3f5b6b")}>{template.language}</span>
-          <span style={badge("#3f5b6b")}>
-            {CATEGORY_TEXT[template.category] ?? template.category}
-          </span>
-          <span style={badge(TEMPLATE_STATUS_COLOR[template.status] ?? "var(--surface-3)")}>
-            {STATUS_TEXT[template.status] ?? template.status}
-          </span>
-          {template.header && (
-            <span style={badge("#3f5b6b")}>Encabezado: {template.header.format}</span>
-          )}
-          {template.buttons.length > 0 && (
-            <span style={badge("#3f5b6b")}>{template.buttons.length} botón(es)</span>
-          )}
-          {template.cards && (
-            <span style={badge("#3f5b6b")} data-template-carousel>
-              Carrusel · {template.cards.length} tarjetas
-            </span>
-          )}
-          {template.buttons.some((b) => b.type === "FLOW") && (
-            <span style={badge("#3f5b6b")} data-template-form>
-              Con formulario
-            </span>
-          )}
-        </div>
+    <>
+      <p className="tpls-lead">
+        Mensajes que Meta aprueba antes de usarlos. Son lo único que puedes mandar a quien no te escribió en las últimas 24 horas:
+        salen en las difusiones, la bandeja, la agenda, los flujos y los seguimientos.
+      </p>
 
-        {template.readOnly && (
-          <div style={{ color: "var(--warning)", fontSize: 12.5, marginTop: 6 }} data-template-readonly>
-            Usa partes que Driony aún no sabe enviar (un catálogo, un código de verificación o variables en las
-            tarjetas): la ves aquí, pero no se puede elegir en los envíos. Envíala desde el panel de Meta.
-          </div>
-        )}
-        {template.cards?.some((c) => !c.header.example) && (
-          <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 6 }}>
-            Faltan los archivos de algunas tarjetas: pulsa «Importar de Meta» para traerlos.
-          </div>
-        )}
-
-        {template.status === "REJECTED" && template.rejectedReason && (
-          <div style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 6 }}>
-            Meta la rechazó: {template.rejectedReason}
-          </div>
-        )}
-        {template.status === "PENDING" && (
-          <div style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 6 }}>
-            Meta la está revisando. Suele tardar unos minutos.
-          </div>
-        )}
-
-        <div
-          style={{
-            color: "var(--muted)",
-            fontSize: 13,
-            marginTop: 6,
-            whiteSpace: "pre-wrap",
-          }}
-        >
-          {template.body}
-        </div>
-
-        {isMediaHeader(template.header) && <HeaderMediaField template={template} />}
-
-        {open && (
-          <div style={{ maxWidth: 320, marginTop: 12 }}>
-            <TemplatePreview
-              header={template.header}
-              body={template.body}
-              footer={template.footer}
-              buttons={template.buttons}
-              cards={template.cards}
+      {all.length > 0 && (
+        <div className="tpls-bar">
+          <label className="tpls-search">
+            <NavIcon name="search" size={15} />
+            <input
+              className="field field-sm"
+              type="search"
+              value={query}
+              placeholder="Buscar por nombre o por lo que dice"
+              aria-label="Buscar plantillas"
+              onChange={(e) => setQuery(e.target.value)}
             />
+          </label>
+          <div className="flt-chips" role="group" aria-label="Filtrar por estado">
+            <button type="button" className={`flt-chip${activeStage === "all" ? " is-on" : ""}`} aria-pressed={activeStage === "all"} onClick={() => setStage("all")}>
+              Todas · {all.length}
+            </button>
+            {STAGE_FILTERS.filter((f) => counts[f.stage]).map((f) => (
+              <button
+                key={f.stage}
+                type="button"
+                className={`flt-chip${activeStage === f.stage ? " is-on" : ""}`}
+                aria-pressed={activeStage === f.stage}
+                onClick={() => setStage(f.stage)}
+              >
+                {f.label} · {counts[f.stage]}
+              </button>
+            ))}
           </div>
-        )}
+        </div>
+      )}
 
-        <button
-          onClick={() => setOpen((v) => !v)}
-          style={{ ...ghostBtn, marginTop: 10 }}
-        >
-          {open ? "Ocultar vista previa" : "Ver vista previa"}
-        </button>
-      </div>
+      {isPending && <p className="tpls-note">Cargando plantillas…</p>}
+      {isError && <p className="tpls-note">No se pudieron cargar las plantillas. Recarga la página.</p>}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {!template.readOnly && (
-          <button onClick={onEdit} style={ghostBtn}>
-            Editar
+      {templates && all.length === 0 && (
+        <div className="tpls-empty">
+          <NavIcon name="template" size={22} />
+          <p>
+            <strong>Aún no hay plantillas.</strong> Crea la primera, o impórtalas si ya las tienes en el panel de Meta.
+          </p>
+          <div className="tpls-empty__actions">
+            <Link href="/plantillas/nueva?tipo=meta" className="btn btn-primary btn-sm">
+              Nueva plantilla de Meta
+            </Link>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onImport} disabled={importing}>
+              Importar de Meta
+            </button>
+          </div>
+        </div>
+      )}
+
+      {all.length > 0 && shown.length === 0 && (
+        <p className="tpls-note">
+          Ninguna plantilla coincide.{" "}
+          <button type="button" className="tpls-link" onClick={() => (setQuery(""), setStage("all"))}>
+            Ver todas
           </button>
+        </p>
+      )}
+
+      {shown.length > 0 && (
+        <ul className="tpls-list" aria-label="Plantillas de WhatsApp">
+          {shown.map((t) => (
+            <li key={t.id}>
+              <TemplateRow template={t} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** Los mensajes normales: respuestas rápidas para los chats abiertos. */
+function NormalMessages() {
+  const { data: replies, isPending, isError } = useQuery({ queryKey: ["quick-replies"], queryFn: fetchQuickReplies });
+  const [query, setQuery] = useState("");
+  const all = replies ?? [];
+  const shown = all.filter((r) => matchesQuickSearch(r, query));
+
+  return (
+    <>
+      <p className="tpls-lead">
+        Textos listos para responder en chats abiertos, cuando el cliente te escribió en las últimas 24 horas. No pasan por Meta:
+        en la bandeja los insertas con su atajo o desde «Respuestas rápidas».
+      </p>
+
+      {all.length > 0 && (
+        <div className="tpls-bar">
+          <label className="tpls-search">
+            <NavIcon name="search" size={15} />
+            <input
+              className="field field-sm"
+              type="search"
+              value={query}
+              placeholder="Buscar por nombre, atajo o lo que dice"
+              aria-label="Buscar mensajes normales"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+
+      {isPending && <p className="tpls-note">Cargando mensajes…</p>}
+      {isError && <p className="tpls-note">No se pudieron cargar los mensajes. Recarga la página.</p>}
+
+      {replies && all.length === 0 && (
+        <div className="tpls-empty">
+          <NavIcon name="zap" size={22} />
+          <p>
+            <strong>Aún no hay mensajes normales.</strong> Guarda lo que tu equipo responde a diario (precios, horarios, cómo pagar) y lo
+            insertan en un toque.
+          </p>
+          <div className="tpls-empty__actions">
+            <Link href="/plantillas/nueva?tipo=normal" className="btn btn-primary btn-sm">
+              Nuevo mensaje normal
+            </Link>
+          </div>
+        </div>
+      )}
+
+      {all.length > 0 && shown.length === 0 && (
+        <p className="tpls-note">
+          Ningún mensaje coincide.{" "}
+          <button type="button" className="tpls-link" onClick={() => setQuery("")}>
+            Ver todos
+          </button>
+        </p>
+      )}
+
+      {shown.length > 0 && (
+        <ul className="tpls-list" aria-label="Mensajes normales">
+          {shown.map((r) => (
+            <li key={r.id}>
+              <QuickReplyRow reply={r} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function QuickReplyRow({ reply: r }: { reply: QuickReplyDto }) {
+  return (
+    <Link href={`/plantillas/normal/${r.id}`} className="tpl-row" data-quick-row={r.shortcut}>
+      <span className="tpl-row__kind" aria-hidden>
+        <NavIcon name="zap" size={16} />
+      </span>
+      <span className="tpl-row__main">
+        <span className="tpl-row__name">{r.title}</span>
+        <span className="tpl-row__excerpt">{r.body.replace(/\s*\n+\s*/g, " ")}</span>
+      </span>
+      <span className="tpl-row__meta">
+        Mensaje normal{r.mediaType === "IMAGE" ? " · con imagen" : r.mediaType === "DOCUMENT" ? " · con documento" : ""}
+      </span>
+      <span className="tpl-row__state">
+        <code className="tpl-shortcut">{r.shortcut}</code>
+      </span>
+      <span className="tpl-row__go" aria-hidden>
+        <NavIcon name="chevron-right" size={16} />
+      </span>
+    </Link>
+  );
+}
+
+function TemplateRow({ template: t }: { template: TemplateDto }) {
+  const kind = templateKind(t);
+  const issue = templateIssue(t);
+  return (
+    <Link href={`/plantillas/${t.id}`} className="tpl-row" data-template-row={t.name}>
+      <span className="tpl-row__kind" title={KIND_LABEL[kind]} aria-hidden>
+        <NavIcon name={KIND_ICON[kind]} size={16} />
+      </span>
+      <span className="tpl-row__main">
+        <span className="tpl-row__name">{t.name}</span>
+        <span className="tpl-row__excerpt">{t.body.replace(/\s*\n+\s*/g, " ")}</span>
+      </span>
+      <span className="tpl-row__meta">
+        {KIND_LABEL[kind]} · {CATEGORY_LABEL[t.category] ?? t.category} · {languageName(t.language)}
+      </span>
+      <span className="tpl-row__state">
+        <StageChip template={t} />
+        {issue && (
+          <span className="tpl-row__issue">
+            <NavIcon name="alert" size={12} />
+            {issue}
+          </span>
         )}
-        <button
-          onClick={() => {
-            void confirmDialog({
-              message: template.waTemplateId
-                ? `¿Eliminar "${template.name}"? También se borra en Meta.`
-                : `¿Eliminar la plantilla "${template.name}"?`,
-              danger: true,
-            }).then((ok) => ok && onDelete());
-          }}
-          style={{ ...ghostBtn, color: "var(--danger)", borderColor: "var(--danger-border)" }}
-        >
-          Eliminar
-        </button>
-      </div>
-    </div>
+      </span>
+      <span className="tpl-row__go" aria-hidden>
+        <NavIcon name="chevron-right" size={16} />
+      </span>
+    </Link>
   );
 }

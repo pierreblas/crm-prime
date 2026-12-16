@@ -26,6 +26,8 @@
     "test:metapixel": "tsx --test test/meta-pixel.test.ts",
     "test:platformcsv": "tsx --test test/platform-csv.test.ts",
     "test:platformpayments": "tsx --test test/platform-payments.test.ts",
+    "test:templateformat": "tsx --test test/template-format.test.ts",
+    "test:quickreplyformat": "tsx --test test/quick-reply-format.test.ts",
     "test:back": "tsx --test test/native-back.test.ts",
     "test:attach": "tsx --test test/inbox-attach.test.ts",
     "test:uploadprogress": "tsx --test test/upload-progress.test.ts",

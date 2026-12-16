@@ -90,27 +90,10 @@ export class TemplateService {
     let waTemplateId: string | null = null;
     let status: TemplateStatusValue = "PENDING";
     if (input.submitToMeta) {
-      // Antes de subir nada: que no falte el archivo de ninguna tarjeta.
-      (cards ?? []).forEach((card, i) => this.assertCardFile(card, i));
-      const handle = await this.headerExampleHandle(input.header);
-      const cardHandles: string[] = [];
-      for (const [i, card] of (cards ?? []).entries()) cardHandles.push(await this.cardExampleHandle(card, i));
-      // El formulario se publica antes: la plantilla lleva su id en el botón.
-      buttons = await this.publishForms(input.name, buttons);
-      const definition: TemplateDefinition = {
-        name: input.name,
-        language: input.language,
-        category: input.category,
-        header: input.header,
-        body: input.body,
-        footer: input.footer,
-        buttons,
-        cards,
-        variables: input.variables,
-      };
-      const created = await this.meta.create(definition, handle, cardHandles);
-      waTemplateId = created.id;
-      status = created.status;
+      const sent = await this.sendToMeta({ ...input, buttons, cards });
+      waTemplateId = sent.waTemplateId;
+      status = sent.status;
+      buttons = sent.buttons;
     }
 
     const row = await this.prisma.template.create({
@@ -133,9 +116,65 @@ export class TemplateService {
     return this.toDto(row);
   }
 
+  /**
+   * Manda a Meta un borrador (una plantilla que se guardó sin enviar), con las
+   * mismas comprobaciones que al crearla. Si Meta no la recibe, queda como estaba.
+   */
+  async submit(id: string): Promise<TemplateDto> {
+    const existing = await this.prisma.template.findUnique({ where: { id } });
+    if (!existing) throw new NotFoundException("Plantilla no encontrada");
+    if (existing.waTemplateId) throw new BadRequestException("Esta plantilla ya está en Meta.");
+    const t = this.toDto(existing);
+    const problem = templateProblem(t);
+    if (problem) throw new BadRequestException(problem);
+    this.assertVariablesMatch(t.body, t.variables);
+
+    const sent = await this.sendToMeta(t);
+    const row = await this.prisma.template.update({
+      where: { id },
+      data: {
+        waTemplateId: sent.waTemplateId,
+        status: sent.status,
+        buttons: sent.buttons as unknown as Prisma.InputJsonValue,
+        syncedAt: new Date(),
+      },
+    });
+    return this.toDto(row);
+  }
+
+  /**
+   * Sube los archivos de ejemplo, publica los formularios y crea la plantilla en
+   * Meta. Devuelve su id, el estado que dio Meta y los botones con el id de cada
+   * formulario puesto.
+   */
+  private async sendToMeta(def: Omit<TemplateDefinition, "buttons" | "cards"> & { buttons: TemplateButton[]; cards: TemplateCard[] | null }) {
+    const cards = def.cards ?? null;
+    // Antes de subir nada: que no falte el archivo de ninguna tarjeta.
+    (cards ?? []).forEach((card, i) => this.assertCardFile(card, i));
+    const handle = await this.headerExampleHandle(def.header);
+    const cardHandles: string[] = [];
+    for (const [i, card] of (cards ?? []).entries()) cardHandles.push(await this.cardExampleHandle(card, i));
+    // El formulario se publica antes: la plantilla lleva su id en el botón.
+    const buttons = await this.publishForms(def.name, def.buttons);
+    const definition: TemplateDefinition = {
+      name: def.name,
+      language: def.language,
+      category: def.category,
+      header: def.header,
+      body: def.body,
+      footer: def.footer,
+      buttons,
+      cards,
+      variables: def.variables,
+    };
+    const created = await this.meta.create(definition, handle, cardHandles);
+    return { waTemplateId: created.id, status: created.status, buttons };
+  }
+
   async update(id: string, input: UpdateTemplateInput): Promise<TemplateDto> {
     const existing = await this.prisma.template.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException("Plantilla no encontrada");
+    if (existing.waTemplateId) return this.relabelVariables(existing, input);
     if (existing.readOnly) {
       throw new BadRequestException(
         "Esta plantilla se importó de Meta y usa componentes que el editor no cubre. Edítala en el panel de Meta.",
@@ -155,20 +194,6 @@ export class TemplateService {
       buttons: input.buttons ?? before,
       cards: input.cards !== undefined ? input.cards : ((existing.cards as TemplateCard[] | null) ?? null),
     };
-    if (existing.waTemplateId) {
-      // Ya está en Meta: no se convierte en carrusel ni gana o pierde formulario.
-      const flowOf = (list: TemplateButton[]) => list.find((b) => b.type === "FLOW");
-      const oldFlow = flowOf(before);
-      if (!!existing.cards !== !!merged.cards || !!oldFlow !== !!flowOf(merged.buttons)) {
-        throw new BadRequestException(
-          "Meta no deja convertir una plantilla ya creada en carrusel, ni añadirle o quitarle el formulario: crea una plantilla nueva.",
-        );
-      }
-      // El formulario publicado no cambia: se conserva el que se aprobó.
-      if (oldFlow?.type === "FLOW") {
-        merged.buttons = merged.buttons.map((b) => (b.type === "FLOW" ? { ...b, flowId: oldFlow.flowId, form: oldFlow.form } : b));
-      }
-    }
     const problem = templateProblem(merged, { allowAuthentication: true });
     if (problem) throw new BadRequestException(problem);
 
@@ -191,6 +216,30 @@ export class TemplateService {
           ? { variables: input.variables as unknown as Prisma.InputJsonValue }
           : {}),
       },
+    });
+    return this.toDto(row);
+  }
+
+  /**
+   * Una plantilla que ya está en Meta no se edita: cambiarla aquí solo cambiaba
+   * la copia de Driony, mientras Meta seguía mandando lo que aprobó (y el chat
+   * mostraba otra cosa). Para cambiarla se duplica. Lo único que se puede tocar
+   * es qué va en cada variable, que es de Driony y lo ve el equipo al enviarla.
+   */
+  private async relabelVariables(
+    existing: { id: string; variables: Prisma.JsonValue },
+    input: UpdateTemplateInput,
+  ): Promise<TemplateDto> {
+    const locked = new BadRequestException("Esta plantilla ya está en Meta y no se puede cambiar. Duplícala para hacer una nueva.");
+    const other = (Object.keys(input) as (keyof UpdateTemplateInput)[]).filter((k) => k !== "variables" && input[k] !== undefined);
+    if (other.length > 0 || !input.variables) throw locked;
+    const current = (existing.variables as TemplateVariable[] | null) ?? [];
+    const labels = new Map(input.variables.map((v) => [v.index, v.label]));
+    if (labels.size !== current.length || current.some((v) => !labels.has(v.index))) throw locked;
+    const variables = current.map((v) => ({ ...v, label: labels.get(v.index)! }));
+    const row = await this.prisma.template.update({
+      where: { id: existing.id },
+      data: { variables: variables as unknown as Prisma.InputJsonValue },
     });
     return this.toDto(row);
   }

@@ -8,7 +8,7 @@ La bandeja reúne todas las conversaciones de todos tus números, en tiempo real
 - **Asignación**: cada conversación tiene un dueño. Un vendedor ve las conversaciones de sus [fuentes](/docs/empezar#fuentes-y-reparto) y las que le asignen; un administrador las ve todas.
 - **Etiquetas**: se ponen y se quitan desde el panel del contacto (abajo); sirven para segmentar y, después, para las [difusiones](/docs/difusiones) y los [flujos](/docs/flujos).
 - **Notas**: internas, no las ve el cliente.
-- **Respuestas rápidas** (Ajustes › Respuestas rápidas): textos guardados que insertas con un clic.
+- **Respuestas rápidas** (Ajustes › Respuestas rápidas, o Plantillas › Mensajes normales): textos guardados que insertas con un clic o escribiendo su atajo, como `/precio`.
 - **Archivos**: imágenes, documentos, audio y ubicación, en los dos sentidos.
 
 Cuando la conversación lleva más de 24 horas sin mensaje del cliente, el cuadro de respuesta te avisa y te ofrece enviar una **plantilla** aprobada.

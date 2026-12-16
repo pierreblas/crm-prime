@@ -1018,6 +1018,13 @@ export async function updateTemplate(
 
 /** Trae del panel de Meta las plantillas ya creadas y sus estados. */
 /** El archivo del encabezado que sale si el envío no elige otro. No cambia nada en Meta. */
+/** Manda a Meta un borrador de plantilla (uno que se guardó sin enviar). */
+export async function submitTemplate(id: string): Promise<TemplateDto> {
+  const res = await bffFetch(`/api/bff/templates/${id}/submit`, { method: "POST" });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo mandar a Meta"));
+  return res.json();
+}
+
 export async function setTemplateHeaderMedia(id: string, mediaUrl: string): Promise<TemplateDto> {
   const res = await bffFetch(`/api/bff/templates/${id}/header-media`, {
     method: "PUT",

@@ -88,7 +88,7 @@ export const es: Messages = {
     agents: { title: "Agentes IA", subtitle: "Responden por ti en WhatsApp" },
     flows: { title: "Flujos", subtitle: "Automatiza conversaciones paso a paso" },
     broadcasts: { title: "Difusiones", subtitle: "Envíos masivos a tus contactos" },
-    templates: { title: "Plantillas de WhatsApp", subtitle: "Mensajes aprobados por Meta: carrusel, formulario, botones" },
+    templates: { title: "Plantillas de WhatsApp", subtitle: "Las de Meta y los mensajes normales para responder rápido" },
     emailTemplates: { title: "Plantillas de correo", subtitle: "Correos que el equipo reutiliza" },
     sellers: { title: "Vendedores", subtitle: "Fuentes y asignación de leads" },
     knowledge: { title: "Conocimiento", subtitle: "Base de conocimiento para la IA" },

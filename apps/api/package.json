@@ -91,6 +91,7 @@
     "test:booking": "tsx --test test/booking.test.ts",
     "test:templatesend": "tsx --test test/template-send.test.ts",
     "test:templatecarousel": "tsx --test test/template-carousel.test.ts",
+    "test:templatedrafts": "tsx --test test/template-drafts.test.ts",
     "test:interactive": "tsx --test test/interactive.test.ts",
     "test:history": "tsx --test test/history-webhook.test.ts",
     "test:wacontent": "tsx --test test/whatsapp-message-content.test.ts",
