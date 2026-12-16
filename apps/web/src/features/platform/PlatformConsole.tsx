@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AGENT_GOALS, BUSINESS_TYPE_KEYS, formatTokens, ASSIGNABLE_PLAN_KEYS, planFor, TRIAL_DAYS, type AssignablePlanKey, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { toast } from "@/lib/toast";
-import { fetchPlatformAudit, fetchPlatformHealth, fetchPlatformOrgs, fetchPlatformOverview, updatePlatformOrg } from "@/lib/bff";
+import { fetchPlatformAudit, fetchPlatformFeedback, fetchPlatformHealth, fetchPlatformOpinionSummary, fetchPlatformOrgs, fetchPlatformOverview, fetchPlatformSupport, updatePlatformOrg } from "@/lib/bff";
 import { OrgDrawer } from "./OrgDrawer";
 import { FeedbackPanel } from "./FeedbackPanel";
+import { SupportPanel, waitLabel } from "./SupportPanel";
 import { MarketingPanel } from "./MarketingPanel";
 import { PaymentsPanel } from "./PaymentsPanel";
 import { ReferralsPanel } from "./ReferralsPanel";
@@ -15,7 +16,22 @@ import { ImplementationsPanel } from "./implementations/ImplementationsPanel";
 import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, prettyPhone, relative, toCsv, trialTag, waLink } from "./platformFormat";
 
 type SortKey = "created" | "activity" | "messages" | "name" | "expiry";
-type Tab = "orgs" | "pay" | "ads" | "refs" | "impl" | "health" | "audit" | "feedback";
+type Tab = "home" | "orgs" | "support" | "opinions" | "pay" | "ads" | "refs" | "impl" | "health" | "audit";
+
+/** El menú lateral de la consola: cada sección con su icono. La elegida va en la dirección (?s=…). */
+const SECTIONS: [Tab, string, Parameters<typeof NavIcon>[0]["name"]][] = [
+  ["home", "Resumen", "chart"],
+  ["orgs", "Empresas", "briefcase"],
+  ["support", "Soporte", "message"],
+  ["opinions", "Opiniones", "smile"],
+  ["pay", "Pagos", "card"],
+  ["ads", "Publicidad", "megaphone"],
+  ["refs", "Referidos", "userPlus"],
+  ["impl", "Implementaciones", "rocket"],
+  ["health", "Salud", "bolt"],
+  ["audit", "Diario", "book"],
+];
+const isTab = (v: string | null): v is Tab => SECTIONS.some(([k]) => k === v);
 type StateFilter = "all" | "active" | "suspended" | "paying" | "trial" | "expiring" | "quiet" | "problems" | "limit" | "overuse" | "ai" | "onboarding";
 
 const STATE_LABEL: Record<StateFilter, string> = {
@@ -64,7 +80,21 @@ const aiCapped = (o: PlatformOrg) =>
  */
 export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("orgs");
+  const [tab, setTabState] = useState<Tab>("home");
+  // La sección va en la dirección: al recargar o compartir el enlace se vuelve a ella.
+  useEffect(() => {
+    const s = new URLSearchParams(window.location.search).get("s");
+    if (isTab(s)) setTabState(s);
+    else if (s === "feedback") setTabState("opinions");
+  }, []);
+  const setTab = (k: Tab) => {
+    setTabState(k);
+    const url = new URL(window.location.href);
+    if (k === "home") url.searchParams.delete("s");
+    else url.searchParams.set("s", k);
+    window.history.replaceState(null, "", url.toString());
+    window.scrollTo({ top: 0 });
+  };
   const [search, setSearch] = useState("");
   const [plan, setPlan] = useState<string>("all");
   const [state, setState] = useState<StateFilter>("all");
@@ -94,6 +124,14 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
     queryFn: () => fetchPlatformAudit(200),
     enabled: tab === "audit",
   });
+  // Lo que pide atención en el menú: chats que esperan respuesta y opiniones sin leer.
+  const support = useQuery({ queryKey: ["platform", "support"], queryFn: () => fetchPlatformSupport(), refetchInterval: 60_000 });
+  const feedbackNew = useQuery({ queryKey: ["platform", "feedback", "nav"], queryFn: () => fetchPlatformFeedback({ status: "new" }), refetchInterval: 120_000 });
+  const opinions30 = useQuery({ queryKey: ["platform", "opinions", 30], queryFn: () => fetchPlatformOpinionSummary(30), enabled: tab === "home" });
+  const badge: Partial<Record<Tab, number>> = {
+    support: support.data?.kpis.awaiting ?? 0,
+    opinions: feedbackNew.data?.newCount ?? 0,
+  };
   const update = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdatePlatformOrgInput }) => updatePlatformOrg(id, input),
     onSuccess: () => {
@@ -191,7 +229,25 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
   const o = overview.data;
 
   return (
+    <div className="pc-layout">
+    <nav className="pc-side" aria-label="Secciones de la consola">
+      {SECTIONS.map(([k, label, icon]) => (
+        <button
+          key={k}
+          type="button"
+          className={`nav-item pc-side__item${tab === k ? " active" : ""}`}
+          aria-current={tab === k ? "page" : undefined}
+          onClick={() => setTab(k)}
+          data-section={k}
+        >
+          <NavIcon name={icon} size={16} />
+          <span className="pc-side__label">{label}</span>
+          {badge[k] ? <span className="nav-badge" data-section-badge={k}>{badge[k]}</span> : null}
+        </button>
+      ))}
+    </nav>
     <div className="pc">
+      {tab === "home" && (
       <section className="pc-kpis" aria-label="Cifras de la plataforma">
         <Kpi label="Empresas" value={o?.orgs} sub={o ? `${o.activeOrgs} activas` : undefined} />
         <Kpi label="Altas en 7 días" value={o?.new7d} sub={o ? `${o.new30d} en 30 días` : undefined} accent />
@@ -228,31 +284,24 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
           warn={!!o && o.aiIncluded.orgsCapped > 0}
         />
         <Kpi label="IA con su clave" value={o ? money(o.aiIncluded.ownCostUsd) : undefined} sub="lo pagan ellas" />
+        <Kpi
+          label="Soporte: esperan respuesta"
+          value={support.data?.kpis.awaiting}
+          sub={support.data ? `primera respuesta ${waitLabel(support.data.kpis.firstReplySec)} (mediana)` : undefined}
+          warn={!!support.data && support.data.kpis.awaiting > 0}
+        />
+        <Kpi
+          label="Opiniones (30 días)"
+          value={opinions30.data ? (opinions30.data.avg === null ? "—" : `${opinions30.data.avg.toFixed(1)} ★`) : undefined}
+          sub={opinions30.data ? `${opinions30.data.count} con estrellas` : undefined}
+          warn={!!opinions30.data && opinions30.data.avg !== null && opinions30.data.avg < 3.5}
+        />
       </section>
+      )}
 
-      <div className="pc-tabs">
-        <div className="seg" role="tablist" aria-label="Secciones de la consola">
-          {(
-            [
-              ["orgs", "Empresas"],
-              ["pay", "Pagos"],
-              ["ads", "Publicidad"],
-              ["refs", "Referidos"],
-              ["impl", "Implementaciones"],
-              ["health", "Salud"],
-              ["audit", "Diario"],
-              ["feedback", "Feedback"],
-            ] as [Tab, string][]
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {tab === "orgs" && (
+      {(tab === "home" || tab === "orgs") && (
         <>
+          {tab === "home" && (
           <div className="pc-grid2">
             <section className="pc-panel">
               <div className="pc-panel__head">
@@ -274,6 +323,10 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
               <TrafficChart data={o?.messagesByDay ?? []} loading={overview.isPending} />
             </section>
           </div>
+          )}
+
+          {tab === "orgs" && (
+          <>
 
           <MarketPanel orgs={base} loading={orgs.isPending} narrowed={plan !== "all" || state !== "all" || search.trim() !== ""} rubro={rubro} onRubro={setRubro} />
 
@@ -515,8 +568,12 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
               </table>
             </div>
           </section>
+          </>
+          )}
         </>
       )}
+
+      {tab === "support" && <SupportPanel onOpenOrg={setOpenOrg} />}
 
       {tab === "pay" && <PaymentsPanel onOpenOrg={setOpenOrg} />}
 
@@ -564,9 +621,10 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
         </section>
       )}
 
-      {tab === "feedback" && <FeedbackPanel onOpenOrg={setOpenOrg} />}
+      {tab === "opinions" && <FeedbackPanel onOpenOrg={setOpenOrg} />}
 
       {openOrg && <OrgDrawer id={openOrg} myOrgSlug={myOrgSlug} onClose={() => setOpenOrg(null)} />}
+    </div>
     </div>
   );
 }

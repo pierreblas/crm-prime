@@ -122,7 +122,8 @@
     "pretest:impldb": "node ../../scripts/setup-rls-test-db.mjs",
     "test:contactimport": "tsx --test test/contact-import.test.ts",
     "test:contactdelete": "tsx --test test/contact-delete.test.ts",
-    "test:knowledgesearch": "tsx --test test/knowledge-search.test.ts"
+    "test:knowledgesearch": "tsx --test test/knowledge-search.test.ts",
+    "test:support": "tsx --test test/support-logic.test.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

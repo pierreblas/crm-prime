@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { OnboardingStep, OnboardingStepKey } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
+import { DRIONY_COMMUNITY_URL } from "@/lib/community";
 import { clock } from "@/features/blog/video";
 import { findTutorial } from "@/features/tutorials/catalog";
 import { TutorialsDialog } from "@/features/tutorials/TutorialsDialog";
@@ -24,7 +25,7 @@ type Watch = { slug: string } | { series: string };
  * con el detalle y el botón que lleva a la pantalla exacta; el resto,
  * plegado. Al volver de completar uno, el siguiente se despliega solo.
  */
-export function GettingStarted({ role }: { role?: string }) {
+export function GettingStarted({ role, community = false }: { role?: string; community?: boolean }) {
   const isAdmin = role === "ADMIN";
   const { data, isPending, isError, refetch } = useOnboarding();
   const { skip, dismiss } = useOnboardingActions();
@@ -262,6 +263,22 @@ export function GettingStarted({ role }: { role?: string }) {
             ))}
           </ul>
         </section>
+      )}
+
+      {/* El cierre de la puesta en marcha: la comunidad de quienes usan Driony (solo en la nube). */}
+      {community && (
+        <a className="gs-setup gs-community" href={DRIONY_COMMUNITY_URL} target="_blank" rel="noopener noreferrer" data-community-card>
+          <span className="gs-setup__icon" aria-hidden="true">
+            <NavIcon name="whatsapp" size={19} />
+          </span>
+          <span className="gs-setup__text">
+            <strong>Únete a la comunidad de Driony</strong>
+            <span>Un grupo de WhatsApp con otras empresas que usan Driony: novedades antes que nadie, trucos y respuestas entre usuarios.</span>
+          </span>
+          <span className="btn btn-primary btn-sm">
+            Entrar al grupo <NavIcon name="arrow-right" size={14} />
+          </span>
+        </a>
       )}
 
       {watch && (

@@ -66,6 +66,8 @@ export async function AppShell({
   // Cuenta maestra del SaaS (admin.<dominio>); los usuarios de empresa, nunca.
   const session = await auth();
   const platformAdmin = (session?.user as { platformAdmin?: boolean } | undefined)?.platformAdmin === true;
+  // El chat de soporte con el equipo de Driony: en la nube y para las empresas (la consola no).
+  const supportChat = !!process.env.SAAS_BASE_DOMAIN && !platformAdmin;
 
   return (
     <RealtimeProvider>
@@ -97,7 +99,7 @@ export async function AppShell({
             <AdminCopilot role={role} />
             <AiUsageMeter isAdmin={role === "ADMIN"} />
             <AlertsBell />
-            <HelpMenu />
+            <HelpMenu support={supportChat} />
             <span className="topbar-lang">
               <LanguageSwitcher />
             </span>

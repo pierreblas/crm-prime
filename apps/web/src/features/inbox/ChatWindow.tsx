@@ -549,7 +549,7 @@ export function ChatWindow({
   // evita que el navegador abra el archivo). dragover llega sin parar
   // mientras se arrastra, así que también corrige un dragleave de más al
   // pasar de una burbuja a otra.
-  const dropTarget: React.HTMLAttributes<HTMLDivElement> = canReply
+  const dropTarget: React.HTMLAttributes<HTMLDivElement> = canReply && kind !== "support"
     ? {
         onDragEnter: (e) => {
           if (!draggingFiles(Array.from(e.dataTransfer.types))) return;
@@ -663,12 +663,15 @@ export function ChatWindow({
             </span>
           )}
 
-          <AiModeSwitch
-            value={conversation.aiMode}
-            paused={conversation.aiPaused}
-            disabled={aiModeMut.isPending}
-            onChange={(m) => aiModeMut.mutate(m)}
-          />
+          {/* El chat de soporte de la app lo atiende siempre una persona. */}
+          {kind !== "support" && (
+            <AiModeSwitch
+              value={conversation.aiMode}
+              paused={conversation.aiPaused}
+              disabled={aiModeMut.isPending}
+              onChange={(m) => aiModeMut.mutate(m)}
+            />
+          )}
 
           {/* Sin número (usuario de WhatsApp, Messenger, Instagram) no hay a dónde llamar. */}
           {isDialable(conversation.contact.phone) && (

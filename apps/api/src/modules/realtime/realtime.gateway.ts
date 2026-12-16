@@ -111,6 +111,14 @@ export class RealtimeGateway implements OnGatewayConnection {
     this.emitir("flow.notice", payload.orgId, payload);
   }
 
+  // El chat de soporte de una persona cambió (respuesta del equipo, entregado,
+  // visto). Va a la sala de su empresa solo con su id: cada navegador lo usa
+  // únicamente si es el suyo, y el texto se pide aparte con su sesión.
+  @OnEvent("support.changed")
+  onSupportChanged(payload: { orgId: string; userId: string }): void {
+    this.emitir("support.changed", payload.orgId, { userId: payload.userId });
+  }
+
   // La agenda cambió (cita reservada, movida, cancelada; servicio u horario editado).
   @OnEvent("bookings.changed")
   onBookingsChanged(payload: { bookingId: string; orgId?: string }): void {

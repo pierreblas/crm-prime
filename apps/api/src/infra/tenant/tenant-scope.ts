@@ -17,6 +17,8 @@ const TENANT_MODELS = new Set<string>([
   "BillingEvent",
   "BillingCredit",
   "ReferralInvite",
+  "SupportThread",
+  "SupportMessage",
   "User",
   "Contact",
   "Call",

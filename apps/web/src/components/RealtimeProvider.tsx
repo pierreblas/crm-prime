@@ -143,6 +143,12 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "conversations" && q.meta?.byStage === true });
     },
     "bookings.changed": () => queryClient.invalidateQueries({ queryKey: ["bookings"] }),
+    // El equipo de Driony respondió (o vio) el chat de soporte de esta persona.
+    "support.changed": (payload) => {
+      const p = payload as { userId: string };
+      if (p.userId !== meRef.current) return;
+      queryClient.invalidateQueries({ queryKey: ["support"] });
+    },
     "call.changed": (payload) => {
       const p = payload as { conversationId: string | null; missed?: boolean };
       queryClient.invalidateQueries({ queryKey: ["calls"] });
@@ -152,7 +158,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   }, () => {
     // Pudo perderse algún aviso (se cortó la conexión, o la pestaña estuvo
     // un rato en segundo plano): se pide de nuevo lo que mueven los avisos.
-    for (const key of ["conversations", "messages", "unread-count", "pipeline", "bookings", "calls"]) {
+    for (const key of ["conversations", "messages", "unread-count", "pipeline", "bookings", "calls", "support"]) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
   });

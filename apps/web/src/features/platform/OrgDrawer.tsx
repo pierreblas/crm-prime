@@ -7,6 +7,7 @@ import { NavIcon } from "@/components/NavIcons";
 import { ResetLinkBox } from "@/components/ResetLinkBox";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
+import { ThreadList } from "./SupportPanel";
 import {
   adjustPlatformCredit,
   cancelPlatformBilling,
@@ -19,6 +20,7 @@ import {
   removePlatformAiPack,
   setPlatformReferrer,
   updatePlatformOrg,
+  fetchPlatformSupport,
 } from "@/lib/bff";
 import { PAY_STATUS, STEP_LABEL, businessLabel, date, dateTime, describeAudit, expiry, fromDateInput, goalLabel, money, orgAiCapUsd, prettyPhone, relative, stepNote, toDateInput, toneLabel, waLink, websiteHref } from "./platformFormat";
 
@@ -241,6 +243,9 @@ export function OrgDrawer({ id, myOrgSlug, onClose }: { id: string; myOrgSlug?: 
                 <h3>Notas internas</h3>
                 <NotesEditor key={org.id} value={org.platformNotes} onSave={(v) => update.mutate({ platformNotes: v })} />
               </section>
+
+              {/* Lo que nos escribió por el chat de soporte */}
+              <SupportSection orgId={org.id} />
 
               {/* Lo que contó en el asistente de bienvenida */}
               <BusinessSection business={d.business ?? null} />
@@ -982,5 +987,20 @@ function AiPacks({ orgId, packs }: { orgId: string; packs: PlatformOrgDetail["ai
         </button>
       </form>
     </div>
+  );
+}
+
+/** Sus chats con el soporte de Driony (desde el «?» de su panel). */
+function SupportSection({ orgId }: { orgId: string }) {
+  const q = useQuery({ queryKey: ["platform", "support", "org", orgId], queryFn: () => fetchPlatformSupport(orgId) });
+  const threads = q.data?.threads ?? [];
+  return (
+    <section className="pc-section" data-org-support>
+      <h3>Soporte{q.data ? ` · ${threads.length}` : ""}</h3>
+      {q.isPending && <div className="skeleton" style={{ height: 48 }} />}
+      {q.isError && <p className="pc-danger">No se pudo cargar.</p>}
+      {q.data && threads.length === 0 && <p className="pc-muted" style={{ margin: 0 }}>Nadie de esta empresa escribió al soporte.</p>}
+      {threads.length > 0 && <ThreadList threads={threads} compact />}
+    </section>
   );
 }

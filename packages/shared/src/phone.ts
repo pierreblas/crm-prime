@@ -17,7 +17,7 @@
  */
 
 export function normalizePhone(raw: string): string {
-  if (isWaUserId(raw.trim()) || isSocialId(raw.trim())) return raw.trim();
+  if (isWaUserId(raw.trim()) || isSocialId(raw.trim()) || isSupportId(raw.trim())) return raw.trim();
   // "00" inicial es la marcación internacional: equivale al "+".
   const trimmed = raw.trim().replace(/^00/, "+");
   const digits = trimmed.replace(/\D/g, "");
@@ -75,9 +75,25 @@ export function socialUserId(phone: string): string {
   return phone.slice(phone.indexOf(".") + 1);
 }
 
-/** Hay un número al que llamar: ni usuario de WhatsApp sin número ni cliente de Messenger o Instagram. */
+/**
+ * Quien escribe por el chat de soporte de la app (una persona de una empresa
+ * cliente) no tiene teléfono: se guarda como «SOP.<id de su usuario>» en la
+ * cuenta que atiende el soporte. «SOP» tiene tres letras: no choca con los
+ * usuarios de WhatsApp («PE.…») ni con Messenger, Instagram o TikTok.
+ */
+const SUPPORT_ID = /^SOP\.[a-z0-9]{6,64}$/;
+
+export function isSupportId(value: string | null | undefined): boolean {
+  return !!value && SUPPORT_ID.test(value);
+}
+
+export function supportId(userId: string): string {
+  return `SOP.${userId}`;
+}
+
+/** Hay un número al que llamar: ni usuario de WhatsApp sin número, ni cliente de Messenger o Instagram, ni el chat de soporte. */
 export function isDialable(phone: string | null | undefined): boolean {
-  return !!phone && !isWaUserId(phone) && !isSocialId(phone);
+  return !!phone && !isWaUserId(phone) && !isSocialId(phone) && !isSupportId(phone);
 }
 
 /**
@@ -85,6 +101,7 @@ export function isDialable(phone: string | null | undefined): boolean {
  * («@tienda.ana») si escribe con usuario de WhatsApp sin compartir el número.
  */
 export function phoneLabel(phone: string, username?: string | null): string {
+  if (isSupportId(phone)) return "Chat de soporte";
   const social = socialChannelOf(phone);
   if (social) return username ? `@${username.replace(/^@/, "")}` : social === "messenger" ? "Messenger" : social === "instagram" ? "Instagram" : "TikTok";
   if (!isWaUserId(phone)) return phone;

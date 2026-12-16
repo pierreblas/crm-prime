@@ -231,6 +231,8 @@ model Organization {
   referralsMade        Referral[]       @relation("ReferralsMade")
   referredBy           Referral?        @relation("ReferredBy")
   referralInvites      ReferralInvite[]
+  supportThreads       SupportThread[]
+  supportMessages      SupportMessage[]
 
   @@map("organizations")
 }
@@ -409,6 +411,7 @@ model User {
   ownedDeals            Deal[]           @relation("DealOwner")
   apiKeys               ApiKey[]         @relation("ApiKeyCreator")
   feedback              Feedback[]
+  supportThread         SupportThread?
   bookingServices       BookingServiceStaff[]
   staffSchedule         StaffSchedule?
   bookings              Booking[]             @relation("BookingStaff")
@@ -2451,6 +2454,9 @@ model Feedback {
   rating    Int? // solo en opinion: 1..5
   pagePath  String? // pantalla desde la que se envió
   userAgent String?
+  /// Lo que le respondimos por su chat de soporte, y cuándo.
+  reply     String?
+  repliedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2873,4 +2879,64 @@ model MarketingConversion {
   @@index([createdAt])
   @@index([phone, createdAt])
   @@map("marketing_conversions")
+}
+
+/// Chat de soporte de la app (2026-12-16): un hilo por persona de una empresa
+/// con el equipo de Driony. Es de la empresa del cliente (RLS): leer su chat
+/// nunca cruza empresas. Lo que escribe se copia a la Bandeja de la cuenta que
+/// atiende el soporte (support_settings) como conversación del canal «support».
+model SupportThread {
+  id            String    @id @default(cuid())
+  orgId         String
+  userId        String    @unique
+  /// La cuenta que lo atiende y su contacto ahí («SOP.<userId>»), al entregarse.
+  supportOrgId  String?
+  contactId     String?
+  /// Hasta cuándo leyó la persona las respuestas del equipo.
+  lastReadAt    DateTime?
+  lastMessageAt DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  org      Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages SupportMessage[]
+
+  @@index([orgId, lastMessageAt])
+  @@index([supportOrgId, contactId])
+  @@map("support_threads")
+}
+
+model SupportMessage {
+  id               String   @id @default(cuid())
+  orgId            String
+  threadId         String
+  /// in = lo escribió el cliente; out = respondió el equipo.
+  direction        String
+  text             String
+  /// in: pending | delivered | read. out: delivered.
+  status           String   @default("pending")
+  /// El mensaje de la Bandeja de soporte: la copia (in) o el original (out). Único: nunca dos veces.
+  supportMessageId String?  @unique
+  /// Por qué no se pudo entregar todavía (in).
+  error            String?
+  createdAt        DateTime @default(now())
+
+  org    Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  thread SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([threadId, createdAt])
+  @@index([orgId, createdAt])
+  @@index([status, createdAt])
+  @@map("support_messages")
+}
+
+/// Ajustes del soporte: qué cuenta lo atiende. Una fila, de la plataforma (sin RLS).
+model SupportSettings {
+  id        String   @id
+  settings  Json
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@map("support_settings")
 }

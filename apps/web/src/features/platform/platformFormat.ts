@@ -286,6 +286,11 @@ export function describeAudit(e: PlatformAuditEntry): string {
       const head = from.enabled === to.enabled ? "Cambió los referidos" : to.enabled ? "Encendió el programa de referidos" : "Apagó el programa de referidos";
       return amounts.length ? `${head}: ${amounts.join(", ")}` : head;
     }
+    // Chat de soporte de la app.
+    case "support.settings":
+      return d.ahora ? `Eligió «${d.ahora}» para atender el chat de soporte` : "Dejó el chat de soporte sin cuenta que lo atienda";
+    case "feedback.reply":
+      return "Respondió una opinión por el chat de soporte";
     // Cotizador de implementaciones.
     case "assessment_created":
       return `Creó el diagnóstico «${d.title ?? ""}» para ${d.clientName ?? "un cliente"}`;

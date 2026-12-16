@@ -715,6 +715,7 @@ export class PlatformService {
   private feedbackDto(r: {
     id: string; kind: string; status: string; message: string; rating: number | null; pagePath: string | null; userAgent: string | null;
     orgId: string; createdAt: Date; org: { name: string; slug: string }; user: { name: string | null; email: string } | null;
+    userId: string | null; reply: string | null; repliedAt: Date | null;
   }): PlatformFeedback {
     return {
       id: r.id,
@@ -729,6 +730,9 @@ export class PlatformService {
       orgSlug: r.org.slug,
       userName: r.user?.name ?? null,
       userEmail: r.user?.email ?? null,
+      userId: r.userId,
+      reply: r.reply,
+      repliedAt: r.repliedAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     };
   }

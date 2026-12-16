@@ -219,13 +219,15 @@ export type ReactMessageInput = z.infer<typeof reactMessageSchema>;
  * Por dónde va una conversación: un número de WhatsApp, o la página de Facebook
  * conectada (Messenger) o su cuenta de Instagram.
  */
-export const channelKinds = ["whatsapp", "messenger", "instagram", "tiktok"] as const;
+/** «support»: el chat de soporte de la app, en la Bandeja de la cuenta que lo atiende (2026-12-16). */
+export const channelKinds = ["whatsapp", "messenger", "instagram", "tiktok", "support"] as const;
 export type ChannelKind = (typeof channelKinds)[number];
 export const CHANNEL_KIND_LABEL: Record<ChannelKind, string> = {
   whatsapp: "WhatsApp",
   messenger: "Messenger",
   instagram: "Instagram",
   tiktok: "TikTok",
+  support: "Soporte",
 };
 /** Messenger e Instagram dejan a una persona responder hasta 7 días; TikTok y WhatsApp no. */
 export function supportsHumanAgent(kind: ChannelKind | string | null | undefined): boolean {

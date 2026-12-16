@@ -2510,6 +2510,68 @@ export async function updatePlatformFeedback(id: string, input: import("@crm/sha
   return res.json();
 }
 
+// ── Chat de soporte de la app (2026-12-16) ──────────────────
+/** El chat de soporte de quien tiene la sesión; `before` = id del mensaje más antiguo que ya se ve. */
+export async function fetchSupportThread(before?: string): Promise<import("@crm/shared").SupportThreadDto> {
+  const res = await bffFetch(`/api/bff/support/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo cargar el chat de soporte"));
+  return res.json();
+}
+
+export async function sendSupportMessage(text: string): Promise<import("@crm/shared").SupportMessageDto> {
+  const res = await bffFetch("/api/bff/support/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo enviar. Inténtalo de nuevo."));
+  return res.json();
+}
+
+export async function fetchSupportUnread(): Promise<import("@crm/shared").SupportUnreadDto> {
+  const res = await bffFetch("/api/bff/support/unread");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo consultar el soporte"));
+  return res.json();
+}
+
+export async function markSupportRead(): Promise<import("@crm/shared").SupportUnreadDto> {
+  const res = await bffFetch("/api/bff/support/read", { method: "POST" });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo marcar como leído"));
+  return res.json();
+}
+
+export async function fetchPlatformSupport(orgId?: string): Promise<import("@crm/shared").PlatformSupportOverview> {
+  const res = await bffFetch(`/api/bff/platform/support${orgId ? `?orgId=${encodeURIComponent(orgId)}` : ""}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo cargar el soporte"));
+  return res.json();
+}
+
+export async function savePlatformSupportSettings(input: import("@crm/shared").SupportSettings): Promise<import("@crm/shared").PlatformSupportOverview> {
+  const res = await bffFetch("/api/bff/platform/support/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo guardar"));
+  return res.json();
+}
+
+export async function fetchPlatformOpinionSummary(days: number): Promise<import("@crm/shared").PlatformOpinionSummary> {
+  const res = await bffFetch(`/api/bff/platform/opinions/summary?days=${days}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo cargar el resumen de opiniones"));
+  return res.json();
+}
+
+export async function replyPlatformFeedback(id: string, text: string): Promise<Pick<import("@crm/shared").PlatformFeedback, "id" | "status" | "reply" | "repliedAt">> {
+  const res = await bffFetch(`/api/bff/platform/feedback/${encodeURIComponent(id)}/reply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo responder"));
+  return res.json();
+}
+
 /** Un error, una sugerencia o la opinión de quien usa el panel. */
 export async function sendFeedback(input: import("@crm/shared").CreateFeedbackInput): Promise<import("@crm/shared").FeedbackCreated> {
   const res = await bffFetch("/api/bff/feedback", {

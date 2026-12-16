@@ -4,9 +4,11 @@ import { NavIcon } from "@/components/NavIcons";
 /**
  * La marca de cada canal en una fila o una ficha: el teléfono para WhatsApp,
  * el bocadillo con rayo para Messenger, la cámara para Instagram y la nota
- * para TikTok. Pequeña y monocroma, hereda el color del texto donde se pinta.
+ * para TikTok; el chat de soporte de la app, la interrogación del menú «?».
+ * Pequeña y monocroma, hereda el color del texto donde se pinta.
  */
 export function ChannelMark({ kind, size = 10 }: { kind: ChannelKind; size?: number }) {
+  if (kind === "support") return <NavIcon name="question" size={size} />;
   if (kind === "messenger") {
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ flexShrink: 0 }}>

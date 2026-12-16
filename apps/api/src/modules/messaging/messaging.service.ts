@@ -15,6 +15,7 @@ import {
   MessageDirection,
   MessageStatus,
   MessageType,
+  SUPPORT_CHANNEL,
   adReferralLabel,
   adSummaryOf,
   addUtmTouch,
@@ -68,6 +69,7 @@ import { PermissionsService } from "../permissions/permissions.service";
 import { fuenteAutomatica } from "../sources/fuente-automatica";
 import { MetaMessagingClient, type GenericElement, type PageCreds, type SocialMediaKind } from "./meta-messaging.client";
 import { TikTokClient } from "./tiktok.client";
+import { SupportBridge } from "../support/support-bridge";
 import { i18n } from "../../i18n/i18n";
 
 // Aplana el payload de Meta a nuestra forma, en camelCase y con nulls
@@ -271,6 +273,8 @@ export class MessagingService {
     // Messenger e Instagram. Opcional para que las pruebas construyan el servicio sin él.
     @Optional() private readonly meta?: MetaMessagingClient,
     @Optional() private readonly tiktok?: TikTokClient,
+    // El chat de soporte de la app (canal «support»). Opcional por lo mismo.
+    @Optional() private readonly support?: SupportBridge,
   ) {}
 
   /** Un mensaje nuestro salió: los flujos «el cliente no responde» cuentan desde aquí. */
@@ -936,7 +940,8 @@ export class MessagingService {
       include: { conversation: { include: { contact: true, channel: true, metaPage: true, tiktokAccount: true } } },
     });
     if (!message) throw new NotFoundException("Mensaje no encontrado");
-    if (message.waMessageId) {
+    // En el chat de soporte la reacción se queda en la Bandeja: el cliente no la ve.
+    if (message.waMessageId && message.conversation.channelKind !== SUPPORT_CHANNEL) {
       if (message.conversation.channelKind === "tiktok") {
         throw new BadRequestException("TikTok no admite reacciones desde la API.");
       }
@@ -1366,6 +1371,11 @@ export class MessagingService {
       where: { id: input.conversationId },
     });
     if (!conversation) throw new NotFoundException("Conversación no encontrada");
+    // El chat de soporte de la app solo lleva texto: un adjunto se rechaza aquí,
+    // al instante, en vez de fallar en la cola tras varios reintentos.
+    if (conversation.channelKind === SUPPORT_CHANNEL && input.type !== MessageType.TEXT) {
+      throw new BadRequestException("El chat de soporte solo admite texto por ahora: describe el archivo o pega un enlace.");
+    }
 
     const windowOpen =
       !!conversation.windowExpiresAt &&
@@ -1374,7 +1384,8 @@ export class MessagingService {
     // Regla 3: fuera de ventana, WhatsApp solo admite plantillas aprobadas.
     // Messenger e Instagram no tienen plantillas, pero dejan responder como
     // agente humano hasta 7 días después del último mensaje del cliente.
-    if (!windowOpen) {
+    // El chat de soporte de la app no tiene ventana: es nuestro.
+    if (!windowOpen && conversation.channelKind !== SUPPORT_CHANNEL) {
       if (conversation.channelKind === "whatsapp") {
         if (input.type === MessageType.TEXT) {
           throw new BadRequestException(
@@ -1518,6 +1529,16 @@ export class MessagingService {
     });
     if (!message) return;
     if (message.status === MessageStatus.SENT) return; // ya enviado (reintento)
+
+    // Chat de soporte de la app: la respuesta va al hilo del cliente, en su empresa.
+    if (message.conversation.channelKind === SUPPORT_CHANNEL) {
+      if (!this.support) throw new Error("El chat de soporte no está disponible en este servidor");
+      await this.support.deliverReply(message);
+      await this.prisma.message.update({ where: { id: message.id }, data: { status: MessageStatus.SENT } });
+      this.outboundSent(message.orgId, message.conversationId, message.id, message.author);
+      this.notify(message.conversationId);
+      return;
+    }
 
     // Messenger / Instagram: por la página de Facebook, no por la Cloud API.
     if (message.conversation.channelKind !== "whatsapp") {
@@ -1838,6 +1859,8 @@ export class MessagingService {
       });
     // Que las demás pestañas y compañeros dejen de ver el contador.
     this.notify(c.id);
+    // Chat de soporte: el cliente ve que su mensaje fue leído.
+    if (c.channelKind === SUPPORT_CHANNEL) this.support?.seenByTeamSoon(c);
     return this.toConversationDto(c);
   }
 
@@ -2038,6 +2061,8 @@ export class MessagingService {
               label: c.channelKind === "instagram" ? `@${c.metaPage.instagramUsername ?? c.metaPage.name}` : c.metaPage.name,
               displayPhoneNumber: null,
             }
+          : c.channelKind === SUPPORT_CHANNEL
+            ? { id: SUPPORT_CHANNEL, kind: SUPPORT_CHANNEL, label: "Soporte de la app", displayPhoneNumber: null }
           : c.tiktokAccount && c.channelKind === "tiktok"
             ? {
                 id: c.tiktokAccount.id,
@@ -2050,7 +2075,8 @@ export class MessagingService {
       aiPaused: !!c.aiPausedUntil && c.aiPausedUntil > now,
       awaitingReply: c.awaitingReply,
       windowExpiresAt: c.windowExpiresAt?.toISOString() ?? null,
-      windowOpen: !!c.windowExpiresAt && c.windowExpiresAt > now,
+      // El chat de soporte de la app no tiene ventana de 24 h.
+      windowOpen: c.channelKind === SUPPORT_CHANNEL || (!!c.windowExpiresAt && c.windowExpiresAt > now),
       lastMessageAt: c.lastMessageAt?.toISOString() ?? null,
       lastInboundAt: c.lastInboundAt?.toISOString() ?? null,
     };

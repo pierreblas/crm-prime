@@ -40,6 +40,7 @@ import { BillingModule } from "./modules/billing/billing.module";
 import { PlansModule } from "./modules/plans/plans.module";
 import { PlatformModule } from "./modules/platform/platform.module";
 import { FeedbackModule } from "./modules/feedback/feedback.module";
+import { SupportModule } from "./modules/support/support.module";
 import { MarketingModule } from "./modules/marketing/marketing.module";
 import { ReferralsModule } from "./modules/referrals/referrals.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
@@ -78,6 +79,7 @@ import { HealthController } from "./health.controller";
     BillingModule,
     PlatformModule,
     FeedbackModule,
+    SupportModule,
     MarketingModule,
     ReferralsModule,
     DashboardModule,

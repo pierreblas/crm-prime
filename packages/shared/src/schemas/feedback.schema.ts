@@ -58,6 +58,11 @@ export const platformFeedbackSchema = z.object({
   orgSlug: z.string(),
   userName: z.string().nullable(),
   userEmail: z.string().nullable(),
+  /** Quién la envió: para responderle por su chat de soporte (null si ya no está). */
+  userId: z.string().nullable(),
+  /** Lo que le respondimos por el chat de soporte, y cuándo. */
+  reply: z.string().nullable(),
+  repliedAt: z.string().nullable(),
   createdAt: z.string(),
 });
 export type PlatformFeedback = z.infer<typeof platformFeedbackSchema>;

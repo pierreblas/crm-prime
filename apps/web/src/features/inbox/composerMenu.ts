@@ -44,8 +44,9 @@ export function composerMenu(o: {
     icon: "paperclip",
     labelKey: "inbox.attach",
     hintKey: "inbox.attachHint",
-    disabled: o.uploading || o.hasAttachment,
-    disabledHintKey: "inbox.attachTaken",
+    // El chat de soporte de la app solo lleva texto por ahora.
+    disabled: o.uploading || o.hasAttachment || o.channelKind === "support",
+    disabledHintKey: o.channelKind === "support" ? "inbox.attachSupportText" : "inbox.attachTaken",
   };
   const sends: ComposerMenuEntry[] = [
     {

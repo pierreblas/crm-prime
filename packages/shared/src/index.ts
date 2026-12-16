@@ -41,6 +41,7 @@ export * from "./schemas/onboarding.schema.js";
 export * from "./schemas/business-setup.schema.js";
 export * from "./schemas/platform.schema.js";
 export * from "./schemas/feedback.schema.js";
+export * from "./schemas/support.schema.js";
 export * from "./schemas/copilot.schema.js";
 export * from "./schemas/dashboard.schema.js";
 export * from "./schemas/contact.schema.js";

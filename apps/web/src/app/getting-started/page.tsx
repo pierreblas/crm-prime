@@ -10,7 +10,7 @@ export default async function GettingStartedPage() {
 
   return (
     <AppShell email={session.user?.email ?? ""} role={role} active="gettingStarted">
-      <GettingStarted role={role} />
+      <GettingStarted role={role} community={!!process.env.SAAS_BASE_DOMAIN} />
     </AppShell>
   );
 }
