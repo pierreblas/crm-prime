@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { MARK_STAR, Wordmark } from "../../components/BrandMark";
 import { NavIcon } from "../../components/NavIcons";
@@ -11,6 +12,10 @@ import { AdFeatureTabs, type FeatureTab } from "./AdFeatureTabs";
 import { HeroThread } from "./HeroThread";
 import { PeriodPrice, PeriodToggle } from "./BillingPeriod";
 import { FAQ } from "./faq";
+import { useSnow } from "./snow";
+
+// La nieve de Navidad: solo se descarga en temporada y después de pintar la página.
+const Snowfall = dynamic(() => import("./Snowfall"), { ssr: false });
 
 // La página va al grano, en este orden: qué resuelve (el titular y la conversación de la noche),
 // cómo se ve resuelto (una escena del panel, dibujada y animada, por problema), el recorrido completo en cuatro
@@ -113,6 +118,7 @@ export function Landing() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [period, setPeriod] = useState<BillingPeriodKey>("month");
+  const snow = useSnow();
 
   // Reveals y sección activa. El contenido es visible por defecto (sin JS);
   // la clase lp-js solo añade la animación al hidratar. Donde el navegador
@@ -168,7 +174,7 @@ export function Landing() {
 
         {/* ── Portada: la promesa a la izquierda y, a la derecha, la conversación de la noche con lo que
             resuelve cada respuesta. Detrás, la estrella de la IA en grande, cortada por el borde. ── */}
-        <section className="lp-hh lp-petrol">
+        <section className="lp-hh lp-petrol" data-snow-drift="">
           <div className="lp-hh__copy">
             {/* El rótulo tacha CRM y sella ARM: la categoría en un vistazo. */}
             <p className="lp-hero__kicker lp-anim" style={{ animationDelay: "0.02s" }}>
@@ -187,10 +193,10 @@ export function Landing() {
               Agentes de IA en tu propio número de WhatsApp: cotizan, agendan y hacen el seguimiento. Tu equipo entra a cerrar.
             </p>
             <div className="lp-hero__cta lp-anim" style={{ animationDelay: "0.24s" }}>
-              <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg">
+              <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg" data-snow="">
                 Probar {TRIAL_DAYS} días gratis <Arrow />
               </Link>
-              <a href="#soluciones" className="lp-btn lp-btn--ghost lp-btn--lg">
+              <a href="#soluciones" className="lp-btn lp-btn--ghost lp-btn--lg" data-snow="">
                 Ver qué resuelve
               </a>
             </div>
@@ -371,13 +377,11 @@ export function Landing() {
                         {formatAiIncluded(plan.aiTokens)}
                       </div>
                     </div>
-                    {pro && (
-                      <div className="lp-plan__cta">
-                        <Link href="/register" className="lp-btn lp-btn--primary">
-                          Probar {TRIAL_DAYS} días gratis <Arrow />
-                        </Link>
-                      </div>
-                    )}
+                    <div className="lp-plan__cta">
+                      <Link href="/register" className={`lp-btn ${pro ? "lp-btn--primary" : "lp-btn--ghost"}`}>
+                        {plan.priceUsd === 0 ? "Empezar gratis" : `Inicia tu prueba de ${TRIAL_DAYS} días`}
+                      </Link>
+                    </div>
                   </article>
                 );
               })}
@@ -418,10 +422,10 @@ export function Landing() {
             <h2>Tu próximo lead escribe esta noche. ¿Quién le responde?</h2>
             <p>Pon un agente en tu número, dale tu catálogo y tus reglas, y deja de perder ventas en WhatsApp. Hoy, en dos minutos.</p>
             <div className="lp-cta__row">
-              <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg">
+              <Link href="/register" className="lp-btn lp-btn--primary lp-btn--lg" data-snow="">
                 Probar {TRIAL_DAYS} días gratis <Arrow />
               </Link>
-              <Link href="/login" className="lp-btn lp-btn--ghost lp-btn--lg">
+              <Link href="/login" className="lp-btn lp-btn--ghost lp-btn--lg" data-snow="">
                 Iniciar sesión
               </Link>
             </div>
@@ -447,6 +451,8 @@ export function Landing() {
       </main>
 
       <MarketingFooter home />
+      {/* Al final: así se pinta encima de los fondos de las secciones (ver «Nieve» en landing.css). */}
+      {snow && <Snowfall />}
     </div>
   );
 }

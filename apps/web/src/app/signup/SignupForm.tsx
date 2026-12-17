@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import {
   PLANS,
   SIGNUP_CODE_LENGTH,
@@ -24,6 +24,7 @@ import { AGENT_GOAL_INFO, AGENT_TONE_INFO, BUSINESS_TYPES, type SetupDraft } fro
 import { checkSlug, registerOrg, requestSignupCode, type Campo } from "./actions";
 import { newEventId, trackMeta } from "@/lib/meta-pixel";
 import { paisProbable } from "@/lib/country-guess";
+import { DRIONY_COMMUNITY_URL } from "@/lib/community";
 
 /**
  * Alta de empresa en tres pasos y una salida.
@@ -32,8 +33,9 @@ import { paisProbable } from "@/lib/country-guess";
  *   2 · Tu cuenta    — quién administra, y su WhatsApp para poder ayudarle a empezar
  *   3 · Tu correo    — el código de 6 cifras que le llega: sin él no se crea
  *                      nada (solo si el servidor tiene correo del sistema)
- *   4 · Tu IA        — ya dentro, sin volver a escribir la contraseña: el
- *                      asistente de bienvenida (/bienvenida) arma su IA
+ *   4 · Tu IA        — la prueba ya corre: se invita a la comunidad de WhatsApp
+ *                      y se entra, sin volver a escribir la contraseña, al
+ *                      asistente de bienvenida (/bienvenida), que arma su IA
  *
  * ¿Por qué en pasos y no todo junto? Porque las dos preguntas son de
  * naturaleza distinta y una de ellas necesita ida y vuelta al servidor (¿está
@@ -75,6 +77,12 @@ const PASOS_DE: Record<Campo, Paso> = {
   password: "cuenta",
   emailCode: "correo",
 };
+
+/**
+ * Lo que espera la invitación a la comunidad antes de entrar sola al panel. El pase de entrada
+ * caduca en dos minutos: este plazo tiene que quedar muy por debajo.
+ */
+const ESPERA_COMUNIDAD = 25;
 
 /** El correo tal como lo compara el servidor. */
 const normalizar = (email: string) => email.trim().toLowerCase();
@@ -182,18 +190,37 @@ export function SignupForm({
     return () => clearTimeout(t);
   }, [reenviarEn]);
 
-  // Salida: al panel de la empresa nueva, ya con sesión.
-  useEffect(() => {
-    if (!resultado) return;
-    // Con un plan elegido en /precios se entra a su pago; si no, al asistente de bienvenida.
+  // Salida: al panel de la empresa nueva, ya con sesión. Con un plan elegido en /precios se va
+  // directo a su pago; si no, al asistente de bienvenida, pasando por la invitación a la comunidad.
+  const [segundos, setSegundos] = useState(ESPERA_COMUNIDAD);
+  const tituloListo = useRef<HTMLHeadingElement>(null);
+  const saliendo = useRef(false);
+  const entrar = useCallback(() => {
+    // Una sola vez: el pase se anula al primer uso.
+    if (!resultado || saliendo.current) return;
+    saliendo.current = true;
     const to = buy ? `&to=${encodeURIComponent(`/settings?tab=plan&elegir=${buy.plan}&periodo=${buy.period}`)}` : "";
-    const t = setTimeout(() => {
-      window.location.assign(
-        `${resultado.url}/handoff?token=${encodeURIComponent(resultado.token)}${to}`,
-      );
-    }, 900);
-    return () => clearTimeout(t);
+    window.location.assign(`${resultado.url}/handoff?token=${encodeURIComponent(resultado.token)}${to}`);
   }, [resultado, buy]);
+  useEffect(() => {
+    if (!resultado || !buy) return;
+    const t = setTimeout(entrar, 900);
+    return () => clearTimeout(t);
+  }, [resultado, buy, entrar]);
+  useEffect(() => {
+    if (!resultado || buy) return;
+    tituloListo.current?.focus();
+    const limite = Date.now() + ESPERA_COMUNIDAD * 1000;
+    const t = setInterval(() => {
+      const quedan = Math.ceil((limite - Date.now()) / 1000);
+      setSegundos(Math.max(0, quedan));
+      if (quedan <= 0) {
+        clearInterval(t);
+        entrar();
+      }
+    }, 500);
+    return () => clearInterval(t);
+  }, [resultado, buy, entrar]);
 
   function continuar() {
     const v = signupCompanyStepSchema.safeParse({
@@ -641,7 +668,46 @@ export function SignupForm({
         </section>
       )}
 
-      {paso === "listo" && resultado && (
+      {paso === "listo" && resultado && !buy && (
+        <section key="p4" className="signup-paso" aria-labelledby="t4" data-signup-community>
+          <div style={sello} aria-hidden="true">
+            <NavIcon name="check" size={24} />
+          </div>
+          <h1 id="t4" ref={tituloListo} tabIndex={-1} style={{ ...titulo, textAlign: "center", outline: "none" }}>
+            Tu prueba de {TRIAL_DAYS} días ya empezó
+          </h1>
+          <p style={{ ...subtitulo, textAlign: "center" }}>
+            Tienes todo {PLANS[TRIAL_PLAN].name} en{" "}
+            <strong style={{ color: "var(--text)", overflowWrap: "anywhere" }}>{resultado.url.replace(/^https?:\/\//, "")}</strong>. Guarda
+            esa dirección: por ahí entra tu equipo.
+          </p>
+
+          <h2 style={tituloComunidad}>Únete a la comunidad de Driony</h2>
+          <p style={{ ...subtitulo, margin: "6px 0 0", textAlign: "center" }}>
+            Un grupo de WhatsApp con otras empresas que usan Driony: novedades, trucos y respuestas entre usuarios.
+          </p>
+          {/* Abre WhatsApp aparte y esta pestaña sigue al panel: al volver, ya está dentro. */}
+          <a
+            href={DRIONY_COMMUNITY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setTimeout(entrar, 250)}
+            style={{ ...botonPrimario, ...botonGrupo }}
+            data-signup-join
+          >
+            <NavIcon name="whatsapp" size={18} /> Unirme al grupo de WhatsApp
+          </a>
+          <button type="button" onClick={entrar} style={{ ...botonFantasma, width: "100%", marginTop: 10 }} data-signup-enter>
+            Entrar a mi panel sin unirme
+          </button>
+          <p style={{ ...pista, textAlign: "center", marginTop: 14 }}>
+            {segundos > 0 ? `Si no eliges, entras a tu panel en ${segundos} s.` : "Entrando a tu panel…"} El grupo lo encuentras
+            después en el menú «?».
+          </p>
+        </section>
+      )}
+
+      {paso === "listo" && resultado && buy && (
         <section key="p4" className="signup-paso" aria-labelledby="t4" aria-live="polite">
           <div style={sello} aria-hidden="true">
             <NavIcon name="check" size={24} />
@@ -650,7 +716,7 @@ export function SignupForm({
             Tu empresa está creada
           </h1>
           <p style={{ ...subtitulo, textAlign: "center" }}>
-            {buy ? `Ahora te llevamos a pagar ${PLANS[buy.plan].name} en` : "Ahora armamos tu IA de WhatsApp en"}{" "}
+            Ahora te llevamos a pagar {PLANS[buy.plan].name} en{" "}
             <strong style={{ color: "var(--text)" }}>
               {resultado.url.replace(/^https?:\/\//, "")}
             </strong>
@@ -928,6 +994,23 @@ const botonPrimario: React.CSSProperties = {
   fontWeight: 600,
   font: "inherit",
   cursor: "pointer",
+};
+const botonGrupo: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 9,
+  marginTop: 16,
+  boxSizing: "border-box",
+  fontWeight: 600,
+  textDecoration: "none",
+};
+const tituloComunidad: React.CSSProperties = {
+  margin: "22px 0 0",
+  paddingTop: 22,
+  borderTop: "1px solid var(--border)",
+  fontSize: 17,
+  textAlign: "center",
 };
 const botonFantasma: React.CSSProperties = {
   padding: "11px 14px",

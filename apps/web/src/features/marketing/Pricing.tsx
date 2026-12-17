@@ -43,6 +43,7 @@ const INCLUDED = [
   "Base de conocimiento del agente",
   "Llamadas registradas en el chat",
   "Soporte por correo",
+  "Comunidad de Driony en WhatsApp",
 ];
 
 const n = (v: number | null) => (v ?? 0).toLocaleString("es");
@@ -380,17 +381,12 @@ function PlanCard({ plan, period, highlight }: { plan: PlanDef; period: BillingP
         ))}
       </div>
       <div className="lp-plan__cta">
-        {free || trial ? (
-          <Link href="/register" className={`lp-btn ${highlight ? "lp-btn--primary" : "lp-btn--ghost"}`}>
-            {trial ? `Probar ${TRIAL_DAYS} días gratis` : "Empezar gratis"} <Arrow />
-          </Link>
-        ) : (
+        {/* Todos empiezan por la prueba; al crear la cuenta se invita a la comunidad de WhatsApp. */}
+        <Link href="/register" className={`lp-btn ${highlight ? "lp-btn--primary" : "lp-btn--ghost"}`}>
+          {free ? "Empezar gratis" : `Inicia tu prueba de ${TRIAL_DAYS} días`}
+        </Link>
+        {!free && (
           // Pagar de frente: se crea la cuenta y se llega al pago de este plan ya abierto.
-          <Link href={buyHref(plan, period)} className={`lp-btn ${highlight ? "lp-btn--primary" : "lp-btn--ghost"}`}>
-            Elegir {plan.name} <Arrow />
-          </Link>
-        )}
-        {trial && (
           <Link href={buyHref(plan, period)} className="lp-plan__buy">
             o págalo ya
           </Link>
@@ -400,7 +396,7 @@ function PlanCard({ plan, period, highlight }: { plan: PlanDef; period: BillingP
             ? `Sin tarjeta. No caduca. Empiezas con ${TRIAL_DAYS} días de ${PLANS[TRIAL_PLAN].name}.`
             : trial
               ? `${TRIAL_DAYS} días gratis al crear tu cuenta. Después lo pagas en línea desde Ajustes › Plan, sin permanencia.`
-              : `Creas tu cuenta y lo pagas al momento con Flow, sin permanencia. El periodo pagado empieza cuando terminan tus ${TRIAL_DAYS} días de prueba.`}
+              : `Pruebas ${TRIAL_DAYS} días todo lo de ${PLANS[TRIAL_PLAN].name}, sin tarjeta. Después eliges ${plan.name} en Ajustes › Plan y lo pagas en línea, sin permanencia.`}
         </p>
       </div>
     </article>

@@ -88,3 +88,6 @@ un mini CRM con equipo, visible también desde la consola (admin.driony.com).
   tarjeta al final de «Primeros pasos». Solo en la nube (con `SAAS_BASE_DOMAIN`).
 - Decisión de Claude: lo ven todos los usuarios de la empresa, también los vendedores
   (el usuario no dijo lo contrario). El enlace vive en `apps/web/src/lib/community.ts`.
+- Desde el mismo día, también al terminar el alta (`SignupForm`): «Tu prueba de 7 días ya empezó», con el botón
+  del grupo. Lo abre en otra pestaña y esta sigue al panel; sin elegir, entra sola en 25 s (el pase de entrada
+  caduca en dos minutos). Quien eligió pagar un plan va directo al pago, sin la invitación.

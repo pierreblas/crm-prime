@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TRIAL_DAYS } from "@crm/shared";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AppShell } from "@/components/AppShell";
@@ -11,11 +12,11 @@ import { currentOrgSlug } from "@/lib/org";
 export const metadata: Metadata = {
   title: "Driony — Agentes de IA que venden por tu WhatsApp. Tú mandas.",
   description:
-    "Driony es ARM (Agentic Relationship Management): agentes de IA en tu propio número de WhatsApp que responden en segundos, cotizan, leen comprobantes y retoman al que se enfrió, con tu equipo al mando. IA incluida en el plan o tu propia clave. 15 días de Pro gratis, sin tarjeta.",
+    `Driony es ARM (Agentic Relationship Management): agentes de IA en tu propio número de WhatsApp que responden en segundos, cotizan, leen comprobantes y retoman al que se enfrió, con tu equipo al mando. IA incluida en el plan o tu propia clave. ${TRIAL_DAYS} días de Pro gratis, sin tarjeta.`,
   openGraph: {
     title: "Driony — Agentes de IA que venden por tu WhatsApp. Tú mandas.",
     description:
-      "Agentes de IA que atienden, cotizan y cierran en tu WhatsApp, también a las 11 de la noche. Bandeja en tiempo real, embudo y difusiones. 15 días de Pro gratis, sin tarjeta.",
+      `Agentes de IA que atienden, cotizan y cierran en tu WhatsApp, también a las 11 de la noche. Bandeja en tiempo real, embudo y difusiones. ${TRIAL_DAYS} días de Pro gratis, sin tarjeta.`,
     type: "website",
     locale: "es_ES",
     images: [{ url: "/og.png", width: 1200, height: 630, alt: "Driony: tus clientes escriben a medianoche, tu agente responde" }],

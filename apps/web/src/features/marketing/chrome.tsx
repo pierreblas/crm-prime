@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { MetaPixel } from "./MetaPixel";
 import { ReferralRibbon } from "./ReferralRibbon";
+import { setSnow, useSnow } from "./snow";
 
 /**
  * Lo que comparten todas las páginas públicas (landing, precios, blog): cabecera con
@@ -119,6 +120,7 @@ export function MarketingHeader({ active, home = false }: { active?: string | nu
 
 /** Pie público: enlaces, legal y el distintivo de partner de Meta. */
 export function MarketingFooter({ home = false }: { home?: boolean }) {
+  const snow = useSnow();
   return (
     <footer className="lp-foot">
       <MetaPixel />
@@ -146,6 +148,12 @@ export function MarketingFooter({ home = false }: { home?: boolean }) {
             <MetaMark />
             Meta Business Partner
           </span>
+          {/* La nieve solo cae en la portada, y solo en Navidad: el botón, también. */}
+          {home && snow !== null && (
+            <button type="button" className="lp-snow-toggle" onClick={() => setSnow(!snow)}>
+              {snow ? "Apagar la nieve" : "Encender la nieve"}
+            </button>
+          )}
           <ThemeSwitcher />
           <span>© 2026 Driony</span>
         </span>
