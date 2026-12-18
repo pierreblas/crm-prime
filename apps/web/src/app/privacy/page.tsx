@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
       <h1 style={h1}>Política de privacidad</h1>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
-        Última actualización: 9 de diciembre de 2026
+        Última actualización: 17 de diciembre de 2026
       </p>
 
       <p style={lede}>
@@ -91,14 +91,16 @@ export default function PrivacyPage() {
           y contraseña (guardada solo como hash bcrypt, nunca en claro) de cada
           usuario; nombre y subdominio de la empresa; rol de cada persona en su
           equipo; sesiones abiertas y dispositivos. De quien da de alta la
-          empresa, también su número de WhatsApp: lo usamos solo para escribirle
-          y ayudarle a poner en marcha su cuenta.
+          empresa, también su número de WhatsApp: lo usamos para escribirle y
+          ayudarle a poner en marcha su cuenta y, cifrado, para medir nuestros
+          anuncios (ver la sección 11).
         </p>
         <p>
           <strong>Solicitudes desde nuestra web.</strong> Si nos pides que te
           contactemos (para implementar Driony o para una reunión), tu nombre,
           WhatsApp, empresa y lo que nos cuentes, junto con el anuncio o la web
-          de la que llegaste. Los usamos solo para responderte.
+          de la que llegaste. Los usamos para responderte y, cifrados, para
+          medir nuestros anuncios (ver la sección 11).
         </p>
         <p>
           <strong>Contactos y conversaciones.</strong> Nombre de perfil y número
@@ -143,8 +145,11 @@ export default function PrivacyPage() {
           <li>Cumplir obligaciones legales cuando existan.</li>
         </ul>
         <p>
-          No usamos los datos para publicidad, no construimos perfiles con ellos
-          y no los vendemos ni los cedemos con fines comerciales.
+          Fuera del aviso a Meta de la sección 11 (cuando alguien crea una
+          cuenta o nos deja sus datos en nuestra web), no usamos los datos para
+          publicidad: nunca los contactos ni las conversaciones de las empresas.
+          No construimos perfiles con ellos y no los vendemos ni los cedemos con
+          fines comerciales.
         </p>
       </Section>
 
@@ -201,7 +206,7 @@ export default function PrivacyPage() {
       <Section id="terceros" title="7. Con quién compartimos datos">
         <p>Solo con los proveedores necesarios para que el servicio funcione:</p>
         <ul>
-          <li><strong>Meta Platforms</strong> — WhatsApp Business Platform y Facebook.</li>
+          <li><strong>Meta Platforms</strong> — WhatsApp Business Platform y Facebook, y la medición de los anuncios de Driony (ver sección 11).</li>
           <li><strong>TikTok</strong> — mensajes directos de las cuentas de empresa que la empresa conecte.</li>
           <li><strong>OpenAI</strong> y <strong>Anthropic</strong> — generación de respuestas de IA (cuando la empresa los elige, y OpenAI para la IA incluida en el plan).</li>
           <li><strong>Voyage AI</strong> — vectores de búsqueda para la base de conocimiento.</li>
@@ -257,6 +262,15 @@ export default function PrivacyPage() {
           portada, los precios, el blog, la página de anuncios y el alta le avisa
           a Meta cuando creas una cuenta o nos dejas tus datos, para medir y
           mejorar nuestros anuncios.
+        </p>
+        <p>
+          Ese mismo aviso se lo mandamos también desde nuestro servidor, con la
+          API de conversiones de Meta: así llega aunque tu navegador bloquee el
+          píxel. Lleva tu correo, tu WhatsApp y tu nombre cifrados con SHA-256
+          (Meta no los recibe en claro: solo puede compararlos con los que ya
+          tiene), tu dirección IP, tu navegador, las cookies del píxel y la
+          página donde estabas. Nada de tu panel, de tus clientes ni de tus
+          conversaciones.
         </p>
       </Section>
 

@@ -224,13 +224,20 @@ test("el alta avisa organization.registered con la empresa y su anuncio", async 
   const altas = new OrganizationService(prisma as any, new JwtService({ secret: process.env.JWT_ACCESS_SECRET }), verification, events as any);
   const base = { companyName: "Sol SAC", slug: `sol-${Date.now().toString(36)}`, adminName: "Rosa", adminEmail: "rosa@sol.pe", adminPhone: "+51 987 654 321", password: "clave-larga-123" };
 
-  await altas.register(registerOrgSchema.parse({ ...base, attribution: { utmSource: "meta", utmCampaign: "lanzamiento", eventId: "e-9" } }), "127.0.0.51");
+  await altas.register(
+    registerOrgSchema.parse({ ...base, attribution: { utmSource: "meta", utmCampaign: "lanzamiento", eventId: "e-9" }, browser: { ip: "200.48.1.7", userAgent: "Mozilla/5.0", fbp: "fb.1.1765900000000.123" } }),
+    "127.0.0.51",
+  );
   const aviso = emitted.find((e) => e.name === "organization.registered");
   assert.ok(aviso, "avisó del alta");
   assert.ok(orgs[0]!.id, "el alta pone el id de la empresa");
   assert.equal(aviso!.payload.orgId, orgs[0]!.id);
   assert.equal(aviso!.payload.attribution.utmCampaign, "lanzamiento");
   assert.equal(aviso!.payload.attribution.eventId, "e-9");
+  // Para la API de conversiones de Meta: el navegador y quién la creó.
+  assert.equal(aviso!.payload.browser.ip, "200.48.1.7");
+  assert.equal(aviso!.payload.browser.fbp, "fb.1.1765900000000.123");
+  assert.deepEqual(aviso!.payload.admin, { email: "rosa@sol.pe", phone: "+51987654321", name: "Rosa" });
 
   await altas.register(registerOrgSchema.parse({ ...base, slug: `${base.slug}-b` }), "127.0.0.52");
   assert.equal(emitted.filter((e) => e.name === "organization.registered").at(-1)!.payload.attribution, null, "sin anuncio, avisa con null");

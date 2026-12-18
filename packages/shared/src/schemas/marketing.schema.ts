@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { adAttributionSchema } from "./ad-attribution.schema.js";
+import { adAttributionSchema, metaBrowserSchema } from "./ad-attribution.schema.js";
 import { businessTypeSchema } from "./business-setup.schema.js";
 import { signupPhoneSchema } from "./organization.schema.js";
 
@@ -45,6 +45,8 @@ export const marketingRequestSchema = z.object({
   attribution: adAttributionSchema.optional(),
   /** El código del enlace de referido con el que llegó, de la cookie de la web. */
   referralCode: z.string().max(64).optional(),
+  /** Su navegador, para la API de conversiones de Meta (no se guarda). */
+  browser: metaBrowserSchema.optional(),
 });
 export type MarketingRequestInput = z.infer<typeof marketingRequestSchema>;
 
@@ -77,6 +79,27 @@ export interface MarketingConversionDto {
   crmUrl: string | null;
   /** La empresa que lo recomendó, si llegó con un enlace de referido. */
   referredBy: { id: string; name: string } | null;
+  /** El aviso a Meta desde el servidor: enviado, falló, sin datos del navegador, o null si no se intentó. */
+  meta: MarketingMetaStatus | null;
+  /** Por qué no llegó a Meta. */
+  metaError: string | null;
+}
+
+/** Cómo terminó el aviso a la API de conversiones de Meta de una cuenta o solicitud. */
+export const marketingMetaStatuses = ["sent", "failed", "skipped"] as const;
+export type MarketingMetaStatus = (typeof marketingMetaStatuses)[number];
+
+/** La API de conversiones de Meta en el periodo de la pestaña. */
+export interface MarketingMetaSummary {
+  /** Están el número del píxel y la clave en el servidor. */
+  configured: boolean;
+  /** Con código de prueba: los avisos van a «Probar eventos» de Meta y no cuentan. */
+  testMode: boolean;
+  sent: number;
+  /** Fallidos y sin datos del navegador. */
+  failed: number;
+  /** El motivo del último que no llegó. */
+  lastError: string | null;
 }
 
 export const MARKETING_DAYS = [7, 30, 90] as const;
@@ -89,4 +112,5 @@ export interface MarketingReport {
   crmReady: boolean;
   campaigns: { source: string; medium: string | null; campaign: string | null; signups: number; requests: number }[];
   conversions: MarketingConversionDto[];
+  meta: MarketingMetaSummary;
 }

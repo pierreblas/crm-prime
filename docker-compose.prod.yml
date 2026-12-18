@@ -85,6 +85,14 @@ services:
       API_PUBLIC_URL: ${API_PUBLIC_URL:-}
       # Correo al que escriben para cambiar de plan (Ajustes › Plan).
       NEXT_PUBLIC_CONTACT_EMAIL: ${NEXT_PUBLIC_CONTACT_EMAIL:-}
+      # API de conversiones de Meta de la web pública: el servidor avisa a Meta
+      # de las mismas conversiones que el píxel (Lead, CompleteRegistration). Usa
+      # el mismo número de píxel que la web y la clave que se genera en el
+      # Administrador de eventos. Sin la clave no manda nada. Con
+      # META_CAPI_TEST_CODE los avisos van a «Probar eventos» y no cuentan.
+      META_PIXEL_ID: ${NEXT_PUBLIC_META_PIXEL_ID:-}
+      META_CAPI_TOKEN: ${META_CAPI_TOKEN:-}
+      META_CAPI_TEST_CODE: ${META_CAPI_TEST_CODE:-}
       # Correo del sistema: «¿Olvidaste tu contraseña?» y el aviso de cambio.
       # Sin MAIL_SMTP_HOST no se manda nada y el acceso remite al administrador.
       MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}

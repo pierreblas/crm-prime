@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isValidPhone, normalizePhone } from "../phone.js";
 import { setupDraftSchema } from "./business-setup.schema.js";
-import { adAttributionSchema } from "./ad-attribution.schema.js";
+import { adAttributionSchema, metaBrowserSchema } from "./ad-attribution.schema.js";
 
 /**
  * Subdominios que no se pueden registrar como empresa.
@@ -159,6 +159,8 @@ export const registerOrgSchema = z.object({
    * vale o no lo decide la API: aquí solo se acota el tamaño.
    */
   referralCode: z.string().max(64).optional(),
+  /** Su navegador, para la API de conversiones de Meta (no se guarda). */
+  browser: metaBrowserSchema.optional(),
 });
 export type RegisterOrgInput = z.infer<typeof registerOrgSchema>;
 

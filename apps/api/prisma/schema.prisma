@@ -2872,6 +2872,11 @@ model MarketingConversion {
   /// (sin clave foránea, como el contacto del CRM propio).
   referralCode  String?
   referrerOrgId String?
+  /// El aviso a la API de conversiones de Meta desde el servidor: sent | failed
+  /// | skipped (sin datos del navegador); null si no se intentó (sin configurar).
+  metaStatus    String?
+  metaError     String?
+  metaAt        DateTime?
   createdAt     DateTime  @default(now())
 
   org Organization? @relation(fields: [orgId], references: [id], onDelete: SetNull)

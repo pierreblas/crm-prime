@@ -30,6 +30,7 @@ import { DEFAULT_STAGES } from "../pipeline/pipeline.service";
 import { PROMPT_POR_DEFECTO } from "./default-prompt";
 import { ReferralsService } from "../referrals/referrals.service";
 import { SignupVerificationService } from "./signup-verification.service";
+import type { OrganizationRegistered } from "../marketing/marketing.service";
 
 
 /** Altas por IP en la ventana. Cinco empresas por hora es mucho para un humano. */
@@ -222,7 +223,14 @@ export class OrganizationService {
       this.log.log(`Empresa dada de alta: ${org.slug} (${org.name})`);
       this.registrarAlta(ip ?? "?");
       if (confirmado) await this.verification.consume(confirmado.id);
-      this.events?.emit("organization.registered", { orgId: org.id, attribution: input.attribution ?? null });
+      const registered: OrganizationRegistered = {
+        orgId: org.id,
+        attribution: input.attribution ?? null,
+        // Para la API de conversiones de Meta: solo viajan cifrados en el aviso.
+        browser: input.browser ?? null,
+        admin: { email: input.adminEmail.toLowerCase().trim(), phone: input.adminPhone, name: input.adminName },
+      };
+      this.events?.emit("organization.registered", registered);
 
       // El pase para entrar en el subdominio nuevo sin volver a escribir la
       // contraseña. Dos minutos y un solo uso (lo hace cumplir AuthService).

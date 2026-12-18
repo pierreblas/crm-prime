@@ -1,7 +1,8 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { AD_COOKIE, readAdCookie } from "@/lib/ad-touch";
+import { metaBrowserFrom } from "@/lib/meta-browser";
 import { REF_COOKIE, readRefCookie } from "@/lib/referral-touch";
 import {
   registerOrgSchema,
@@ -65,6 +66,8 @@ export async function registerOrg(datos: unknown): Promise<SignupResult> {
         attribution: await adAttribution((datos as { eventId?: unknown } | null)?.eventId),
         // El enlace de referido con el que llegó, de la cookie (nunca de lo que mande el navegador).
         referralCode: readRefCookie((await cookies()).get(REF_COOKIE)?.value) ?? undefined,
+        // Para la API de conversiones de Meta (la API no lo guarda).
+        browser: metaBrowserFrom(await headers(), await cookies()),
       }),
       cache: "no-store",
     });

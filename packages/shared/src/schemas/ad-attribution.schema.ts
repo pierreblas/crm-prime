@@ -39,3 +39,22 @@ export const adAttributionSchema = z.object({
   eventId: clipped(64).default(null),
 });
 export type AdAttribution = z.infer<typeof adAttributionSchema>;
+
+/**
+ * Del navegador de quien envía el formulario o crea la cuenta, para la API de
+ * conversiones de Meta: con esto Meta reconoce a la persona del anuncio. Lo
+ * lee el servidor de la web (cabeceras y las cookies del píxel), no lo escribe
+ * nadie; no se guarda en la base, solo viaja en el aviso a Meta.
+ */
+export const metaBrowserSchema = z.object({
+  /** La IP de la persona (la que ve Cloudflare), no la del servidor de la web. */
+  ip: clipped(64).default(null),
+  userAgent: clipped(AD_URL_MAX).default(null),
+  /** Cookie `_fbp` del píxel: el navegador. */
+  fbp: clipped(AD_TEXT_MAX).default(null),
+  /** Cookie `_fbc` del píxel: el clic del anuncio. */
+  fbc: clipped(AD_URL_MAX).default(null),
+  /** La página donde estaba. */
+  url: clipped(AD_URL_MAX).default(null),
+});
+export type MetaBrowser = z.infer<typeof metaBrowserSchema>;

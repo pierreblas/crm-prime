@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BUSINESS_TYPES, MARKETING_DAYS, type BusinessType, type MarketingConversionDto, type MarketingDays } from "@crm/shared";
+import { BUSINESS_TYPES, MARKETING_DAYS, type BusinessType, type MarketingConversionDto, type MarketingDays, type MarketingReport } from "@crm/shared";
 import { fetchPlatformMarketing } from "@/lib/bff";
 import { NavIcon, type IconName } from "@/components/NavIcons";
 import { dateTime, prettyPhone, toCsv, waLink } from "./platformFormat";
@@ -26,6 +26,38 @@ function adLine(c: Pick<MarketingConversionDto, "utmSource" | "utmMedium" | "utm
     }
   }
   return [c.utmSource, c.utmMedium, c.utmCampaign, c.utmContent].filter(Boolean).join(" · ");
+}
+
+const META: Record<string, string> = { sent: "enviado", failed: "no llegó", skipped: "sin datos del navegador" };
+
+/**
+ * La API de conversiones de Meta: si el servidor también avisa a Meta (además
+ * del píxel del navegador) y cómo le va en el periodo.
+ */
+function MetaCapiStatus({ meta, days }: { meta: MarketingReport["meta"]; days: MarketingDays }) {
+  if (!meta.configured) {
+    return (
+      <p className="pc-ads__warn" role="status" data-meta-capi="off">
+        <NavIcon name="alert" size={14} />
+        <span>
+          Meta solo recibe los avisos del navegador, y los bloqueadores se los comen. Para que también avise el servidor, pon en
+          .env.production el número del píxel (NEXT_PUBLIC_META_PIXEL_ID) y la clave de la API de conversiones (META_CAPI_TOKEN) y vuelve a
+          construir la API.
+        </span>
+      </p>
+    );
+  }
+  const head = meta.testMode ? "API de conversiones de Meta en modo prueba: los avisos van a «Probar eventos» y no cuentan." : "API de conversiones de Meta activa.";
+  return (
+    <p className={meta.failed ? "pc-ads__warn" : "pc-ads__meta"} role="status" data-meta-capi={meta.failed ? "failing" : "on"}>
+      <NavIcon name={meta.failed ? "alert" : "check"} size={14} />
+      <span>
+        {head} En estos {days} días: {meta.sent} {meta.sent === 1 ? "aviso enviado" : "avisos enviados"}
+        {meta.failed > 0 && ` y ${meta.failed} que no ${meta.failed === 1 ? "llegó" : "llegaron"}`}.
+        {meta.failed > 0 && meta.lastError && ` Motivo del último: ${meta.lastError}`}
+      </span>
+    </p>
+  );
 }
 
 /** Consola › Publicidad: qué anuncio trajo cada cuenta y cada solicitud de la landing. */
@@ -60,6 +92,7 @@ export function MarketingPanel({ onOpenOrg }: { onOpenOrg: (id: string) => void 
         primera_visita: c.firstSeenAt ?? "",
         recomendado_por: c.referredBy?.name ?? "",
         crm: c.crmUrl ?? "",
+        meta: c.meta ? `${META[c.meta]}${c.metaError ? `: ${c.metaError}` : ""}` : "",
       })),
     );
     const a = document.createElement("a");
@@ -99,6 +132,7 @@ export function MarketingPanel({ onOpenOrg }: { onOpenOrg: (id: string) => void 
           </span>
         </p>
       )}
+      {d && <MetaCapiStatus meta={d.meta} days={days} />}
       {q.isError && <p className="pc-ads__error">No se pudo cargar la publicidad.</p>}
       {q.isPending && <div className="skeleton" style={{ height: 120 }} />}
 

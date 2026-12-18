@@ -9,15 +9,28 @@ import {
   type MarketingConversionDto,
   type MarketingDays,
   type MarketingInterest,
+  type MarketingMetaStatus,
   type MarketingReport,
   type MarketingRequestInput,
   type MarketingSlot,
+  type MetaBrowser,
 } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { runInOrg, runUnscoped } from "../../infra/tenant/tenant.context";
 import { LeadService } from "../leads/lead.service";
 import { ImplementationsService } from "../platform/implementations.service";
 import { ReferralsService } from "../referrals/referrals.service";
+import { MetaCapi, type CapiEvent } from "./meta-capi";
+
+/** Lo que avisa el alta (OrganizationService) al crear una empresa. */
+export interface OrganizationRegistered {
+  orgId: string;
+  attribution: AdAttribution | null;
+  /** Su navegador, para la API de conversiones de Meta. */
+  browser?: MetaBrowser | null;
+  /** Quien la creó: solo viaja cifrado en el aviso a Meta. */
+  admin?: { email: string; phone: string | null; name: string } | null;
+}
 
 /** Más que esto en un minuto, entre todos, ya no es gente llenando un formulario. */
 const REQUESTS_PER_MINUTE = 20;
@@ -71,6 +84,8 @@ function adColumns(a: AdAttribution | null | undefined) {
 @Injectable()
 export class MarketingService {
   private readonly log = new Logger("Publicidad");
+  /** Avisos a Meta en curso: van después de responder, sin hacer esperar a nadie. */
+  private readonly inflight = new Set<Promise<void>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -78,7 +93,40 @@ export class MarketingService {
     private readonly impl: ImplementationsService,
     // Para anotar quién recomendó a quien manda una solicitud.
     @Optional() @Inject(ReferralsService) private readonly referrals: ReferralsService | null = null,
+    // La API de conversiones de Meta; sin el píxel y la clave en el servidor no manda nada.
+    @Optional() @Inject(MetaCapi) private readonly capi: MetaCapi | null = null,
   ) {}
+
+  /**
+   * Avisa a Meta de una cuenta o una solicitud ya guardada y anota en su fila
+   * cómo terminó. No espera ni lanza: lo que falle queda en la fila y en el log.
+   */
+  private toMeta(rowId: string, ev: CapiEvent): void {
+    if (!this.capi) return;
+    const capi = this.capi;
+    const job = (async () => {
+      try {
+        const r = await capi.send(ev);
+        if (!r) return; // sin configurar: la fila queda sin estado
+        await runUnscoped("publicidad: aviso a Meta", () =>
+          this.prisma.marketingConversion.update({
+            where: { id: rowId },
+            data: { metaStatus: r.status, metaError: r.status === "sent" ? null : r.error.slice(0, 300), metaAt: new Date() },
+            select: { id: true },
+          }),
+        );
+      } catch (e) {
+        this.log.warn(`No se anotó el aviso a Meta de ${rowId}: ${(e as Error).message}`);
+      }
+    })();
+    this.inflight.add(job);
+    void job.finally(() => this.inflight.delete(job));
+  }
+
+  /** Espera los avisos a Meta en curso (las pruebas, y al apagar). */
+  async metaSettled(): Promise<void> {
+    while (this.inflight.size) await Promise.all([...this.inflight]);
+  }
 
   /**
    * Guarda la solicitud y, si hay empresa propia, la mete a su CRM como lead con
@@ -118,9 +166,20 @@ export class MarketingService {
           referralCode: referrer ? normalizeReferralCode(input.referralCode) : null,
           referrerOrgId: referrer?.orgId ?? null,
         },
-        select: { id: true },
+        select: { id: true, createdAt: true, eventId: true },
       });
       this.log.log(`Solicitud de la landing: ${input.company} (${input.interest})${crm.dealId ? " · en el CRM propio" : ""}`);
+      this.toMeta(row.id, {
+        name: "Lead",
+        // El id del píxel del navegador: Meta se queda con uno de los dos.
+        eventId: row.eventId ?? `request-${row.id}`,
+        at: row.createdAt,
+        fallbackPath: "/empieza",
+        person: { email: input.email, phone: input.phone, name: input.name },
+        browser: input.browser,
+        attribution: input.attribution,
+        custom: { content_name: INTEREST[input.interest].title },
+      });
       return { id: row.id, duplicate: false };
     });
   }
@@ -130,14 +189,28 @@ export class MarketingService {
    * por evento después del alta y nunca la hace fallar.
    */
   @OnEvent("organization.registered", { async: true })
-  async recordSignup(e: { orgId: string; attribution: AdAttribution | null }): Promise<void> {
+  async recordSignup(e: OrganizationRegistered): Promise<void> {
+    let row: { id: string; createdAt: Date; eventId: string | null };
     try {
-      await runUnscoped("publicidad: cuenta creada", () =>
-        this.prisma.marketingConversion.create({ data: { kind: "signup", orgId: e.orgId, ...adColumns(e.attribution) }, select: { id: true } }),
+      row = await runUnscoped("publicidad: cuenta creada", () =>
+        this.prisma.marketingConversion.create({
+          data: { kind: "signup", orgId: e.orgId, ...adColumns(e.attribution) },
+          select: { id: true, createdAt: true, eventId: true },
+        }),
       );
     } catch (err) {
       this.log.warn(`No se guardó el anuncio del alta ${e.orgId}: ${(err as Error).message}`);
+      return;
     }
+    this.toMeta(row.id, {
+      name: "CompleteRegistration",
+      eventId: row.eventId ?? `signup-${e.orgId}`,
+      at: row.createdAt,
+      fallbackPath: "/signup",
+      person: { email: e.admin?.email, phone: e.admin?.phone, name: e.admin?.name, externalId: e.orgId },
+      browser: e.browser,
+      attribution: e.attribution,
+    });
   }
 
   /** La pestaña «Publicidad»: por campaña (todo el periodo) y la lista (hasta 500, lo más nuevo primero). */
@@ -145,7 +218,10 @@ export class MarketingService {
     return runUnscoped("publicidad: pestaña de la consola", async () => {
       const where = { createdAt: { gte: new Date(Date.now() - days * 86_400_000) } };
       const [all, list, own] = await Promise.all([
-        this.prisma.marketingConversion.findMany({ where, select: { kind: true, utmSource: true, utmMedium: true, utmCampaign: true, referrer: true } }),
+        this.prisma.marketingConversion.findMany({
+          where,
+          select: { kind: true, utmSource: true, utmMedium: true, utmCampaign: true, referrer: true, metaStatus: true, metaError: true, metaAt: true },
+        }),
         this.prisma.marketingConversion.findMany({
           where,
           orderBy: { createdAt: "desc" },
@@ -196,9 +272,28 @@ export class MarketingService {
         firstSeenAt: r.firstSeenAt ? new Date(r.firstSeenAt).toISOString() : null,
         crmUrl: r.crmDealId ? (urls.get(r.crmDealId) ?? null) : null,
         referredBy: (r.referrerOrgId && referrers.get(r.referrerOrgId)) || null,
+        meta: (r.metaStatus as MarketingMetaStatus | null) ?? null,
+        metaError: r.metaError ?? null,
       }));
-      return { days, crmReady: !!own, campaigns, conversions };
+      return { days, crmReady: !!own, campaigns, conversions, meta: this.metaSummary(all) };
     });
+  }
+
+  /** Cómo va la API de conversiones de Meta en el periodo: enviados, los que no llegaron y el último motivo. */
+  private metaSummary(rows: { metaStatus: string | null; metaError: string | null; metaAt: Date | null }[]): MarketingReport["meta"] {
+    const cfg = this.capi?.config() ?? null;
+    let sent = 0;
+    let failed = 0;
+    let last: { at: number; error: string } | null = null;
+    for (const r of rows) {
+      if (r.metaStatus === "sent") sent++;
+      else if (r.metaStatus === "failed" || r.metaStatus === "skipped") {
+        failed++;
+        const at = r.metaAt?.getTime() ?? 0;
+        if (!last || at > last.at) last = { at, error: r.metaError ?? "Sin motivo" };
+      }
+    }
+    return { configured: !!cfg, testMode: !!cfg?.testCode, sent, failed, lastError: last?.error ?? null };
   }
 
   /** Lead y oportunidad en la empresa propia; lo que falle queda en null y en el log. */

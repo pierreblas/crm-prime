@@ -67,6 +67,20 @@ Si haces publicidad en Instagram o Facebook, pon el número de tu píxel en `.en
 docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build web
 ```
 
+### API de conversiones de Meta (opcional)
+
+El píxel avisa desde el navegador, y los bloqueadores de anuncios o Safari a veces se lo comen. Con la API de conversiones, el servidor de Driony le manda a Meta los mismos dos avisos, con el mismo identificador que el píxel (Meta se queda con uno y no los cuenta dos veces) y con el correo, el WhatsApp y el nombre cifrados, para que Meta reconozca a la persona del anuncio.
+
+1. En el Administrador de eventos de Meta, abre tu píxel › **Configuración** › **API de conversiones** › **Generar token de acceso**. Copia la clave: es secreta.
+2. Ponla en `.env.production` como `META_CAPI_TOKEN`. Usa el mismo `NEXT_PUBLIC_META_PIXEL_ID` de arriba; no hace falta otro número.
+3. Vuelve a construir la API:
+
+```
+docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build api
+```
+
+Para probarlo sin que cuente, copia el código de la pestaña **Probar eventos** del píxel en `META_CAPI_TEST_CODE`, reconstruye la API, crea una cuenta o envía el formulario de `/empieza` y mira que el aviso aparezca ahí como «Servidor». Después borra `META_CAPI_TEST_CODE` y reconstruye otra vez. En la consola, la pestaña **Publicidad** dice si la API de conversiones está activa y cuántos avisos llegaron.
+
 ## Guardar los archivos en Cloudflare R2 (o en S3)
 
 Por defecto los archivos se guardan en el disco del servidor. Puedes guardarlos en un almacén compatible con S3 (Cloudflare R2, Amazon S3, MinIO): así no ocupan el disco ni dependen de él.

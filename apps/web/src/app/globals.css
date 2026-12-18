@@ -6635,6 +6635,9 @@ code {
 .pc-ads__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pc-ads__warn { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--warning-soft); color: var(--text); font-size: 13px; line-height: 1.45; }
 .pc-ads__warn > svg { flex: none; margin-top: 2px; color: var(--warning); }
+/* La API de conversiones de Meta funcionando: la misma línea, en verde y sin alarma. */
+.pc-ads__meta { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--r-md); background: var(--positive-soft); color: var(--text); font-size: 13px; line-height: 1.45; }
+.pc-ads__meta > svg { flex: none; margin-top: 2px; color: var(--positive); }
 .pc-ads .pc-table { min-width: 0; }
 .pc-ads__error { color: var(--danger); }
 .pc-ads__block + .pc-ads__block { margin-top: 18px; }

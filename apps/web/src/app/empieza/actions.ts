@@ -1,8 +1,9 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { marketingRequestSchema } from "@crm/shared";
 import { AD_COOKIE, readAdCookie } from "@/lib/ad-touch";
+import { metaBrowserFrom } from "@/lib/meta-browser";
 import { REF_COOKIE, readRefCookie } from "@/lib/referral-touch";
 
 const API_URL = process.env.API_URL ?? "http://localhost:3001";
@@ -38,7 +39,8 @@ export async function sendAdRequest(data: unknown): Promise<AdRequestResult> {
     res = await fetch(`${API_URL}/api/v1/marketing/requests`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...parsed.data, attribution, referralCode }),
+      // browser: para la API de conversiones de Meta (la API no lo guarda).
+      body: JSON.stringify({ ...parsed.data, attribution, referralCode, browser: metaBrowserFrom(await headers(), jar) }),
       cache: "no-store",
     });
   } catch {

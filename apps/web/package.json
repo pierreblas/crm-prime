@@ -12,6 +12,7 @@
     "test:promptmarks": "tsx --test test/prompt-marks.test.ts",
     "test:promptdiff": "tsx --test test/prompt-diff.test.ts",
     "test:theme": "tsx --test test/theme.test.ts",
+    "test:metabrowser": "tsx --test test/meta-browser.test.ts",
     "test:blog": "tsx --test test/blog.test.ts",
     "test:flowissues": "tsx --test test/flow-issues.test.ts",
     "test:flowhints": "tsx --test test/flow-hints.test.ts",
