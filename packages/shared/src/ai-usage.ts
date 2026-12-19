@@ -53,13 +53,39 @@ export const AI_FEATURE_LABELS: Record<AiFeature, string> = {
  * Modelo fijo de la IA incluida: barato y bueno. Quien quiera otro modelo
  * conecta su clave. El servidor lo puede cambiar con AI_INCLUDED_MODEL.
  *
- * OpenAI apagó gpt-5-mini el 11-12-2026 y la IA incluida dejó de responder.
- * gpt-4.1-mini es el relevo probado ese día (40 respuestas de 40, con
- * herramientas), pero OpenAI lo retira el 14-01-2027: antes de esa fecha hay
- * que elegir su sucesor. Los modelos nuevos (gpt-5.4 en adelante, gpt-6) solo
- * razonan con herramientas por /v1/responses; ver outputLimit en la API.
+ * Historia: OpenAI apagó gpt-5-mini el 11-12-2026 y la IA incluida dejó de
+ * responder; gpt-4.1-mini fue el relevo de urgencia, pero OpenAI lo retira el
+ * 14-01-2027. gpt-5.6-luna se eligió el 19-12-2026 midiendo con el agente real
+ * (10 situaciones de cliente, con herramientas): 80 respuestas de 80, ninguna
+ * frase repetida y un 40 % más barato por respuesta que gpt-4.1-mini. Sin
+ * fecha de retiro anunciada.
+ *
+ * gpt-6-luna (el relevo oficial, aún más barato) no vale con este adaptador:
+ * a veces escribe el saludo como borrador («commentary») y como respuesta
+ * final, y Chat Completions pega los dos textos. Para usarlo hay que pasar el
+ * adaptador a /v1/responses y quedarse con «final_answer».
  */
-export const AI_INCLUDED_MODEL = "gpt-4.1-mini";
+export const AI_INCLUDED_MODEL = "gpt-5.6-luna";
+
+/**
+ * Modelos de OpenAI que ya no existen o tienen fecha de retiro, con el relevo
+ * probado con el agente: los pequeños van a gpt-5.6-luna y los grandes a
+ * gpt-6.1-terra. La API lo usa cuando OpenAI responde que el modelo ya no
+ * existe: sigue contestando con el relevo en vez de quedarse muda (lo que
+ * pasó el 11-12-2026). Los más concretos van antes.
+ */
+const OPENAI_MODEL_SUCCESSORS: Array<[RegExp, string]> = [
+  // Transcripción y voz no son modelos de chat: no se tocan aquí.
+  [/^gpt-4o-(mini-)?(transcribe|tts|audio|realtime|search)/i, ""],
+  [/^gpt-(4o-mini|4\.1-mini|4\.1-nano|5-mini|5-nano|5\.4-nano)/i, "gpt-5.6-luna"],
+  [/^(gpt-(4o|4\.1|5|5\.1)|chatgpt-4o)(-\d{4}-\d{2}-\d{2}|-latest)?$/i, "gpt-6.1-terra"],
+];
+
+/** El relevo de un modelo de OpenAI retirado, o null si no se conoce ninguno. */
+export function successorOfModel(model: string): string | null {
+  const hit = OPENAI_MODEL_SUCCESSORS.find(([re]) => re.test(model.trim()));
+  return hit?.[1] || null;
+}
 /**
  * Tokens que gasta de media una conversación atendida por el agente. En
  * producción (septiembre de 2026) ~5.000 conversaciones gastaron 86,8 M de
@@ -70,12 +96,12 @@ export const AI_INCLUDED_MODEL = "gpt-4.1-mini";
 export const AI_TOKENS_PER_CONVERSATION = 20_000;
 /**
  * Coste de lista de un token de la IA incluida, mezclando entrada y salida
- * como salen en producción (unos 95 % de entrada a 0,40 USD/M y 5 % de salida
- * a 1,60 USD/M con gpt-4.1-mini). ai_usage no descuenta la caché, así que el
+ * como salen en producción (unos 95 % de entrada a 0,20 USD/M y 5 % de salida
+ * a 1,20 USD/M con gpt-5.6-luna). ai_usage no descuenta la caché, así que el
  * tope se calcula con lo que ai_usage va a sumar, no con la factura. Va con
  * el modelo: si cambia AI_INCLUDED_MODEL, esto se recalcula con sus precios.
  */
-export const AI_TOKEN_COST_USD = 0.46 / 1_000_000;
+export const AI_TOKEN_COST_USD = 0.25 / 1_000_000;
 /** Margen del tope en dólares sobre el coste esperado del cupo. */
 export const AI_INCLUDED_SAFETY = 2;
 /**
@@ -184,7 +210,7 @@ export function aiQuotaLevel(i: Pick<AiIncluded, "tokens" | "limit" | "extraRema
 }
 
 /** Mes de la última revisión de la tabla de precios. */
-export const AI_PRICES_REVIEWED = "2026-09";
+export const AI_PRICES_REVIEWED = "2026-12";
 
 /**
  * Precios de lista en USD por millón de tokens (entrada, salida). Se busca el

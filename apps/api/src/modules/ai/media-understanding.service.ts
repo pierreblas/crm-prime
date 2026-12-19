@@ -11,6 +11,7 @@ import {
 import { AI_TIMEOUT_AUDIO_MS, AI_TIMEOUT_CHAT_MS, aiFetch } from "./ai-http";
 import { AiSettingsService } from "./ai-settings.service";
 import { outputLimit } from "./providers/openai-llm.provider";
+import { AI_INCLUDED_MODEL, successorOfModel } from "@crm/shared";
 import { AiUsageService } from "./ai-usage.service";
 
 /** Tipos de mensaje que la IA puede «leer» además del texto. */
@@ -226,12 +227,12 @@ export class MediaUnderstandingService {
 
     if (active.provider === "openai" && active.apiKey) {
       const base = (active.baseUrl ?? "https://api.openai.com/v1").replace(/\/+$/, "");
-      // Con gpt-4o-mini cada imagen cuesta ~2.800 tokens aunque vaya en
-      // «low» (ese modelo multiplica los tokens de imagen por 33). Los 4.1 y
-      // 5 cobran por parches: una foto en «low» ronda los 400 tokens. Así que
-      // la visión va a un 4.1/5 salvo que la empresa ya use uno o lo fije el servidor.
-      const model =
-        env("AI_VISION_MODEL") ?? (/^(gpt-4\.1|gpt-5)/.test(active.model) ? active.model : "gpt-4.1-mini");
+      // Con gpt-4o-mini cada imagen costaba ~2.800 tokens aunque fuera en
+      // «low» (multiplicaba los tokens de imagen por 33); desde los 4.1 se
+      // cobra por parches y una foto en «low» son unos cientos. La visión va
+      // con el modelo de la empresa si es de una familia vigente (gpt-5 en
+      // adelante, sin fecha de retiro) y, si no, con el de la IA incluida.
+      const model = env("AI_VISION_MODEL") ?? visionModel(active.model);
       const res = await aiFetch(
         `${base}/chat/completions`,
         {
@@ -331,6 +332,16 @@ export class MediaUnderstandingService {
     if (permanent) return "";
     throw new Error(`${what} ${res.status}`);
   }
+}
+
+/**
+ * Con qué modelo de OpenAI se describe una foto: el de la empresa si es de
+ * una familia vigente que cobra las imágenes por parches (gpt-5 en adelante y
+ * sin relevo anunciado); si no (uno antiguo, uno retirado, uno de otro
+ * proveedor), el de la IA incluida.
+ */
+export function visionModel(active: string): string {
+  return /^gpt-([5-9]|\d{2,})/i.test(active) && !successorOfModel(active) ? active : AI_INCLUDED_MODEL;
 }
 
 function mimeOf(raw: string): string {

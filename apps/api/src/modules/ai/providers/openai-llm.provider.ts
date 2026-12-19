@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import type { OrgAiBillingMode, Classification } from "@crm/shared";
+import { AI_INCLUDED_MODEL, successorOfModel, type OrgAiBillingMode, type Classification } from "@crm/shared";
 import { env } from "../../../common/utils/env";
 import { AI_TIMEOUT_CHAT_MS, aiFetch } from "../ai-http";
 import { AiSettingsService } from "../ai-settings.service";
@@ -36,6 +36,18 @@ interface OaiResponse {
   usage?: { prompt_tokens: number; completion_tokens: number; prompt_tokens_details?: { cached_tokens?: number } };
 }
 
+/** OpenAI dice que el modelo pedido ya no existe (retirado) o que la cuenta no lo tiene. */
+export class OpenAiModelGone extends Error {
+  constructor(
+    readonly model: string,
+    /** «has been deprecated»: retirado para todos, no solo para esta cuenta. */
+    readonly retired: boolean,
+    detail: string,
+  ) {
+    super(`OpenAI 404: ${detail.slice(0, 300)}`);
+  }
+}
+
 /**
  * Adaptador de OpenAI (Chat Completions API) vía fetch, sin SDK.
  *
@@ -51,6 +63,8 @@ interface OaiResponse {
 export class OpenAILLMProvider implements LLMProvider {
   readonly name = "openai";
   private readonly logger = new Logger("OpenAILLM");
+  /** Modelos que OpenAI ya retiró, con el relevo que se está usando: no se vuelve a preguntar por ellos. */
+  private readonly retired = new Map<string, string>();
 
   constructor(
     private readonly settings: AiSettingsService,
@@ -99,24 +113,26 @@ export class OpenAILLMProvider implements LLMProvider {
 
     // Con la IA de Driony el modelo es fijo: el del bot solo vale con clave propia.
     const model = cfg.included ? cfg.model : this.resolveModel(req.model, cfg.model);
-    const body: Record<string, unknown> = {
-      model,
-      ...outputLimit(model, req.maxTokens ?? 1024, cfg.included ? "low" : req.effort, !!req.tools?.length),
+    const tools = req.tools?.length
+      ? req.tools.map((t) => ({
+          type: "function",
+          function: {
+            name: t.name,
+            description: t.description,
+            parameters: t.input_schema,
+          },
+        }))
+      : null;
+    // El límite de salida depende de la familia del modelo: con el relevo se vuelve a calcular.
+    const bodyFor = (m: string): Record<string, unknown> => ({
+      model: m,
+      ...outputLimit(m, req.maxTokens ?? 1024, cfg.included ? "low" : req.effort, !!tools),
       messages,
       ...(req.cacheKey ? { prompt_cache_key: req.cacheKey } : {}),
-    };
-    if (req.tools?.length) {
-      body.tools = req.tools.map((t) => ({
-        type: "function",
-        function: {
-          name: t.name,
-          description: t.description,
-          parameters: t.input_schema,
-        },
-      }));
-    }
+      ...(tools ? { tools } : {}),
+    });
 
-    const data = await this.call<OaiResponse>("/chat/completions", body, cfg);
+    const data = await this.withLivingModel(model, cfg.included, (m) => this.call<OaiResponse>("/chat/completions", bodyFor(m), cfg));
     // Cuántos tokens de entrada vinieron de la caché del prompt (a mitad de precio).
     this.logger.debug(
       `${data.model}: ${data.usage?.prompt_tokens ?? 0} in (${data.usage?.prompt_tokens_details?.cached_tokens ?? 0} de caché), ${data.usage?.completion_tokens ?? 0} out`,
@@ -158,9 +174,9 @@ export class OpenAILLMProvider implements LLMProvider {
     };
     try {
       const cfg = await this.config();
-      const data = await this.call<OaiResponse>("/chat/completions", {
-        model: cfg.model,
-        ...outputLimit(cfg.model, 256, "low"),
+      const data = await this.withLivingModel(cfg.model, cfg.included, (m) => this.call<OaiResponse>("/chat/completions", {
+        model: m,
+        ...outputLimit(m, 256, "low"),
         messages: [
           { role: "system", content: classifySystem(about) },
           { role: "user", content: text },
@@ -186,7 +202,7 @@ export class OpenAILLMProvider implements LLMProvider {
             },
           },
         },
-      }, cfg);
+      }, cfg));
       this.usage.record({
         feature: "classify",
         model: data.model ?? cfg.model,
@@ -211,6 +227,35 @@ export class OpenAILLMProvider implements LLMProvider {
     return fallback;
   }
 
+  /**
+   * Hace la petición con `model`. Si OpenAI responde que ese modelo ya no
+   * existe y se conoce su relevo, la repite con él: el agente sigue
+   * contestando en vez de quedarse mudo, que es lo que pasó el 11-12-2026
+   * cuando OpenAI apagó gpt-5-mini. De un modelo retirado para todos no se
+   * vuelve a preguntar (hasta reiniciar); si es que esta cuenta no lo tiene,
+   * se prueba cada vez.
+   */
+  private async withLivingModel<T>(model: string, included: boolean, run: (model: string) => Promise<T>): Promise<T> {
+    const known = this.retired.get(model);
+    if (known) return run(known);
+    try {
+      return await run(model);
+    } catch (e) {
+      if (!(e instanceof OpenAiModelGone)) throw e;
+      const next = successorOfModel(model) ?? (included && model !== AI_INCLUDED_MODEL ? AI_INCLUDED_MODEL : null);
+      if (!next || next === model) throw e;
+      if (e.retired) this.retired.set(model, next);
+      this.logger.error(
+        `OpenAI ya no ofrece el modelo ${model}: se responde con ${next}. ${
+          included
+            ? "Quita AI_INCLUDED_MODEL de la configuración del servidor o ponle un modelo vigente."
+            : "Conviene elegir un modelo vigente en el agente o en Ajustes › Inteligencia Artificial."
+        }`,
+      );
+      return run(next);
+    }
+  }
+
   // Siempre por aiFetch: host admitido y tiempo máximo, también para una URL
   // base guardada antes de que existiera la lista.
   private async call<T>(
@@ -232,6 +277,10 @@ export class OpenAILLMProvider implements LLMProvider {
     );
     if (!res.ok) {
       const detail = await res.text().catch(() => "");
+      // «model_not_found»: retirado («has been deprecated») o fuera del alcance de la cuenta.
+      if (res.status === 404 && /"code"\s*:\s*"model_not_found"/.test(detail)) {
+        throw new OpenAiModelGone(String((body as { model?: unknown }).model ?? ""), /has been deprecated/i.test(detail), detail);
+      }
       throw new Error(`OpenAI ${res.status}: ${detail.slice(0, 300)}`);
     }
     return (await res.json()) as T;
