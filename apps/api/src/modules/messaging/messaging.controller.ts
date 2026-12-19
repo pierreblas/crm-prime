@@ -182,6 +182,18 @@ export class MessagingController {
     return this.messaging.setAiMode(id, body.mode);
   }
 
+  // El borrador de respuesta que dejó un asistente de IA (servidor MCP), si hay.
+  @Get("conversations/:id/draft")
+  async getDraft(@Param("id") id: string) {
+    return { draft: await this.messaging.getDraft(id) };
+  }
+
+  // Usado o descartado: deja de mostrarse.
+  @Delete("conversations/:id/draft")
+  discardDraft(@Param("id") id: string) {
+    return this.messaging.discardDraft(id);
+  }
+
   @Get("conversations/:id/notes")
   listNotes(@Param("id") id: string) {
     return this.messaging.listNotes(id);

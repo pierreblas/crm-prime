@@ -178,6 +178,7 @@ model Organization {
   whatsappConns        WhatsappConnection[]
   apiKeys              ApiKey[]
   apiKeyActivity       ApiKeyActivity[]
+  replyDrafts          ReplyDraft[]
   webhookSubs          WebhookSubscription[]
   agentConfigs         AgentConfig[]
   flows                Flow[]
@@ -898,6 +899,7 @@ model Conversation {
   assignedAgent User?               @relation("AssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
   messages      Message[]
   notes         Note[]
+  replyDraft    ReplyDraft?
   calls         Call[]
   aiRuns        AiRun[]
   reviews       ConversationReview[]
@@ -979,6 +981,25 @@ model Message {
 }
 
 // Notas internas (no se envían al contacto).
+// Borrador de respuesta que deja un asistente de IA (servidor MCP) en un chat
+// para que una persona del equipo lo revise y lo envíe desde la bandeja. El
+// cliente nunca lo ve: no es un mensaje. Uno por chat: el último reemplaza al
+// anterior, y se borra al usarlo, al descartarlo o cuando alguien responde.
+model ReplyDraft {
+  id             String   @id @default(cuid())
+  orgId          String
+  conversationId String   @unique
+  text           String
+  by             String // quién lo dejó: el nombre de la clave («claude-de-ana»)
+  createdAt      DateTime @default(now())
+
+  org          Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("reply_drafts")
+}
+
 model Note {
   id             String   @id @default(cuid())
   conversationId String

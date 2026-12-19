@@ -26,8 +26,10 @@ const INVISIBLE = [
   "[\\u200B\\u2060-\\u2064\\uFEFF\\u180E]",
   // Incrustaciones, cambios y aislamientos de dirección: sirven para que se lea otra cosa de la que hay.
   "[\\u202A-\\u202E\\u2066-\\u2069]",
-  // El bloque de etiquetas (un alfabeto invisible) y los selectores de variante suplementarios.
-  "[\\u{E0000}-\\u{E007F}\\u{E0100}-\\u{E01EF}]",
+  // Todo el plano 14 de uso especial: el bloque de etiquetas (un alfabeto invisible), los
+  // selectores de variante suplementarios y el hueco sin asignar entre ambos (donde cae una
+  // letra con tilde escrita con el mismo truco). Nada de ahí se ve.
+  "[\\u{E0000}-\\u{E0FFF}]",
 ].join("|");
 
 /** ¿Hay algo que quitar? (sin estado: se puede usar una y otra vez) */

@@ -177,6 +177,12 @@ export function ConversationList({
               </div>
 
               <div style={metaRow}>
+                {c.hasDraft && (
+                  <span style={{ ...metaChip, color: "var(--accent-text)" }} data-has-draft>
+                    <NavIcon name="sparkles" size={10} />
+                    {t("inbox.draftBadge")}
+                  </span>
+                )}
                 {c.handoffAt ? (
                   <span style={{ ...metaChip, color: "var(--warning)" }} title={c.handoffReason ?? undefined} data-handoff>
                     <NavIcon name="bot" size={10} />

@@ -107,6 +107,7 @@ import type {
   DealDto,
   MessageDto,
   NoteDto,
+  ReplyDraftDto,
   PipelineDto,
   SendMessageInput,
   ConnectWhatsappInput,
@@ -401,6 +402,19 @@ export async function setAiMode(
   });
   if (!res.ok) throw new Error("No se pudo cambiar el modo IA");
   return res.json();
+}
+
+/** El borrador de respuesta que dejó un asistente de IA en el chat, o null. */
+export async function fetchReplyDraft(conversationId: string): Promise<ReplyDraftDto | null> {
+  const res = await bffFetch(`/api/bff/conversations/${conversationId}/draft`);
+  if (!res.ok) throw new Error("No se pudo cargar el borrador");
+  return ((await res.json()) as { draft: ReplyDraftDto | null }).draft;
+}
+
+/** El borrador se usó o se descartó: deja de mostrarse. */
+export async function discardReplyDraft(conversationId: string): Promise<void> {
+  const res = await bffFetch(`/api/bff/conversations/${conversationId}/draft`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo quitar el borrador"));
 }
 
 export async function fetchNotes(conversationId: string): Promise<NoteDto[]> {

@@ -9,6 +9,7 @@ import {
   listProductsQuerySchema,
   movePublicDealSchema,
   phoneField,
+  REPLY_DRAFT_MAX,
   statsQuerySchema,
   updatePublicContactSchema,
   apiScopeLabels,
@@ -18,6 +19,7 @@ import { z } from "zod";
 import type { PublicApiService } from "../public-api/public-api.service";
 import type { PublicProductsService } from "../public-api/public-products.service";
 import type { McpLimitOptions } from "./mcp-limits";
+import { cleanText } from "./mcp-sanitize";
 
 /**
  * Las herramientas que Driony ofrece por MCP a un asistente de IA (Claude,
@@ -37,6 +39,11 @@ import type { McpLimitOptions } from "./mcp-limits";
  * redacta; quien envía es una persona, desde la bandeja. (La API pública sí
  * envía, con `messages:send`: ahí quien llama es un sistema del negocio, no un
  * modelo que acaba de leer texto de terceros.)
+ *
+ * `save_draft` deja el texto redactado **dentro del chat, como borrador**: lo
+ * ve el equipo sobre el cuadro de escribir y una persona decide si lo usa y lo
+ * envía. No es un mensaje y no sale de Driony. Es la única herramienta que no
+ * tiene endpoint en la API pública: solo tiene sentido para un asistente.
  *
  * Las que **cambian datos** sí pueden acabar tocando a un cliente de rebote:
  * crear un contacto o mover una oportunidad dispara lo que el negocio tenga
@@ -60,6 +67,7 @@ export interface McpDeps {
     | "listConversations"
     | "conversationMessages"
     | "conversationIdByPhone"
+    | "saveDraft"
   >;
   products: Pick<PublicProductsService, "list">;
   /** La empresa de quien llama: cómo se llama y en qué zona horaria trabaja. */
@@ -165,7 +173,9 @@ export function activityDetail(args: unknown): string | null {
   const parts: string[] = [];
   for (const [k, v] of Object.entries(args as Record<string, unknown>)) {
     if (v == null || v === "" || ARG_SKIP.has(k)) continue;
-    if (k === "fields" && typeof v === "object") parts.push(`campos: ${Object.keys(v as object).join(", ") || "(ninguno)"}`);
+    // El texto de un borrador es contenido, no un filtro: solo su tamaño.
+    if (k === "text" && typeof v === "string") parts.push(`borrador de ${v.length} caracteres`);
+    else if (k === "fields" && typeof v === "object") parts.push(`campos: ${Object.keys(v as object).join(", ") || "(ninguno)"}`);
     else if (k === "tags" && Array.isArray(v)) parts.push(`etiquetas: ${v.map(String).join(", ") || "(ninguna)"}`);
     else if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") parts.push(`${ARG_LABELS[k] ?? k}: ${String(v)}`);
   }
@@ -195,6 +205,14 @@ const FIELDS = {
   description: "Campos propios del negocio por su clave o su nombre visible, p. ej. {\"ciudad\":\"Lima\"}. Un valor vacío borra el campo.",
 };
 const TAGS = { type: "array", items: { type: "string" }, maxItems: 20 };
+
+const saveDraftSchema = z
+  .object({
+    conversationId: z.string().min(1).optional(),
+    phone: phoneField.optional(),
+    text: z.string().trim().min(1, "El borrador está vacío").max(REPLY_DRAFT_MAX, `Como máximo ${REPLY_DRAFT_MAX} caracteres`),
+  })
+  .refine((v) => !!v.conversationId || !!v.phone, "Indica conversationId o phone");
 
 const readConversationSchema = conversationMessagesQuerySchema
   .extend({ conversationId: z.string().min(1).optional(), phone: phoneField.optional() })
@@ -404,6 +422,33 @@ export const MCP_TOOLS: McpToolDef[] = [
       if (!id) throw new BadRequestException(`No hay ningún chat con el teléfono ${phone}`);
       const chat = await api.conversationMessages(id, query);
       return { ...chat, messages: chat.messages.map((m) => ({ ...m, text: clip(m.text) })), note: CUSTOMER_TEXT_NOTE };
+    },
+  },
+  {
+    name: "save_draft",
+    title: "Dejar un borrador en el chat",
+    description:
+      "Deja en un chat de Driony un borrador de respuesta para que una persona del equipo lo revise y lo envíe desde la bandeja. No envía nada y el cliente no lo ve. Si ese chat ya tenía un borrador, lo reemplaza. Indica el chat por `conversationId` o por el teléfono del cliente. Úsala cuando la persona te pida dejar la respuesta lista en Driony; si solo te pidió redactar, enséñale primero el texto.",
+    scope: "drafts:write",
+    readOnly: false,
+    // El mismo texto en el mismo chat deja todo igual.
+    idempotent: true,
+    input: obj(
+      {
+        conversationId: { type: "string", description: "El `id` del chat (ver list_conversations)." },
+        phone: { ...PHONE, description: `${PHONE.description} Se usa su chat más reciente.` },
+        text: { type: "string", minLength: 1, maxLength: REPLY_DRAFT_MAX, description: "La respuesta tal como se le enviaría al cliente, sin comillas ni explicaciones." },
+      },
+      ["text"],
+    ),
+    run: async (args, { api }, caller) => {
+      const { conversationId, phone, text } = parse(saveDraftSchema, args);
+      const id = conversationId ?? (await api.conversationIdByPhone(phone!));
+      if (!id) throw new BadRequestException(`No hay ningún chat con el teléfono ${phone}`);
+      // Lo que redacta el modelo puede arrastrar lo que leyó: nada invisible llega al borrador
+      // (ni, si la persona lo usa, al cliente).
+      const saved = await api.saveDraft(id, cleanText(text), caller.name);
+      return { ...saved, next: "Quedó como borrador en el chat. Una persona debe revisarlo y enviarlo desde la bandeja de Driony: todavía no se ha enviado nada." };
     },
   },
   // ── Catálogo ────────────────────────────────────────────────

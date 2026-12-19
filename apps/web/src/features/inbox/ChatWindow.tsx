@@ -25,6 +25,8 @@ import {
   fetchAgents,
   fetchMessages,
   fetchNotes,
+  fetchReplyDraft,
+  discardReplyDraft,
   fetchCalls,
   fetchSources,
   markConversationRead,
@@ -77,7 +79,7 @@ import { CallEntry } from "@/features/calls/CallEntry";
 import { useCalls } from "@/features/calls/CallProvider";
 import type { CallDto } from "@crm/shared";
 import type { Translator } from "@/i18n/translate";
-import type { MessageDto } from "@crm/shared";
+import type { MessageDto, ReplyDraftDto } from "@crm/shared";
 
 /**
  * Cuánto queda de la ventana de 24 h de WhatsApp. Devuelve null si ya cerró:
@@ -235,6 +237,19 @@ export function ChatWindow({
 
   // Las notas se piden siempre, no solo al abrir el panel: es lo que permite
   // que el botón lleve el número y que se vean sin tener que ir a buscarlas.
+  // El borrador que dejó un asistente de IA por MCP. La clave cuelga de la de los
+  // mensajes del chat, así se refresca sola con el aviso en vivo de la bandeja.
+  const draftKey = ["messages", conversation.id, "reply-draft"] as const;
+  const { data: replyDraft = null } = useQuery({ queryKey: draftKey, queryFn: () => fetchReplyDraft(conversation.id) });
+  const dropDraft = useMutation({
+    mutationFn: () => discardReplyDraft(conversation.id),
+    onSuccess: () => {
+      queryClient.setQueryData(draftKey, null);
+      void queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
   const { data: notes = [], isLoading: notesLoading } = useQuery({
     queryKey: ["notes", conversation.id],
     queryFn: () => fetchNotes(conversation.id),
@@ -999,6 +1014,20 @@ export function ChatWindow({
         </div>
       )}
 
+      {replyDraft && (
+        <ReplyDraftBanner
+          draft={replyDraft}
+          canUse={canReply}
+          pending={dropDraft.isPending}
+          onUse={() => {
+            // Pasa al cuadro de escribir: la persona lo revisa, lo cambia si quiere y lo envía ella.
+            setText(replyDraft.text);
+            dropDraft.mutate();
+          }}
+          onDiscard={() => dropDraft.mutate()}
+          t={t}
+        />
+      )}
       {canReply ? (
         <>
         {social && !conversation.windowOpen && (
@@ -1105,6 +1134,72 @@ export function ChatWindow({
           onClose={() => setButtonsOpen(false)}
         />
       )}
+    </div>
+  );
+}
+
+/**
+ * El borrador de respuesta que dejó un asistente de IA (por el servidor MCP),
+ * justo encima de donde se escribe. No es un mensaje: nada se envía hasta que
+ * una persona lo pasa al cuadro de escribir y pulsa Enviar. Con la ventana de
+ * WhatsApp cerrada no se puede usar tal cual (solo cabe una plantilla): se
+ * ofrece copiarlo.
+ */
+function ReplyDraftBanner({
+  draft,
+  canUse,
+  pending,
+  onUse,
+  onDiscard,
+  t,
+}: {
+  draft: ReplyDraftDto;
+  /** Se puede escribir un mensaje libre en este chat ahora. */
+  canUse: boolean;
+  pending: boolean;
+  onUse: () => void;
+  onDiscard: () => void;
+  t: Translator;
+}) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(draft.text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error(t("inbox.draftCopyFailed"));
+    }
+  }
+  return (
+    <div style={draftBox} data-reply-draft={canUse ? "usable" : "window-closed"}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+        <strong style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+          <span style={{ color: "var(--accent-text)", display: "inline-flex" }}>
+            <NavIcon name="sparkles" size={14} />
+          </span>
+          {t("inbox.draftTitle")}
+        </strong>
+        <span style={{ fontSize: 12, color: "var(--muted)" }}>{t("inbox.draftBy", { by: draft.by })}</span>
+      </div>
+      <div style={draftText} data-reply-draft-text>
+        {draft.text}
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ flex: "1 1 180px", minWidth: 0, fontSize: 12, color: "var(--muted)" }}>{t(canUse ? "inbox.draftHint" : "inbox.draftWindowClosed")}</span>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={onDiscard} data-reply-draft-discard>
+          {t("inbox.draftDiscard")}
+        </button>
+        {canUse ? (
+          <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={onUse} data-reply-draft-use>
+            {t("inbox.draftUse")}
+          </button>
+        ) : (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void copy()} data-reply-draft-copy>
+            {copied ? t("inbox.draftCopied") : t("inbox.draftCopy")}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -1428,6 +1523,27 @@ const sendTemplateBtn: React.CSSProperties = {
   color: "var(--accent-ink)",
   fontWeight: 600,
   cursor: "pointer",
+};
+
+// El borrador de un asistente de IA, justo encima del cuadro de escribir.
+const draftBox: React.CSSProperties = {
+  display: "grid",
+  gap: 8,
+  padding: "12px 16px",
+  borderTop: "1px solid var(--border)",
+  background: "linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel)",
+};
+const draftText: React.CSSProperties = {
+  maxHeight: 160,
+  overflowY: "auto",
+  padding: "8px 10px",
+  borderRadius: "var(--r-sm)",
+  border: "1px solid var(--border)",
+  background: "var(--panel)",
+  fontSize: 13.5,
+  lineHeight: 1.5,
+  whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
 };
 
 const windowClosed: React.CSSProperties = {

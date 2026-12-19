@@ -323,8 +323,25 @@ export const conversationDtoSchema = z.object({
     })
     .nullable()
     .default(null),
+  // Un asistente de IA dejó un borrador de respuesta en este chat (solo en el listado).
+  hasDraft: z.boolean().default(false),
 });
 export type ConversationDto = z.infer<typeof conversationDtoSchema>;
+
+/**
+ * El borrador de respuesta que dejó un asistente de IA (por el servidor MCP)
+ * para que una persona lo revise y lo envíe. No es un mensaje: el cliente no lo ve.
+ */
+export const replyDraftSchema = z.object({
+  text: z.string(),
+  /** Quién lo dejó: el nombre de la clave del asistente. */
+  by: z.string(),
+  createdAt: z.string(),
+});
+export type ReplyDraftDto = z.infer<typeof replyDraftSchema>;
+
+/** Lo más largo que puede ser un borrador: lo que cabe en un mensaje de WhatsApp. */
+export const REPLY_DRAFT_MAX = 4000;
 
 export const setAiModeSchema = z.object({
   mode: z.nativeEnum(AiMode),

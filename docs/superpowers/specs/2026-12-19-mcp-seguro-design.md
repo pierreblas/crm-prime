@@ -68,3 +68,14 @@ El servidor MCP (`<API>/mcp`) deja que un asistente de IA (Claude, Cursor…) co
 - Protocolo: cliente MCP real en el mismo proceso (`test:mcp`).
 - Base de datos real: migración y registro.
 - Navegador: la pantalla de claves con la actividad.
+
+## Ronda 1b: el borrador dentro del chat
+
+19-12-2026. El dueño tiene un guion de video donde el asistente «te deja el mensaje listo, y lo envía tu equipo». Hasta ahora el borrador se quedaba en Claude y había que copiarlo. Recomendado y aprobado («dale, hazlo»): que el asistente lo deje en el chat de Driony.
+
+- Permiso nuevo de la clave, apagado de serie: `drafts:write` («Dejar borradores en los chats»).
+- Herramienta `save_draft` (por id de chat o teléfono): guarda el texto, limpio de caracteres invisibles y con tope de 4.000, en `reply_drafts` (uno por chat, el nuevo reemplaza). No es un mensaje: no sale hacia el cliente ni despierta a la IA ni a las automatizaciones. Cuenta como cambio para el límite por hora. En el registro queda su tamaño, no su texto.
+- Bandeja: la lista marca «Borrador listo»; en el chat, sobre el cuadro de escribir, el borrador con quién lo dejó, «Usar como respuesta» (lo pasa al cuadro; la persona revisa y envía) y «Descartar». Aparece en vivo. Se borra al usarlo, al descartarlo o cuando una persona responde.
+- Con la ventana de 24 horas de WhatsApp cerrada no se puede escribir un mensaje libre: el borrador se muestra igual y ofrece «Copiar».
+- Se descartó guardarlo como nota interna: las notas viven en un panel lateral, piden un usuario como autor y no están donde se responde.
+- De paso, la limpieza de la salida pasó a cubrir todo el plano 14 de Unicode: una letra con tilde escrita con el truco del alfabeto invisible caía fuera del bloque que se quitaba.

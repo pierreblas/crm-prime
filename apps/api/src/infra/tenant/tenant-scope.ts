@@ -36,6 +36,7 @@ const TENANT_MODELS = new Set<string>([
   "WhatsappConnection",
   "ApiKey",
   "ApiKeyActivity",
+  "ReplyDraft",
   "WebhookSubscription",
   "AiSetting",
   "IntegrationSetting",

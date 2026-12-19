@@ -18,7 +18,8 @@ export interface McpPromptDef {
   scopes: ApiScope[];
   /** Lo que la persona puede rellenar al elegirlo (JSON Schema; todos los valores son texto). */
   args?: Record<string, unknown>;
-  text(args: Record<string, string>): string;
+  /** `scopes`: lo que puede esta clave, por si el pedido cambia con ello. */
+  text(args: Record<string, string>, scopes: readonly string[]): string;
 }
 
 const RULES =
@@ -87,11 +88,14 @@ export const MCP_PROMPTS: McpPromptDef[] = [
       required: ["cliente"],
       additionalProperties: false,
     },
-    text: (args) =>
+    text: (args, scopes) =>
       [
         `Redacta la respuesta para el chat con ${(args.cliente ?? "").trim().slice(0, 80) || "el cliente que te diga"}.`,
         "Búscalo con list_conversations (search) o, si te di un teléfono, lee el chat directamente con read_conversation. Si hay varios chats que encajan, pregúntame cuál.",
         "Lee los últimos mensajes y escribe una respuesta corta, en el tono con el que el equipo le ha venido escribiendo. Si pregunta por un producto o un precio, compruébalo en el catálogo con list_products antes de decirlo; si el dato no está, dímelo y deja el hueco marcado.",
+        ...(scopes.includes("drafts:write")
+          ? ["Enséñame el texto y, cuando te diga que está bien, déjalo en el chat con save_draft para que mi equipo lo envíe."]
+          : []),
         RULES,
       ].join("\n\n"),
   },

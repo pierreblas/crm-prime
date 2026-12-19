@@ -29,6 +29,7 @@ import {
   type StatsSummary,
   type UpdatePublicContactInput,
   resolveFieldKeys,
+  REPLY_DRAFT_MAX,
 } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
@@ -385,6 +386,28 @@ export class PublicApiService {
       messages: page.reverse().map((m) => this.toPublicMessage(m)),
       hasMore,
     };
+  }
+
+  /**
+   * Deja en un chat un borrador de respuesta para que una persona lo revise y
+   * lo envíe desde la bandeja. No es un mensaje: no sale hacia el cliente ni
+   * despierta a la IA ni a las automatizaciones. Uno por chat: reemplaza al
+   * que hubiera. `by` es quién lo deja (el nombre de la clave).
+   */
+  async saveDraft(conversationId: string, text: string, by: string): Promise<{ conversationId: string; saved: true; replaced: boolean }> {
+    const conversation = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { id: true, orgId: true } });
+    if (!conversation) throw new NotFoundException("Conversación no encontrada");
+    const body = text.trim().slice(0, REPLY_DRAFT_MAX);
+    if (!body) throw new BadRequestException("El borrador está vacío");
+    const existing = await this.prisma.replyDraft.findUnique({ where: { conversationId }, select: { id: true } });
+    await this.prisma.replyDraft.upsert({
+      where: { conversationId },
+      create: { orgId: conversation.orgId, conversationId, text: body, by: by.slice(0, 80) },
+      update: { text: body, by: by.slice(0, 80), createdAt: new Date() },
+    });
+    // La bandeja abierta lo enseña al momento.
+    this.events.emit("inbox.changed", { orgId: conversation.orgId, conversationId });
+    return { conversationId, saved: true, replaced: !!existing };
   }
 
   /** El chat más reciente de un teléfono; null si ese contacto no tiene ninguno. */

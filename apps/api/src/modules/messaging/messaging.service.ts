@@ -37,6 +37,7 @@ import {
   type ConversationStatus,
   type MessageDto,
   type NoteDto,
+  type ReplyDraftDto,
   type SendInteractiveInput,
   type SendMessageInput,
   type SendTemplateMessageInput,
@@ -1435,6 +1436,8 @@ export class MessagingService {
           : {}),
       },
     });
+    // Ya respondió una persona: el borrador que hubiera dejado un asistente sobra.
+    if (author === MessageAuthor.HUMAN) await this.prisma.replyDraft.deleteMany({ where: { conversationId: conversation.id } });
 
     this.notify(conversation.id);
     return this.toMessageDto(message);
@@ -1761,6 +1764,8 @@ export class MessagingService {
           take: 1,
           select: { direction: true, type: true, content: true, note: true, author: true, createdAt: true },
         },
+        // ¿Un asistente dejó un borrador de respuesta? Para marcarlo en la fila.
+        replyDraft: { select: { id: true } },
       },
       take: 100,
     });
@@ -1927,6 +1932,20 @@ export class MessagingService {
     return this.toConversationDto(c);
   }
 
+  // ── Borrador de un asistente de IA ─────────────────────────────
+  /** El borrador de respuesta que dejó un asistente en este chat, si hay. */
+  async getDraft(conversationId: string): Promise<ReplyDraftDto | null> {
+    const d = await this.prisma.replyDraft.findUnique({ where: { conversationId } });
+    return d ? { text: d.text, by: d.by, createdAt: d.createdAt.toISOString() } : null;
+  }
+
+  /** Se usó (pasó al cuadro de escribir) o se descartó: en los dos casos deja de mostrarse. */
+  async discardDraft(conversationId: string): Promise<{ ok: true }> {
+    const { count } = await this.prisma.replyDraft.deleteMany({ where: { conversationId } });
+    if (count) this.notify(conversationId);
+    return { ok: true };
+  }
+
   // ── Notas internas ─────────────────────────────────────────────
   async listNotes(conversationId: string): Promise<NoteDto[]> {
     const rows = await this.prisma.note.findMany({
@@ -2003,12 +2022,15 @@ export class MessagingService {
       createdAt: Date;
     }[];
     referral?: unknown;
+    // Solo el listado lo trae.
+    replyDraft?: { id: string } | null;
   }): ConversationDto {
     const now = new Date();
     const last = c.messages?.[0];
     return {
       id: c.id,
       status: c.status as ConversationStatus,
+      hasDraft: !!c.replyDraft,
       unreadCount: c.unreadCount ?? 0,
       handoffAt: c.handoffAt?.toISOString() ?? null,
       handoffReason: c.handoffReason ?? null,
