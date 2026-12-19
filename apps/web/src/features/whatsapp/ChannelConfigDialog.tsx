@@ -54,8 +54,8 @@ export function ChannelConfigDialog({
     : null;
   const defaultBot = bots.find((b) => b.isDefault);
   const chosenBot = bots.find((b) => b.id === botId);
-  // El agente elegido atiende hoy otro número: avisar de que cambia de sitio.
-  const movesFrom = chosenBot?.channelId && chosenBot.channelId !== channel.id ? routing.channelName(chosenBot.channelId) : null;
+  // Un agente puede atender varios números: elegirlo aquí no se lo quita a los demás.
+  const alsoIn = chosenBot ? chosenBot.attends.whatsapp.filter((id) => id !== channel.id).length : 0;
   const flows = routing.flowsOf(channel.id);
   const autoWhatsapp = sources.find((s) => s.kind === "whatsapp");
   const autoAd = sources.find((s) => s.kind === "ad");
@@ -180,24 +180,24 @@ export function ChannelConfigDialog({
           <label style={group}>
             <span style={labelStyle}>Agente de IA</span>
             <select className="field" value={botId} onChange={(e) => setBotId(e.target.value)}>
-              <option value="">{defaultBot ? `El predeterminado (${defaultBot.name})` : "Ninguno (sin agente predeterminado)"}</option>
+              <option value="">{defaultBot ? `El principal (${defaultBot.name})` : "Ninguno (sin agente principal)"}</option>
               {bots.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
-                  {b.isDefault ? " · predeterminado" : ""}
+                  {b.isDefault ? " · principal" : ""}
                   {!b.isActive ? " · apagado" : ""}
                 </option>
               ))}
             </select>
             <span style={hint}>
-              {movesFrom ? (
+              {chosenBot && alsoIn > 0 ? (
                 <>
-                  <strong>{chosenBot?.name}</strong> atiende ahora «{movesFrom}»; al guardar pasará a este número.
+                  <strong>{chosenBot.name}</strong> atiende también {alsoIn === 1 ? "otro número" : `otros ${alsoIn} números`}: seguirá en todos.
                 </>
               ) : chosenBot ? (
-                <>Responde solo en este número; el resto sigue con el predeterminado.</>
+                <>Un agente puede atender varios números. En su ficha, «Dónde contesta» los muestra todos.</>
               ) : (
-                <>Un agente atiende un solo número. Sin elegir ninguno, responde el predeterminado de la empresa.</>
+                <>Sin elegir ninguno, responde el agente principal de la empresa.</>
               )}{" "}
               <Link href="/agentes" style={link}>
                 Ver agentes
@@ -266,7 +266,7 @@ export function useChannelRouting() {
     const autoSource = sources.find((s) => s.kind === "whatsapp");
     return {
       pipeline: p ? p.name : def ? `${def.name} (predeterminado)` : "Embudo predeterminado",
-      bot: ch.bot ? ch.bot.name : defBot ? `${defBot.name} (predeterminado)` : "Sin agente",
+      bot: ch.bot ? ch.bot.name : defBot ? `${defBot.name} (principal)` : "Sin agente",
       source: own ? own.name : autoSource ? `${autoSource.name} (automática)` : "WhatsApp (automática)",
       flows: flowsOf(ch.id).length,
     };

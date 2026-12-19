@@ -85,7 +85,7 @@ export const es: Messages = {
     pipeline: { title: "Pipeline", subtitle: "Embudo de ventas y deals" },
     products: { title: "Productos", subtitle: "Catálogo de productos y servicios" },
     agenda: { title: "Agenda", subtitle: "Citas del equipo, también las que reserva la IA" },
-    agents: { title: "Agentes IA", subtitle: "Responden por ti en WhatsApp" },
+    agents: { title: "Agentes IA", subtitle: "Responden por ti en tus canales" },
     flows: { title: "Flujos", subtitle: "Automatiza conversaciones paso a paso" },
     broadcasts: { title: "Difusiones", subtitle: "Envíos masivos a tus contactos" },
     templates: { title: "Plantillas de WhatsApp", subtitle: "Las de Meta y los mensajes normales para responder rápido" },

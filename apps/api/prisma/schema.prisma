@@ -1462,10 +1462,12 @@ model AgentConfig {
   isDefault          Boolean  @default(false) // bot global de respaldo
   isActive           Boolean  @default(true)
 
-  // ── Asignación a canal (multi-número) ──────────────────────
-  // Si channelId está fijo, este bot atiende ese número de WhatsApp.
-  // Si es null y isDefault, es el bot de respaldo para canales sin bot.
-  channelId String? @unique
+  // ── Dónde contesta ─────────────────────────────────────────
+  // Cada sitio guarda su agente: el número de WhatsApp (`channels`), la página
+  // (Messenger e Instagram), la cuenta de TikTok y el embudo. Un agente puede
+  // tener varios. El principal (`isDefault`) contesta en lo que no tiene agente.
+  // (`agent_configs.channelId` quedó en la base sin uso: ver la migración
+  // 20261219120000_channel_bot.)
 
   // ── Automatización ─────────────────────────────────────────
   autopilotByDefault   Boolean @default(false) // conversaciones nuevas arrancan en AUTOPILOT
@@ -1482,7 +1484,7 @@ model AgentConfig {
   updatedAt DateTime @updatedAt
 
   org       Organization        @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  channel   WhatsappConnection? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  channels  WhatsappConnection[]
   messengerPages MetaPage[] @relation("MetaPageMessengerBot")
   instagramPages MetaPage[] @relation("MetaPageInstagramBot")
   tiktokAccounts TikTokAccount[] @relation("TikTokAccountBot")
@@ -1792,6 +1794,9 @@ model WhatsappConnection {
   // Fuente con la que entran sus contactos. Null = la automática «WhatsApp»
   // (los que llegan desde un anuncio van siempre a la de anuncios).
   sourceId           String?
+  // Agente de IA que atiende este número. Null = el principal de la empresa.
+  // Un agente puede atender varios números.
+  botId              String?
   // Conversiones de anuncios (Conversions API de Meta): activadas y dataset de su WABA.
   capiEnabled        Boolean   @default(false)
   capiDatasetId      String?
@@ -1799,7 +1804,7 @@ model WhatsappConnection {
   updatedAt          DateTime  @updatedAt
 
   conversations Conversation[]
-  bot           AgentConfig?
+  bot           AgentConfig?   @relation(fields: [botId], references: [id], onDelete: SetNull)
   flows         Flow[]
   campaigns     Campaign[]
 
@@ -1810,6 +1815,7 @@ model WhatsappConnection {
 
   @@index([isActive])
   @@index([orgId])
+  @@index([botId])
   @@map("whatsapp_connections")
 }
 

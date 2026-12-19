@@ -36,7 +36,8 @@
     "test:uploadmiddleware": "tsx --test test/upload-middleware.test.ts",
     "test:realtime": "tsx --test test/realtime-retry.test.ts",
     "test:composer": "tsx --test test/composer-menu.test.ts",
-    "test:snow": "tsx --test test/snow.test.ts"
+    "test:snow": "tsx --test test/snow.test.ts",
+    "test:botattends": "tsx --test test/bot-attends.test.ts"
   },
   "dependencies": {
     "@crm/shared": "*",

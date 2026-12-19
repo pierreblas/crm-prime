@@ -157,7 +157,6 @@ export function AgentSetupWizard({
         maxIterations: bot?.maxIterations ?? 6,
         monthlyTokenBudget: bot?.monthlyTokenBudget ?? 0,
         isActive: true,
-        channelId: bot?.channelId ?? null,
         autopilotByDefault: a.autopilot,
         replyDelaySec: bot?.replyDelaySec ?? 4,
         splitReplies: bot?.splitReplies ?? true,

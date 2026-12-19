@@ -10,8 +10,10 @@ import {
   keywordActions,
   weekday,
   type AgentToolInfo,
-  type BotChannelRef,
+  type BotAttends,
   type BotDto,
+  type BotTargets,
+  EMPTY_BOT_ATTENDS,
   type BotsResponse,
   type BusinessHours,
   type CreateBotInput,
@@ -38,6 +40,8 @@ import { CONDITION_FIELD_BY, OP_LABEL, ruleSummary } from "@/features/flows/flow
 import { field, input, label as lbl, primaryBtn, ghostBtn } from "./styles";
 import { smBtn } from "@/components/ui";
 import { PromptAssistant } from "./PromptAssistant";
+import { WhereAnswers } from "./WhereAnswers";
+import { attendsText, changedAttends, sortedAttends } from "./attends";
 import { PromptOverlay, PromptStatusLine } from "./PromptOverlay";
 import { useTextHistory } from "./useTextHistory";
 import { BUILTIN_VARS, productDataFields, type PromptVar } from "./promptMarks";
@@ -84,7 +88,8 @@ type Form = {
   maxIterations: number;
   monthlyTokenBudget: number;
   isActive: boolean;
-  channelId: string | null;
+  /** Dónde contesta: los sitios marcados, por tipo. */
+  attends: BotAttends;
   /** «Todos los números sin agente propio» en uno que aún no es el principal: al guardar, pasa a serlo. */
   makeDefault: boolean;
   escalateOnNegativeSentiment: boolean;
@@ -134,54 +139,6 @@ function iterationsHint(n: number): string {
   return "Generoso: resuelve casos enredados, pero tarda más y gasta más en cada respuesta.";
 }
 
-/** Valor de «Todos los números sin agente propio» en «Atiende» (el vacío es «Ningún número»). */
-const ATTENDS_ALL = "__all";
-
-/**
- * Debajo de «Atiende», quién contesta de verdad. En WhatsApp, un número sin
- * agente propio lo contesta solo el principal: un agente sin número no
- * contesta a nadie, aunque esté activo (antes la pantalla decía lo contrario).
- */
-function AttendsNote({
-  isPrincipal,
-  channelId,
-  makeDefault,
-  principalName,
-}: {
-  isPrincipal: boolean;
-  channelId: string | null;
-  makeDefault: boolean;
-  principalName: string | null;
-}) {
-  const principal = principalName ? `«${principalName}»` : "el agente principal";
-  if (isPrincipal) {
-    return channelId ? (
-      <p className="agent-essentials__hint" data-agent-attends-note="principal-number">
-        Es el agente principal: además de este número, contesta en los que no tienen un agente propio. Para cambiarlo, elige «Todos los números sin
-        agente propio» en otro agente.
-      </p>
-    ) : null;
-  }
-  if (makeDefault) {
-    return (
-      <p className="agent-essentials__hint" data-agent-attends-note="becomes-principal">
-        Al guardar, pasa a ser el agente principal: contestará en los números que no tienen un agente propio, en lugar de {principal}.
-      </p>
-    );
-  }
-  if (channelId) return null;
-  return (
-    <div className="agent-callout is-warn agent-attends-warn" data-agent-attends-note="none">
-      <NavIcon name="alert" size={16} />
-      <span>
-        <strong>No contesta en WhatsApp.</strong> Los números sin agente propio los contesta {principal}, el agente principal. Este agente solo
-        responde en los embudos, páginas de Facebook o cuentas de TikTok donde lo elijas, y en «Probar conversación». Para que conteste, elige un
-        número o «Todos los números sin agente propio».
-      </span>
-    </div>
-  );
-}
-
 function defaultHours(): BusinessHours {
   return {
     timezone: "America/Lima",
@@ -210,7 +167,7 @@ function toForm(bot: BotDto | null): Form {
       maxIterations: 6,
       monthlyTokenBudget: 0,
       isActive: true,
-      channelId: null,
+      attends: EMPTY_BOT_ATTENDS,
       makeDefault: false,
       escalateOnNegativeSentiment: true,
       handoffOnMedia: false,
@@ -237,7 +194,7 @@ function toForm(bot: BotDto | null): Form {
     maxIterations: bot.maxIterations,
     monthlyTokenBudget: bot.monthlyTokenBudget,
     isActive: bot.isActive,
-    channelId: bot.channelId,
+    attends: sortedAttends(bot.attends),
     makeDefault: false,
     escalateOnNegativeSentiment: bot.escalationRules.escalateOnNegativeSentiment ?? false,
     handoffOnMedia: bot.escalationRules.onMedia ?? false,
@@ -256,7 +213,7 @@ function toForm(bot: BotDto | null): Form {
   };
 }
 
-type Tab = "dice" | "hace" | "cuando" | "persona" | "gasto";
+type Tab = "dice" | "hace" | "donde" | "cuando" | "persona" | "gasto";
 
 /** Límites del backend, para avisar antes de enviar. */
 const MAX_TEXT = 2000;
@@ -271,6 +228,7 @@ const FIELD_LABELS: [RegExp, (m: RegExpMatchArray) => string, Tab][] = [
   [/^name$/, () => "Nombre", "dice"],
   [/^systemPrompt$/, () => "Cómo debe atender", "dice"],
   [/^enabledTools/, () => "Qué puede hacer", "hace"],
+  [/^attends/, () => "Dónde contesta", "donde"],
   [/^welcomeMessage$/, () => "Saludo automático", "cuando"],
   [/^replyDelaySec$/, () => "Antes de responder", "cuando"],
   [/^businessHours\.outOfHoursMessage$/, () => "Mensaje fuera de horario", "cuando"],
@@ -316,6 +274,7 @@ function Counter({ value, max }: { value: string; max: number }) {
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "dice", label: "Qué dice", icon: "message" },
   { id: "hace", label: "Qué puede hacer", icon: "bolt" },
+  { id: "donde", label: "Dónde contesta", icon: "globe" },
   { id: "cuando", label: "Cuándo responde", icon: "clock" },
   { id: "persona", label: "Cuándo te pasa el chat", icon: "user" },
   { id: "gasto", label: "Modelo y gasto", icon: "settings" },
@@ -324,7 +283,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 export function BotEditor({
   bot,
   availableTools,
-  channels,
+  targets,
   principalName,
   onSaved,
   onCancel,
@@ -334,8 +293,9 @@ export function BotEditor({
 }: {
   bot: BotDto | null; // null = crear nuevo
   availableTools: AgentToolInfo[];
-  channels: BotChannelRef[];
-  /** El agente principal de la empresa: el que contesta en los números sin agente propio. */
+  /** Todos los sitios donde se puede poner un agente, con el que tienen hoy. */
+  targets: BotTargets;
+  /** El agente principal de la empresa: el que contesta en todo lo que no tiene agente propio. */
   principalName?: string | null;
   onSaved: (b: BotDto) => void;
   onCancel: () => void;
@@ -359,8 +319,9 @@ export function BotEditor({
   const [saved, setSaved] = useState<Form>(() => toForm(bot));
   const [justSaved, setJustSaved] = useState(false);
   const isNew = !bot;
-  // El principal contesta en los números que no tienen un agente propio (y en el suyo, si tiene).
+  // El principal contesta en todo lo que no tiene un agente propio (y en lo que tenga marcado).
   const isPrincipal = !!bot?.isDefault;
+  const where = attendsText({ attends: form.attends, targets, principal: isPrincipal || form.makeDefault });
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   // Con qué responde de verdad este agente: la IA de Driony (modelo fijo, «Rápido»),
   // su modelo, o, si falta la clave de ese proveedor, la otra clave con el modelo
@@ -419,7 +380,9 @@ export function BotEditor({
         maxIterations: Number(form.maxIterations),
         monthlyTokenBudget: Number(form.monthlyTokenBudget),
         isActive: form.isActive,
-        channelId: form.channelId,
+        // Solo los tipos que se tocaron: lo demás no se manda, para no pisar lo
+        // que se haya cambiado desde Ajustes mientras esta ficha estaba abierta.
+        attends: isNew ? form.attends : changedAttends(saved.attends, form.attends),
         // Solo cuando pasa a ser el principal: el que ya lo es no manda nada.
         ...(form.makeDefault && !isPrincipal ? { isDefault: true } : {}),
         autopilotByDefault: form.autopilotByDefault,
@@ -462,6 +425,10 @@ export function BotEditor({
           : d,
       );
       queryClient.invalidateQueries({ queryKey: ["bots"] });
+      // Lo mismo se ve en Ajustes: los números, las páginas, TikTok y los embudos.
+      for (const key of ["wa-channels", "meta-pages", "tiktok-accounts", "pipeline"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
       onSaved(b);
     },
     onError: (e) => {
@@ -547,25 +514,17 @@ export function BotEditor({
         </label>
 
         <div className="agent-essentials__item">
-          <span className="agent-essentials__label">Atiende</span>
-          <select
-            className="field field-sm"
-            value={form.channelId ?? (isPrincipal || form.makeDefault ? ATTENDS_ALL : "")}
-            onChange={(e) => {
-              const v = e.target.value;
-              setForm((f) => ({ ...f, channelId: v === ATTENDS_ALL || !v ? null : v, makeDefault: v === ATTENDS_ALL && !isPrincipal }));
-            }}
+          <span className="agent-essentials__label">Dónde contesta</span>
+          <button
+            type="button"
+            className={`agent-where-chip${where.none ? " is-none" : ""}`}
+            onClick={() => setTab("donde")}
+            title="Ver y cambiar dónde contesta"
             data-agent-attends
           >
-            <option value={ATTENDS_ALL}>Todos los números sin agente propio</option>
-            {channels.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label ?? c.displayPhoneNumber ?? c.id}
-              </option>
-            ))}
-            {/* El principal no se queda sin números: se cambia eligiendo «Todos» en otro. */}
-            {!isPrincipal && <option value="">Ningún número</option>}
-          </select>
+            <span>{where.text}</span>
+            <NavIcon name="chevron-right" size={13} />
+          </button>
         </div>
 
         <div className="agent-essentials__item">
@@ -585,7 +544,18 @@ export function BotEditor({
           ? "Responde a tus clientes sin esperar a nadie. Tu equipo puede tomar el control de cualquier chat cuando quiera."
           : "Redacta cada respuesta y espera a que alguien de tu equipo la revise y la envíe. Ideal mientras lo pruebas."}
       </p>
-      <AttendsNote isPrincipal={isPrincipal} channelId={form.channelId} makeDefault={form.makeDefault} principalName={principalName ?? null} />
+      {where.none && tab !== "donde" && (
+        <div className="agent-callout is-warn agent-attends-warn" data-agent-attends-note="none">
+          <NavIcon name="alert" size={16} />
+          <span>
+            <strong>No contesta en ningún canal.</strong> Lo que no tiene un agente propio lo contesta{" "}
+            {principalName ? `«${principalName}»` : "el agente principal"}. Este agente solo responde en «Probar conversación».
+          </span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab("donde")}>
+            Elegir dónde contesta
+          </button>
+        </div>
+      )}
 
       <nav className="agent-tabs" role="tablist">
         {TABS.map((t) => (
@@ -734,6 +704,21 @@ export function BotEditor({
         )}
 
         {/* ── Cuándo responde ── */}
+        {/* ── Dónde contesta ── */}
+        {tab === "donde" && (
+          <WhereAnswers
+            botId={bot?.id ?? null}
+            isActive={form.isActive}
+            isPrincipal={isPrincipal}
+            makeDefault={form.makeDefault}
+            principalName={principalName ?? null}
+            attends={form.attends}
+            targets={targets}
+            onAttends={(next) => set("attends", next)}
+            onMakeDefault={(v) => set("makeDefault", v)}
+          />
+        )}
+
         {tab === "cuando" && (
           <>
             <Card

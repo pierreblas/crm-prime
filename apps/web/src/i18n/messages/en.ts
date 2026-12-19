@@ -85,7 +85,7 @@ export const en = {
     pipeline: { title: "Pipeline", subtitle: "Sales funnel and deals" },
     products: { title: "Products", subtitle: "Product and service catalog" },
     agenda: { title: "Schedule", subtitle: "Team appointments, including the ones the AI books" },
-    agents: { title: "AI agents", subtitle: "They reply for you on WhatsApp" },
+    agents: { title: "AI agents", subtitle: "They reply for you on your channels" },
     flows: { title: "Flows", subtitle: "Automate conversations step by step" },
     broadcasts: { title: "Broadcasts", subtitle: "Bulk sends to your contacts" },
     templates: { title: "WhatsApp templates", subtitle: "Meta templates and plain messages for quick replies" },

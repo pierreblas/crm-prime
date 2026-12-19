@@ -371,7 +371,11 @@ export class AdminCopilotTools {
           enabledTools: true,
           monthlyTokenBudget: true,
           systemPrompt: true,
-          channel: { select: { displayPhoneNumber: true, label: true } },
+          // Dónde contesta: lo que tiene asignado y está en uso.
+          channels: { where: { isActive: true }, select: { displayPhoneNumber: true, label: true } },
+          messengerPages: { where: { isActive: true, messengerEnabled: true }, select: { name: true } },
+          instagramPages: { where: { isActive: true, instagramEnabled: true }, select: { name: true, instagramUsername: true } },
+          tiktokAccounts: { where: { isActive: true }, select: { username: true, displayName: true } },
           pipelines: { select: { name: true } },
         },
       }),
@@ -415,12 +419,20 @@ export class AdminCopilotTools {
         nombre: a.name,
         activo: a.isActive,
         principal: a.isDefault,
-        // En WhatsApp, los números sin agente propio los contesta solo el principal.
-        numero: a.channel
-          ? (a.channel.label ?? a.channel.displayPhoneNumber)
-          : a.isDefault
-            ? "todos los números sin agente propio"
-            : "ninguno: no contesta en WhatsApp (solo en los embudos donde se elija y en las pruebas)",
+        // Quién contesta un chat: el agente del embudo de su oportunidad abierta; si no,
+        // el del canal por el que escribe; si no, el principal.
+        dondeContesta: {
+          whatsapp: a.channels.map((c) => c.label ?? c.displayPhoneNumber),
+          messenger: a.messengerPages.map((p) => p.name),
+          instagram: a.instagramPages.map((p) => (p.instagramUsername ? `@${p.instagramUsername}` : p.name)),
+          tiktok: a.tiktokAccounts.map((t) => (t.username ? `@${t.username}` : t.displayName)),
+          ademas: a.isDefault
+            ? "todo lo que no tiene un agente propio (es el principal)"
+            : a.channels.length + a.messengerPages.length + a.instagramPages.length + a.tiktokAccounts.length + a.pipelines.length === 0
+              ? "ningún sitio: solo en «Probar conversación»"
+              : null,
+        },
+        // Mandan sobre el canal: si la oportunidad abierta del cliente está en uno de estos, contesta este agente.
         embudos: a.pipelines.map((p) => p.name),
         modelo: a.model,
         modeloEnUso: modelInUse(a.model),

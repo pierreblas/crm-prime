@@ -4873,6 +4873,38 @@ code {
 .agent-callout.is-warn { border-color: rgb(var(--amber-rgb) / 0.4); background: var(--warning-soft); }
 /* «No contesta en WhatsApp», pegado a la línea de «Atiende». */
 .agent-attends-warn { margin: -6px 0 14px; }
+/* «Dónde contesta» del agente: el resumen de arriba y la pestaña. */
+.agent-where-chip { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 340px; padding: 6px 10px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--panel); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.agent-where-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-where-chip > svg { flex-shrink: 0; color: var(--muted); }
+.agent-where-chip:hover { border-color: var(--accent-edge); filter: none; }
+.agent-where-chip.is-none { border-color: rgb(var(--amber-rgb) / 0.5); color: var(--warning); }
+.agent-where__modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.agent-where__mode { position: relative; display: grid; gap: 4px; align-content: start; padding: 12px 14px 12px 40px; border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
+.agent-where__mode > input { position: absolute; left: 14px; top: 15px; margin: 0; accent-color: var(--accent); }
+.agent-where__mode strong { font-size: 14px; }
+.agent-where__mode span { font-size: 13px; color: var(--muted); line-height: 1.45; }
+.agent-where__mode.is-on { border-color: var(--accent-edge); background: var(--accent-soft); }
+.agent-where__mode.is-off { cursor: not-allowed; opacity: 0.6; }
+.agent-where__groups { display: grid; gap: 14px; }
+.agent-where__kind { display: flex; align-items: center; gap: 7px; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.agent-where__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.agent-where__row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
+.agent-where__row > input { flex-shrink: 0; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.agent-where__row:hover { border-color: var(--accent-edge); }
+.agent-where__row.is-on { border-color: var(--accent-edge); background: var(--accent-soft); }
+.agent-where__name { min-width: 0; font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.agent-where__state { margin-left: auto; font-size: 12.5px; color: var(--muted); text-align: right; }
+.agent-where__state.is-warn { color: var(--warning); }
+.agent-where__state.is-on { color: var(--accent-text); }
+.agent-where__rules ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; }
+.agent-where__now { margin: 4px 0 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); font-size: 13.5px; line-height: 1.5; }
+.agent-where__now.is-none { background: var(--warning-soft); }
+@media (max-width: 560px) {
+  .agent-where__row { flex-wrap: wrap; }
+  .agent-where__state { flex-basis: 100%; margin-left: 26px; text-align: left; }
+  .agent-where-chip { max-width: 100%; }
+}
 /* Campo «Archivo» de un producto: el archivo (o el enlace) y sus acciones. */
 .pf-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pf-file > input[type="url"] { flex: 1 1 220px; min-width: 0; }

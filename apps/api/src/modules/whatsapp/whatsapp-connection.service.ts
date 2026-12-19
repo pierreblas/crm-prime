@@ -195,8 +195,8 @@ export class WhatsappConnectionService {
 
   /**
    * Configuración del número desde su ficha: alias, embudo de entrada y agente
-   * de IA. El agente se ata al número (y se suelta del que tuviera): un bot
-   * atiende un solo número, y un número lo atiende un solo bot.
+   * de IA. Un número lo atiende un solo agente; un agente puede atender varios
+   * números (lo mismo que se elige en el agente, en «Dónde contesta»).
    */
   async updateChannel(id: string, input: UpdateChannelInput): Promise<WhatsappChannel[]> {
     const existing = await this.prisma.whatsappConnection.findUnique({ where: { id } });
@@ -209,22 +209,19 @@ export class WhatsappConnectionService {
       const s = await this.prisma.source.findUnique({ where: { id: input.sourceId }, select: { id: true } });
       if (!s) throw new BadRequestException("Fuente no encontrada");
     }
+    if (input.botId) {
+      const bot = await this.prisma.agentConfig.findUnique({ where: { id: input.botId }, select: { id: true } });
+      if (!bot) throw new BadRequestException("Agente no encontrado");
+    }
     await this.prisma.whatsappConnection.update({
       where: { id },
       data: {
         ...(input.label !== undefined ? { label: input.label?.trim() || null } : {}),
         ...(input.pipelineId !== undefined ? { pipelineId: input.pipelineId } : {}),
         ...(input.sourceId !== undefined ? { sourceId: input.sourceId } : {}),
+        ...(input.botId !== undefined ? { botId: input.botId || null } : {}),
       },
     });
-    if (input.botId !== undefined) {
-      await this.prisma.agentConfig.updateMany({ where: { channelId: id }, data: { channelId: null } });
-      if (input.botId) {
-        const bot = await this.prisma.agentConfig.findUnique({ where: { id: input.botId }, select: { id: true } });
-        if (!bot) throw new BadRequestException("Agente no encontrado");
-        await this.prisma.agentConfig.update({ where: { id: bot.id }, data: { channelId: id } });
-      }
-    }
     return this.listChannels();
   }
 

@@ -65,6 +65,8 @@ export function MetaMessagingSettings({ kind, hub = false }: { kind: MetaMessagi
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["meta-pages"] });
     queryClient.invalidateQueries({ queryKey: ["conversations"] });
+    // «Dónde contesta» del agente muestra lo mismo.
+    queryClient.invalidateQueries({ queryKey: ["bots"] });
   };
 
   // SDK de Facebook (el mismo que usan WhatsApp y los formularios). En SaaS no: ver `hub`.

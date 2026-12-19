@@ -26,6 +26,7 @@ export function TikTokSettings({ hub = false }: { hub?: boolean }) {
   const { data, isPending } = useQuery({ queryKey: ["tiktok-accounts"], queryFn: fetchTikTokAccounts });
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["tiktok-accounts"] });
+    queryClient.invalidateQueries({ queryKey: ["bots"] });
     queryClient.invalidateQueries({ queryKey: ["sources"] });
     queryClient.invalidateQueries({ queryKey: ["conversations"] });
   };

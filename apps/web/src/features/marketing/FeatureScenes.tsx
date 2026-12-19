@@ -241,7 +241,7 @@ function Bandeja() {
 function Agente() {
   const ask = "¿Cuánto cuesta el depa de 2 dormitorios?";
   return (
-    <Shell active="Agentes IA" title="Agentes IA" sub="Responden por ti en WhatsApp">
+    <Shell active="Agentes IA" title="Agentes IA" sub="Responden por ti en tus canales">
       <section className="fs-pad" style={box(19, 5.6, 53, 64.4)}>
         <p className="fs-h1">
           Agentes
@@ -256,7 +256,7 @@ function Agente() {
           </b>
           <span>Responde sola con tu catálogo y tu agenda</span>
           <span className="fs-tags">
-            <span className="fs-tag">Todos los números</span>
+            <span className="fs-tag">WhatsApp Ventas</span>
             <span className="fs-tag">Principal</span>
           </span>
         </div>

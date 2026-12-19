@@ -383,6 +383,44 @@ export const botChannelRefSchema = z.object({
 });
 export type BotChannelRef = z.infer<typeof botChannelRefSchema>;
 
+// ── Dónde contesta un agente ─────────────────────────────────
+// Cada sitio guarda su agente: el número de WhatsApp, la página (Messenger e
+// Instagram, cada uno el suyo), la cuenta de TikTok y el embudo. Quién
+// contesta un chat: 1) el agente del embudo donde está la oportunidad abierta
+// del cliente; 2) si no, el del canal por el que escribe; 3) si no, el principal.
+export const BOT_TARGET_KINDS = ["whatsapp", "messenger", "instagram", "tiktok", "pipelines"] as const;
+export type BotTargetKind = (typeof BOT_TARGET_KINDS)[number];
+
+/** Un sitio donde puede contestar un agente, con el agente que tiene hoy. */
+export const botTargetSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  bot: z.object({ id: z.string(), name: z.string() }).nullable(),
+});
+export type BotTarget = z.infer<typeof botTargetSchema>;
+
+/** Los sitios en uso de la empresa, por tipo. */
+export const botTargetsSchema = z.object({
+  whatsapp: z.array(botTargetSchema),
+  messenger: z.array(botTargetSchema),
+  instagram: z.array(botTargetSchema),
+  tiktok: z.array(botTargetSchema),
+  pipelines: z.array(botTargetSchema),
+});
+export type BotTargets = z.infer<typeof botTargetsSchema>;
+
+const targetIds = z.array(z.string().min(1).max(64)).max(200);
+/** Lo que un agente tiene asignado: los ids de cada tipo. */
+export const botAttendsSchema = z.object({
+  whatsapp: targetIds,
+  messenger: targetIds,
+  instagram: targetIds,
+  tiktok: targetIds,
+  pipelines: targetIds,
+});
+export type BotAttends = z.infer<typeof botAttendsSchema>;
+export const EMPTY_BOT_ATTENDS: BotAttends = { whatsapp: [], messenger: [], instagram: [], tiktok: [], pipelines: [] };
+
 // Bot completo que devuelve la API.
 export const botSchema = z.object({
   id: z.string(),
@@ -399,8 +437,8 @@ export const botSchema = z.object({
   tokensThisMonth: z.number(),
   isDefault: z.boolean(),
   isActive: z.boolean(),
-  channelId: z.string().nullable(),
-  channel: botChannelRefSchema.nullable(),
+  /** Dónde contesta por tener el sitio asignado (el principal, además, en todo lo que no tiene agente). */
+  attends: botAttendsSchema,
   // Automatización
   autopilotByDefault: z.boolean(),
   /** Segundos de espera desde el último mensaje del cliente antes de responder (0 = al instante). */
@@ -421,6 +459,8 @@ export const botsResponseSchema = z.object({
   bots: z.array(botSchema),
   availableTools: z.array(agentToolInfoSchema),
   channels: z.array(botChannelRefSchema),
+  /** Todos los sitios donde se puede poner un agente, con el que tienen hoy. */
+  targets: botTargetsSchema,
 });
 export type BotsResponse = z.infer<typeof botsResponseSchema>;
 
@@ -435,10 +475,15 @@ const botFields = {
   escalationRules: escalationRulesSchema,
   monthlyTokenBudget: z.number().int().min(0),
   isActive: z.boolean(),
-  channelId: z.string().nullable(),
   /**
-   * `true`: pasa a ser el agente principal, el que contesta en los números sin
-   * agente propio («Todos los números sin agente propio» en «Atiende»); el
+   * Dónde contesta. De cada tipo que llega, la lista es completa: lo que trae
+   * se le asigna (quitándoselo a quien lo tuviera) y lo suyo que ya no viene
+   * se suelta. Un tipo que no llega no se toca.
+   */
+  attends: botAttendsSchema.partial(),
+  /**
+   * `true`: pasa a ser el agente principal, el que contesta en todo lo que no
+   * tiene un agente propio («Agente principal» en «Dónde contesta»); el
    * anterior deja de serlo. `false` no le quita el puesto al principal: para
    * eso se elige otro.
    */
@@ -466,7 +511,7 @@ export const createBotSchema = z.object({
   escalationRules: botFields.escalationRules.default({}),
   monthlyTokenBudget: botFields.monthlyTokenBudget.default(0),
   isActive: botFields.isActive.default(true),
-  channelId: botFields.channelId.default(null),
+  attends: botFields.attends.optional(),
   isDefault: botFields.isDefault.optional(),
   autopilotByDefault: botFields.autopilotByDefault.default(false),
   replyDelaySec: botFields.replyDelaySec.default(4),
@@ -491,7 +536,7 @@ export const updateBotSchema = z.object({
   escalationRules: botFields.escalationRules.optional(),
   monthlyTokenBudget: botFields.monthlyTokenBudget.optional(),
   isActive: botFields.isActive.optional(),
-  channelId: botFields.channelId.optional(),
+  attends: botFields.attends.optional(),
   isDefault: botFields.isDefault.optional(),
   autopilotByDefault: botFields.autopilotByDefault.optional(),
   replyDelaySec: botFields.replyDelaySec.optional(),

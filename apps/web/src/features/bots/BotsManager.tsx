@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirmDialog } from "@/lib/confirm";
-import { formatTokens, aiQuotaLevel, type BotDto } from "@crm/shared";
+import { formatTokens, aiQuotaLevel, type BotDto, type BotTargets } from "@crm/shared";
+import { ownSummary } from "./attends";
 import { deleteBot, fetchBots, fetchChatReviews, fetchKnowledge, fetchMe } from "@/lib/bff";
 import { KnowledgeManager } from "@/features/knowledge/KnowledgeManager";
 import { BotEditor } from "./BotEditor";
@@ -173,6 +174,7 @@ export function BotsManager() {
             <BotCard
               key={b.id}
               bot={b}
+              targets={data?.targets}
               active={sel.kind === "edit" && sel.id === b.id}
               onClick={() => select({ kind: "edit", id: b.id })}
             />
@@ -228,7 +230,7 @@ export function BotsManager() {
             <BotEditor
               bot={null}
               availableTools={data.availableTools}
-              channels={data.channels}
+              targets={data.targets}
               principalName={bots.find((b) => b.isDefault)?.name ?? null}
               onSaved={(b) => {
                 dirtyRef.current = false;
@@ -246,7 +248,7 @@ export function BotsManager() {
             <div style={detailHead}>
               <h2 style={detailTitle}>{selectedBot.name}</h2>
               {selectedBot.isDefault && (
-                <span style={badge("#3f5b6b")} title="Contesta en los números que no tienen un agente propio. Para cambiarlo, elige «Todos los números sin agente propio» en otro agente.">
+                <span style={badge("#3f5b6b")} title="Contesta en todo lo que no tiene un agente propio. Para cambiarlo, elige «Agente principal» en otro agente, en «Dónde contesta».">
                   Principal
                 </span>
               )}
@@ -279,7 +281,7 @@ export function BotsManager() {
               key={`${selectedBot.id}:${promptRev}`}
               bot={selectedBot}
               availableTools={data.availableTools}
-              channels={data.channels}
+              targets={data.targets}
               principalName={bots.find((b) => b.isDefault)?.name ?? null}
               onSaved={() => queryClient.invalidateQueries({ queryKey: ["bots"] })}
               onCancel={() => setSel({ kind: "none" })}
@@ -383,15 +385,20 @@ function KnowledgeCard({ active, onClick }: { active: boolean; onClick: () => vo
 
 function BotCard({
   bot,
+  targets,
   active,
   onClick,
 }: {
   bot: BotDto;
+  /** Los sitios de la empresa: para decir dónde contesta este agente. */
+  targets: BotTargets | undefined;
   active: boolean;
   onClick: () => void;
 }) {
+  // Lo que tiene marcado. El principal cubre además lo que no tiene agente (lo dice su etiqueta).
+  const own = targets ? ownSummary(bot.attends, targets) : [];
   return (
-    <button onClick={onClick} style={card(active)}>
+    <button onClick={onClick} style={card(active)} data-agent-card={bot.id}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <span style={dot(bot.isActive ? "var(--accent)" : "var(--muted)")} />
         <strong style={{ fontSize: 14 }}>{bot.name}</strong>
@@ -404,17 +411,19 @@ function BotCard({
             : "Te sugiere respuestas"}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-        {/* Quién contesta de verdad: sin número, solo el principal cubre los demás números. */}
-        <span
-          style={badge(bot.channel ? "rgba(11, 108, 216, 0.32)" : "var(--surface-3)")}
-          title={!bot.channel && !bot.isDefault ? "No contesta en WhatsApp: solo en los embudos donde lo elijas y en las pruebas" : undefined}
-          data-agent-card-attends
-        >
-          <NavIcon name="phone" size={10} />
-          {bot.channel ? bot.channel.label ?? bot.channel.displayPhoneNumber : bot.isDefault ? "Todos los números" : "Sin número"}
-        </span>
+        {/* Dónde contesta de verdad: lo marcado; el principal, además, lo que no tiene agente propio. */}
+        {own.map((text) => (
+          <span key={text} style={badge("rgba(11, 108, 216, 0.32)")} data-agent-card-attends>
+            {text}
+          </span>
+        ))}
+        {own.length === 0 && !bot.isDefault && (
+          <span style={badge("var(--surface-3)")} title="No tiene ningún canal ni embudo: solo responde en «Probar conversación»" data-agent-card-attends="none">
+            Sin canal
+          </span>
+        )}
         {bot.isDefault && (
-          <span style={badge("#3f5b6b")} title="Contesta en los números que no tienen un agente propio">
+          <span style={badge("#3f5b6b")} title="Contesta en todo lo que no tiene un agente propio" data-agent-card-attends="principal">
             Principal
           </span>
         )}

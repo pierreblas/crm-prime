@@ -48,6 +48,7 @@
     "test:agentbuttons": "tsx --test test/agent-buttons.test.ts",
     "test:agentpurchase": "tsx --test test/agent-purchase-value.test.ts",
     "test:botprincipal": "tsx --test test/bot-principal.test.ts",
+    "test:botattends": "tsx --test test/bot-attends.test.ts",
     "test:productfile": "tsx --test test/product-file.test.ts",
     "test:origin": "tsx --test test/origin.test.ts",
     "test:sendfailed": "tsx --test test/send-failed.test.ts",

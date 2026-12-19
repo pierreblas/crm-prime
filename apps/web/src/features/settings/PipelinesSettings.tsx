@@ -44,7 +44,11 @@ export function PipelinesSettings() {
   const bots = botsRes?.bots ?? [];
   const { data: flowsRes } = useQuery({ queryKey: ["flows"], queryFn: fetchFlows });
   const flows = flowsRes?.flows ?? [];
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["pipeline"] });
+  const refresh = () => {
+    // El agente de cada embudo se ve también en «Dónde contesta» del agente.
+    void queryClient.invalidateQueries({ queryKey: ["bots"] });
+    return queryClient.invalidateQueries({ queryKey: ["pipeline"] });
+  };
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");

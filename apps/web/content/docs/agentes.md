@@ -21,15 +21,18 @@ La forma más fácil es **Agentes IA › Con ayuda** (o «Armar mi agente» en P
 Para hacerlo a mano, **Agentes IA › Nuevo**. Arriba, siempre a la vista, están las tres decisiones clave:
 
 - **Activo o pausado**: pausado, no responde a nadie.
-- **Atiende**: dónde contesta en WhatsApp.
-  - **Un número**: contesta en ese número.
-  - **Todos los números sin agente propio**: es el agente **principal**. Solo hay uno: al elegirlo en otro agente, ese pasa a ser el principal y el anterior se queda con su número o sin ninguno. El principal no se puede borrar ni dejar sin números; se cambia eligiendo esta opción en otro agente.
-  - **Ningún número**: no contesta en WhatsApp. Solo responde en los [embudos](/docs/embudos), páginas de Facebook o cuentas de TikTok donde lo elijas, y en **Probar conversación**. El editor te avisa de quién contesta en su lugar.
+- **Dónde contesta**: un resumen de los canales y embudos de este agente. Al pulsarlo se abre la pestaña **Dónde contesta**, con todo junto:
+  - **Agente principal** o **Solo donde yo elija**. El principal contesta en todo lo que no tenga un agente propio: números, páginas y cuentas, también los que conectes después. Solo hay uno: al elegirlo en otro agente, ese pasa a ser el principal y el anterior se queda con lo que tenga marcado. El principal no se puede borrar; se cambia eligiendo «Agente principal» en otro agente.
+  - **Los canales**: tus números de WhatsApp, y las páginas de Messenger, cuentas de Instagram y cuentas de TikTok que tengas conectadas. Un agente puede atender varios números. Cada fila dice quién contesta hoy ahí; si marcas algo que tiene otro agente, te avisa de que se lo quitas (un sitio lo atiende un solo agente).
+  - **Los embudos**: mandan sobre el canal. Si el cliente tiene una oportunidad abierta en un [embudo](/docs/embudos) marcado, contesta este agente, escriba por donde escriba.
+  - Un agente sin nada marcado, y que no es el principal, no contesta en ningún canal: solo en **Probar conversación**. El editor te lo avisa.
 
-  Quién contesta un chat, en orden: el agente del embudo de la oportunidad del cliente, si tiene uno; si no, el del número; si no, el principal. Para comprobarlo en un chat real, pulsa **¿Por qué?** debajo de una respuesta de la IA en la bandeja: arriba sale el agente que la escribió.
+  Quién contesta un chat, en orden: 1) el agente del embudo donde está la oportunidad abierta del cliente; 2) si no, el del canal por el que escribe (el número, la página o la cuenta); 3) si no, el principal. Un agente pausado no contesta: se pasa a la regla siguiente. Para comprobarlo en un chat real, pulsa **¿Por qué?** debajo de una respuesta de la IA en la bandeja: arriba sale el agente que la escribió.
+
+  Lo mismo se puede cambiar desde cada sitio (Ajustes › Canales y Ajustes › Embudos): las dos pantallas muestran siempre lo mismo.
 - **En los chats nuevos**: **Responde solo** (contesta sin esperar a nadie; tu equipo puede tomar el control de cualquier chat) o **Te sugiere** (redacta cada respuesta y espera a que alguien la revise y la envíe). Ver [Bandeja](/docs/bandeja#copilot-y-autopilot).
 
-Debajo, cinco pestañas:
+Debajo, seis pestañas (además de **Dónde contesta**, ya explicada):
 
 - **Qué dice**: el nombre y **cómo debe atender**, lo más importante del agente: qué vendes y a quién, el tono de tu marca, qué no debe hacer y cuándo pasarte el chat. Si todavía tiene las instrucciones genéricas, te lo avisa y el asistente te las redacta.
 - **Qué puede hacer**: lo que puede consultar para responder bien (productos y precios, tu información, la ficha del cliente) y lo que puede hacer en el CRM para ahorrarte trabajo (etiquetar, mover en el embudo, enviar fotos…).
