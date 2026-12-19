@@ -117,6 +117,7 @@
     "test:platformbusiness": "tsx --test test/platform-business.test.ts",
     "test:impldb": "tsx --test test/implementation-db.test.ts",
     "test:mcp": "tsx --test test/mcp.test.ts",
+    "test:mcpsecurity": "tsx --test test/mcp-security.test.ts",
     "test:errors": "tsx --test test/error-messages.test.ts",
     "test:apikeyguard": "tsx --test test/api-key-guard.test.ts",
     "test:devshortcuts": "tsx --test test/dev-shortcuts.test.ts",

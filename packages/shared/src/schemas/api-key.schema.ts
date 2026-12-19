@@ -63,6 +63,14 @@ export const assistantReadScopes: ApiScope[] = [
   "products:read",
 ];
 
+/**
+ * En cuántos días caduca una clave nueva, si se quiere que caduque. Una clave
+ * pegada en un asistente y olvidada es un secreto que vale para siempre: con
+ * fecha, deja de valer sola.
+ */
+export const apiKeyExpiryDays = [30, 90, 365] as const;
+export type ApiKeyExpiryDays = (typeof apiKeyExpiryDays)[number];
+
 // La clave NUNCA se devuelve entera salvo al crearla: solo su prefijo.
 export const apiKeySchema = z.object({
   id: z.string(),
@@ -72,6 +80,8 @@ export const apiKeySchema = z.object({
   lastUsedAt: z.string().nullable(),
   useCount: z.number(),
   revokedAt: z.string().nullable(),
+  /** Hasta cuándo vale; null = no caduca. */
+  expiresAt: z.string().nullable(),
   createdByName: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -80,6 +90,11 @@ export type ApiKeyDto = z.infer<typeof apiKeySchema>;
 export const createApiKeySchema = z.object({
   name: z.string().min(1, "Ponle un nombre").max(80),
   scopes: z.array(z.enum(apiScopes)).min(1, "Elige al menos un permiso"),
+  /** Días hasta que caduque; sin indicar (o null), no caduca. */
+  expiresInDays: z
+    .union([z.literal(30), z.literal(90), z.literal(365)])
+    .nullable()
+    .optional(),
 });
 export type CreateApiKeyInput = z.infer<typeof createApiKeySchema>;
 
@@ -95,3 +110,35 @@ export const updateApiKeySchema = z.object({
   scopes: z.array(z.enum(apiScopes)).min(1).optional(),
 });
 export type UpdateApiKeyInput = z.infer<typeof updateApiKeySchema>;
+
+// ── Actividad de una clave (servidor MCP) ────────────────────
+/** Una llamada de un asistente: qué herramienta, si cambió algo y cómo salió. Sin el texto de ningún chat. */
+export const apiKeyActivityItemSchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  /** La herramienta, por su nombre técnico y como la ve la persona. */
+  tool: z.string(),
+  title: z.string(),
+  /** Cambió datos (crear o editar), no solo leyó. */
+  write: z.boolean(),
+  ok: z.boolean(),
+  error: z.string().nullable(),
+  /** Con qué se llamó, en corto: «buscar "ana"», «→ Ganado». */
+  detail: z.string().nullable(),
+  /** El asistente que llamó, como se presenta. */
+  client: z.string().nullable(),
+  ms: z.number(),
+});
+export type ApiKeyActivityItem = z.infer<typeof apiKeyActivityItemSchema>;
+
+export const apiKeyActivitySchema = z.object({
+  items: z.array(apiKeyActivityItemSchema),
+  /** Últimos 7 días. */
+  week: z.object({ calls: z.number(), writes: z.number(), failed: z.number() }),
+  /** Cuántos días se guarda el registro. */
+  keptDays: z.number(),
+});
+export type ApiKeyActivity = z.infer<typeof apiKeyActivitySchema>;
+
+/** Días que se conserva el registro de actividad de una clave. */
+export const API_KEY_ACTIVITY_DAYS = 90;

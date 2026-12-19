@@ -9,13 +9,16 @@ import {
   apiScopeLabels,
   apiScopes,
   assistantReadScopes,
+  apiKeyExpiryDays,
   type ApiKeyDto,
+  type ApiKeyExpiryDays,
   type ApiScope,
   type CreatedApiKey,
 } from "@crm/shared";
 import {
   createApiKey,
   deleteApiKey,
+  fetchApiKeyActivity,
   fetchApiKeys,
   revokeApiKey,
 } from "@/lib/bff";
@@ -219,7 +222,7 @@ function NewKeyBanner({
         Guardamos solo un hash. Si la pierdes, tendrás que crear otra.
       </p>
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <code style={secretBox}>{created.secret}</code>
+        <code style={secretBox} data-api-key-secret>{created.secret}</code>
         <button onClick={copy} style={primaryBtn}>
           {copied ? "Copiada" : "Copiar"}
         </button>
@@ -275,10 +278,12 @@ function NewKeyForm({
 }) {
   const [name, setName] = useState(preset.name);
   const [scopes, setScopes] = useState<ApiScope[]>(preset.scopes);
+  // Días hasta que caduque; null = no caduca (como hasta ahora).
+  const [expiresInDays, setExpiresInDays] = useState<ApiKeyExpiryDays | null>(null);
   const forAssistant = preset === ASSISTANT_PRESET;
 
   const create = useMutation({
-    mutationFn: () => createApiKey({ name: name.trim(), scopes }),
+    mutationFn: () => createApiKey({ name: name.trim(), scopes, expiresInDays }),
     onSuccess: onCreated,
     onError: (e) => toast.error((e as Error).message),
   });
@@ -325,6 +330,29 @@ function NewKeyForm({
         ))}
       </div>
 
+      <label style={{ ...label, marginTop: 14 }} htmlFor="api-key-expiry">
+        Caducidad
+      </label>
+      <select
+        id="api-key-expiry"
+        className="field"
+        style={{ maxWidth: 260 }}
+        value={expiresInDays ?? ""}
+        onChange={(e) => setExpiresInDays(e.target.value ? (Number(e.target.value) as ApiKeyExpiryDays) : null)}
+        data-api-key-expiry
+      >
+        <option value="">No caduca</option>
+        {apiKeyExpiryDays.map((d) => (
+          <option key={d} value={d}>
+            {d === 365 ? "Caduca en 1 año" : `Caduca en ${d} días`}
+          </option>
+        ))}
+      </select>
+      <p style={hint}>
+        Una clave con fecha deja de valer sola ese día. Conviene para una prueba o para un asistente que no vas a usar siempre: una clave
+        olvidada es una puerta que se queda abierta.
+      </p>
+
       <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
         <button
           onClick={() => create.mutate()}
@@ -349,6 +377,12 @@ function KeyRow({
   onChanged: () => void;
 }) {
   const revoked = !!k.revokedAt;
+  const expiresAt = k.expiresAt ? new Date(k.expiresAt) : null;
+  const expired = !!expiresAt && expiresAt.getTime() <= Date.now();
+  const expiresSoon = !!expiresAt && !expired && expiresAt.getTime() - Date.now() < 7 * DAY_MS;
+  // Sin uso hace mucho y todavía abierta: lo más prudente es cerrarla.
+  const idle = !revoked && !expired && Date.now() - new Date(k.lastUsedAt ?? k.createdAt).getTime() > 60 * DAY_MS;
+  const [showActivity, setShowActivity] = useState(false);
 
   const revoke = useMutation({
     mutationFn: () => revokeApiKey(k.id),
@@ -365,12 +399,25 @@ function KeyRow({
   });
 
   return (
-    <div style={{ ...card, opacity: revoked ? 0.55 : 1 }}>
+    <div style={{ ...card, opacity: revoked || expired ? 0.6 : 1 }} data-api-key={k.name}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 14 }}>{k.name}</strong>
         <code style={chip}>{k.prefix}…</code>
         {revoked && <span style={badge("#b3261e")}>Revocada</span>}
+        {!revoked && expired && (
+          <span style={badge("#b3261e")} data-api-key-state="expired">
+            Caducada
+          </span>
+        )}
+        {!revoked && expiresSoon && (
+          <span style={badge("#8a5a00")} data-api-key-state="expires-soon">
+            Caduca pronto
+          </span>
+        )}
         <div style={{ flex: 1 }} />
+        <button onClick={() => setShowActivity((v) => !v)} style={ghostBtn} aria-expanded={showActivity} data-api-key-activity-toggle>
+          {showActivity ? "Ocultar actividad" : "Actividad"}
+        </button>
         {!revoked && (
           <button
             onClick={() => {
@@ -411,10 +458,96 @@ function KeyRow({
           ? `Último uso: ${new Date(k.lastUsedAt).toLocaleString("es")} · ${k.useCount} llamada${k.useCount === 1 ? "" : "s"}`
           : "Todavía no se ha usado"}
         {k.createdByName ? ` · creada por ${k.createdByName}` : ""}
+        {expiresAt && !revoked ? ` · ${expired ? "caducó" : "caduca"} el ${expiresAt.toLocaleDateString("es")}` : ""}
       </div>
+      {idle && (
+        <div style={{ fontSize: 12, marginTop: 6, color: "var(--warning)" }} data-api-key-idle>
+          Lleva más de 60 días sin usarse. Si ya no la necesitas, revócala: una clave olvidada sigue abriendo la puerta.
+        </div>
+      )}
+      {showActivity && <KeyActivity id={k.id} />}
     </div>
   );
 }
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Lo que hizo un asistente con esta clave por el servidor MCP: qué pidió, si
+ * cambió algo y cómo salió. No enseña (ni se guarda) el contenido de los chats.
+ */
+function KeyActivity({ id }: { id: string }) {
+  const { data, isPending, isError } = useQuery({ queryKey: ["api-key-activity", id], queryFn: () => fetchApiKeyActivity(id) });
+  if (isPending) return <div className="skeleton" style={{ height: 64, marginTop: 10, borderRadius: "var(--r-sm)" }} />;
+  if (isError || !data) return <p style={{ ...muted, fontSize: 12.5, marginTop: 10 }}>No se pudo cargar la actividad.</p>;
+  const { items, week } = data;
+  return (
+    <div style={{ marginTop: 12, borderTop: "1px solid var(--border)", paddingTop: 10 }} data-api-key-activity>
+      <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8 }} data-api-key-activity-week>
+        Últimos 7 días por el asistente: <strong style={{ color: "var(--text)" }}>{week.calls}</strong> {week.calls === 1 ? "llamada" : "llamadas"} ·{" "}
+        <strong style={{ color: "var(--text)" }}>{week.writes}</strong> {week.writes === 1 ? "cambio" : "cambios"}
+        {week.failed > 0 && (
+          <>
+            {" "}
+            · <strong style={{ color: "var(--warning)" }}>{week.failed}</strong> sin completar
+          </>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <p style={{ ...muted, fontSize: 12.5, margin: 0 }}>
+          Todavía no hay actividad. Cuando un asistente use esta clave, aquí verás qué consultó y qué cambió.
+        </p>
+      ) : (
+        <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4, maxHeight: 320, overflowY: "auto" }}>
+          {items.map((a) => (
+            <li key={a.id} style={activityRow} data-api-key-activity-item={a.tool}>
+              <span style={{ color: "var(--muted)", whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{activityTime(a.at)}</span>
+              <span style={{ minWidth: 0 }}>
+                <strong style={{ fontWeight: 600 }}>{a.title}</strong>
+                {a.write && (
+                  <span style={{ ...badge("#8a5a00"), marginLeft: 6 }} title="Creó o cambió algo en Driony">
+                    Cambió datos
+                  </span>
+                )}
+                {(a.detail || a.error) && (
+                  <span style={{ display: "block", color: a.ok ? "var(--muted)" : "var(--warning)", overflowWrap: "anywhere" }}>
+                    {a.ok ? a.detail : `${a.error ?? "No se completó"}${a.detail ? ` (${a.detail})` : ""}`}
+                  </span>
+                )}
+              </span>
+              <span style={{ color: a.ok ? "var(--positive)" : "var(--warning)", whiteSpace: "nowrap" }}>{a.ok ? "Hecho" : "No se completó"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p style={{ ...muted, fontSize: 11.5, margin: "8px 0 0" }}>
+        Se guardan los últimos {data.keptDays} días. Nunca se guarda lo que dicen los chats: solo qué se pidió.
+      </p>
+    </div>
+  );
+}
+
+/** «Hoy 15:04», «ayer 09:12» o «12/12 18:30». */
+function activityTime(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
+  const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / DAY_MS);
+  if (days === 0) return `Hoy ${time}`;
+  if (days === 1) return `Ayer ${time}`;
+  return `${d.toLocaleDateString("es", { day: "2-digit", month: "2-digit" })} ${time}`;
+}
+
+const activityRow: React.CSSProperties = {
+  display: "grid",
+  gridTemplateColumns: "auto 1fr auto",
+  gap: 10,
+  alignItems: "start",
+  padding: "6px 8px",
+  borderRadius: "var(--r-sm)",
+  background: "var(--surface)",
+  fontSize: 12.5,
+  lineHeight: 1.45,
+};
 
 const muted: React.CSSProperties = {
   color: "var(--muted)",

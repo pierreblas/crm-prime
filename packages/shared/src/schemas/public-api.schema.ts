@@ -248,5 +248,7 @@ export const sellerStatsSchema = z.object({
   deals: z.number(),
   value: z.number(),
   ganados: z.number(),
+  /** Lo que suman las oportunidades ganadas. */
+  wonValue: z.number(),
 });
 export type SellerStats = z.infer<typeof sellerStatsSchema>;

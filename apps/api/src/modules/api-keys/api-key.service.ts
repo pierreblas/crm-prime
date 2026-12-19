@@ -76,6 +76,7 @@ export class ApiKeyService {
         prefix,
         secretHash: this.hash(secret),
         scopes: input.scopes,
+        expiresAt: input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000) : null,
         createdById: userId,
       },
       include: { createdBy: { select: { name: true, email: true } } },
@@ -121,7 +122,8 @@ export class ApiKeyService {
 
   /**
    * Verifica una clave presentada por un cliente. Devuelve null si no vale
-   * (inexistente, revocada o secreto incorrecto), sin distinguir el motivo.
+   * (inexistente, revocada, caducada, de una empresa suspendida o con el
+   * secreto incorrecto), sin distinguir el motivo.
    */
   async verify(presented: string): Promise<AuthenticatedApiKey | null> {
     const raw = presented.trim();
@@ -135,10 +137,14 @@ export class ApiKeyService {
     const row = await runUnscoped("auth: resolver clave de API por prefijo", () =>
       this.prisma.apiKey.findUnique({
         where: { prefix },
-        include: { org: { select: { slug: true } } },
+        include: { org: { select: { slug: true, isActive: true } } },
       }),
     );
     if (!row || row.revokedAt) return null;
+    if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return null;
+    // Una empresa suspendida desde la consola no entra por ninguna puerta:
+    // tampoco con las claves que creó antes (hasta el 19-12-2026 seguían valiendo).
+    if (!row.org.isActive) return null;
 
     const a = Buffer.from(this.hash(raw), "hex");
     const b = Buffer.from(row.secretHash, "hex");
@@ -176,6 +182,7 @@ export class ApiKeyService {
     lastUsedAt: Date | null;
     useCount: number;
     revokedAt: Date | null;
+    expiresAt: Date | null;
     createdAt: Date;
     createdBy?: { name: string | null; email: string } | null;
   }): ApiKeyDto {
@@ -187,6 +194,7 @@ export class ApiKeyService {
       lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
       useCount: r.useCount,
       revokedAt: r.revokedAt?.toISOString() ?? null,
+      expiresAt: r.expiresAt?.toISOString() ?? null,
       createdByName: r.createdBy?.name ?? r.createdBy?.email ?? null,
       createdAt: r.createdAt.toISOString(),
     };

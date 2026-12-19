@@ -177,6 +177,7 @@ model Organization {
   knowledgeDocs        KnowledgeDoc[]
   whatsappConns        WhatsappConnection[]
   apiKeys              ApiKey[]
+  apiKeyActivity       ApiKeyActivity[]
   webhookSubs          WebhookSubscription[]
   agentConfigs         AgentConfig[]
   flows                Flow[]
@@ -2067,17 +2068,47 @@ model ApiKey {
   lastUsedAt  DateTime?
   useCount    Int       @default(0)
   revokedAt   DateTime? // revocada: deja de valer, pero queda el rastro
+  // Hasta cuándo vale. Null = no caduca (las anteriores al 19-12-2026 y las que
+  // se crean así a propósito). Pasada la fecha deja de valer sola.
+  expiresAt   DateTime?
   createdById String?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
   createdBy User? @relation("ApiKeyCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
-  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org      Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  activity ApiKeyActivity[]
 
   @@index([revokedAt])
   @@index([orgId])
   @@map("api_keys")
+}
+
+// Lo que hizo cada clave por el servidor MCP: qué herramienta llamó el
+// asistente, si cambió algo y cómo salió. Para que el dueño vea qué hace su
+// asistente y para investigar si una clave se usó mal. Nunca guarda el texto
+// de un chat: `detail` es un resumen de con qué se llamó (ids, filtros).
+model ApiKeyActivity {
+  id        String   @id @default(cuid())
+  orgId     String
+  apiKeyId  String
+  via       String   @default("mcp") // por dónde entró
+  tool      String // la herramienta llamada
+  write     Boolean  @default(false) // cambia datos
+  ok        Boolean  @default(true)
+  error     String? // por qué falló o se frenó, corto
+  detail    String? // con qué se llamó, corto
+  client    String? // el asistente que llamó, como se presenta
+  ms        Int      @default(0)
+  createdAt DateTime @default(now())
+
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  apiKey ApiKey       @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@index([apiKeyId, createdAt])
+  @@index([orgId, createdAt])
+  @@map("api_key_activity")
 }
 
 // ─────────────────────────────────────────────────────────────

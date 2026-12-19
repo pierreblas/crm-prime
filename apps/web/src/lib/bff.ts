@@ -131,6 +131,7 @@ import type {
   AiSettingsDto,
   UpdateAiSettingsInput,
   AiConnectionTest,
+  ApiKeyActivity,
   ApiKeyDto,
   WebhookSubscriptionDto,
   CreateWebhookInput,
@@ -652,6 +653,13 @@ export async function updateApiKey(
 export async function revokeApiKey(id: string): Promise<ApiKeyDto> {
   const res = await bffFetch(`/api/bff/api-keys/${id}/revoke`, { method: "POST" });
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo revocar la clave"));
+  return res.json();
+}
+
+/** Lo último que hizo una clave por el servidor MCP y sus cifras de la semana. */
+export async function fetchApiKeyActivity(id: string): Promise<ApiKeyActivity> {
+  const res = await bffFetch(`/api/bff/api-keys/${id}/activity`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo cargar la actividad"));
   return res.json();
 }
 

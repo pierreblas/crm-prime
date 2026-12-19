@@ -525,6 +525,7 @@ export class PublicApiService {
         deals: u.ownedDeals.length,
         value: u.ownedDeals.reduce((a, d) => a + Number(d.value ?? 0), 0),
         ganados: u.ownedDeals.filter((d) => d.stage.isWon).length,
+        wonValue: u.ownedDeals.filter((d) => d.stage.isWon).reduce((a, d) => a + Number(d.value ?? 0), 0),
       }))
       .sort((a, b) => b.value - a.value);
   }
