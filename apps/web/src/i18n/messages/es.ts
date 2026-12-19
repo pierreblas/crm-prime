@@ -161,7 +161,7 @@ export const es: Messages = {
       "Se abrirá la ventana oficial de Meta. Elige tu cuenta y tu número, y escanea el QR con tu app de WhatsApp Business.",
     loadingSdk: "Cargando…",
     subtitleApi:
-      "Se abrirá la ventana oficial de Meta. Elige tu cuenta de empresa y el número que quieres conectar a Driony.",
+      "Se abrirá la ventana oficial de Meta. Elige tu cuenta de empresa y un número que no esté en WhatsApp: con tu plan, Meta no acepta los que ya se usan en un celular.",
     continueWithMeta: "Continuar con Meta",
     waiting: "Esperando a Meta…",
     waitingHint:
@@ -173,6 +173,12 @@ export const es: Messages = {
     notApproved:
       "Meta respondió que faltan permisos avanzados (#2655111). Vuelve a intentarlo en unos minutos; si se repite, escríbenos desde Ayuda › Reportar un error. Mientras tanto puedes conectar el número con tu propia app de Meta desde Ajustes › Integraciones.",
     metaError: "Meta no completó el registro: {message}. Puedes intentarlo otra vez.",
+    // Meta #3441070: el número ya está en WhatsApp y el plan no tiene coexistencia.
+    numberInUse:
+      "Ese número ya está en WhatsApp, y con tu plan Meta solo acepta números que no lo estén. Usa otro número, o pasa al plan {plan} desde tu panel (Ajustes › Plan) para conectar el que usas en el celular y seguir usándolo ahí.",
+    // Meta #3441069: el número está en el WhatsApp normal, no en WhatsApp Business.
+    personalWhatsapp:
+      "Ese número está en el WhatsApp normal. Para conectarlo, pásalo primero a la app WhatsApp Business (desde la propia app, sin perder los chats) y vuelve a intentarlo, o usa otro número.",
     missingConfig: "La conexión de WhatsApp aún no está configurada en esta plataforma.",
     backHint: "Si no pasa nada, cierra esta ventana y pulsa \"Conectar WhatsApp\" otra vez desde tu panel.",
     expired: "Este enlace ha caducado",

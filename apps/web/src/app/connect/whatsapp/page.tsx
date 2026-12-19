@@ -1,3 +1,4 @@
+import { planWithFeature } from "@crm/shared";
 import { getTranslator } from "@/i18n/server";
 import { ConnectWhatsappHub } from "./ConnectWhatsappHub";
 
@@ -46,6 +47,11 @@ export default async function ConnectWhatsappPage({
               notCompleted: t("connect.notCompleted"),
               notApproved: t("connect.notApproved"),
               metaError: t("connect.metaError"),
+              numberInUse: t("connect.numberInUse").replace(
+                "{plan}",
+                planWithFeature("coexistence")?.name ?? "Inicial",
+              ),
+              personalWhatsapp: t("connect.personalWhatsapp"),
               missingConfig: t("connect.missingConfig"),
               backHint: t("connect.backHint"),
             }}

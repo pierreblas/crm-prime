@@ -1169,6 +1169,79 @@ code {
   background: var(--danger);
   color: var(--danger-ink);
 }
+/* WhatsApp con plan sin coexistencia: ¿el número ya está en WhatsApp? */
+.wa-inuse {
+  /* El fondo es una rejilla: el ancho se limita con la pantalla, no con max-width. */
+  width: min(480px, calc(100vw - 48px));
+}
+.wa-inuse__choices {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.wa-inuse__choice {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.wa-inuse__choice:hover,
+.wa-inuse__choice:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.wa-inuse__choice strong {
+  font-size: 14px;
+}
+.wa-inuse__choice span {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.wa-inuse__note {
+  margin: -8px 0 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.wa-inuse__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.wa-inuse__actions a {
+  text-decoration: none;
+}
+.wa-inuse__plans {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--accent-text);
+}
+.wa-inuse__plans:hover {
+  text-decoration: underline;
+}
+/* En el celular, uno debajo de otro y el principal arriba. */
+@media (max-width: 480px) {
+  .wa-inuse__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .wa-inuse__actions > * {
+    text-align: center;
+  }
+  .wa-inuse__plans {
+    margin: 2px 0 0;
+  }
+}
 @keyframes confirmIn {
   from {
     opacity: 0;

@@ -162,7 +162,7 @@ export const en = {
       "Meta's official window will open. Choose your account and number, and scan the QR with your WhatsApp Business app.",
     loadingSdk: "Loading…",
     subtitleApi:
-      "Meta's official window will open. Choose your business account and the number you want to connect to Driony.",
+      "Meta's official window will open. Choose your business account and a number that isn't on WhatsApp: on your plan, Meta won't accept numbers already in use on a phone.",
     continueWithMeta: "Continue with Meta",
     waiting: "Waiting for Meta…",
     waitingHint:
@@ -174,6 +174,12 @@ export const en = {
     notApproved:
       "Meta said advanced permissions are missing (#2655111). Try again in a few minutes; if it happens again, let us know from Help › Report a problem. Meanwhile you can connect the number with your own Meta app from Settings › Integrations.",
     metaError: "Meta didn't complete the signup: {message}. You can try again.",
+    // Meta #3441070: the number is already on WhatsApp and the plan has no coexistence.
+    numberInUse:
+      "That number is already on WhatsApp, and on your plan Meta only accepts numbers that aren't. Use another number, or move to the {plan} plan from your dashboard (Settings › Plan) to connect the one on your phone and keep using it there.",
+    // Meta #3441069: the number is on regular WhatsApp, not WhatsApp Business.
+    personalWhatsapp:
+      "That number is on regular WhatsApp. To connect it, first move it to the WhatsApp Business app (from the app itself, without losing your chats) and try again, or use another number.",
     missingConfig: "WhatsApp connection is not configured on this platform yet.",
     backHint: "If nothing happens, close this window and press \"Connect WhatsApp\" again from your dashboard.",
     expired: "This link has expired",

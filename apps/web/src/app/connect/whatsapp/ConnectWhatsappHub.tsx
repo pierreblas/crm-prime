@@ -31,6 +31,10 @@ export interface HubTexts {
   notApproved: string;
   /** Meta devolvió un error concreto; {message} es su texto. */
   metaError: string;
+  /** Meta #3441070: el número ya está en WhatsApp y el plan no tiene coexistencia. */
+  numberInUse: string;
+  /** Meta #3441069: el número está en el WhatsApp normal, no en WhatsApp Business. */
+  personalWhatsapp: string;
   missingConfig: string;
   backHint: string;
 }
@@ -54,6 +58,10 @@ interface Sesion {
 
 /** Error de Meta por falta de acceso avanzado (no debería pasar: la plataforma está aprobada). */
 const SIN_ACCESO_AVANZADO = /2655111|advanced (permission|access)|permisos avanzados|acceso avanzado/i;
+/** Meta #3441070: número ya en WhatsApp con la ventana sin coexistencia (plan Gratis). */
+const NUMERO_EN_USO = /3441070/;
+/** Meta #3441069: número en el WhatsApp normal; hay que pasarlo antes a WhatsApp Business. */
+const WHATSAPP_NORMAL = /3441069/;
 
 /**
  * El único sitio donde carga el SDK de Meta en una instalación SaaS.
@@ -186,6 +194,8 @@ export function ConnectWhatsappHub({
     if (s.event === "CANCEL" && (s.errorMessage || s.errorCode)) {
       const texto = [s.errorMessage, s.errorCode ? `#${s.errorCode}` : null].filter(Boolean).join(" ");
       if (SIN_ACCESO_AVANZADO.test(texto)) return t.notApproved;
+      if (NUMERO_EN_USO.test(texto)) return t.numberInUse;
+      if (WHATSAPP_NORMAL.test(texto)) return t.personalWhatsapp;
       return t.metaError.replace("{message}", texto);
     }
     return `${t.notCompleted} (${response?.status ?? "sin respuesta"})`;
