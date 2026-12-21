@@ -11,12 +11,11 @@ import {
 } from "@nestjs/common";
 import { InjectQueue } from "@nestjs/bullmq";
 import { Queue } from "bullmq";
-import { createHash } from "node:crypto";
 import { QUEUE_META_LEADS, QUEUE_META_MESSAGING } from "../../infra/queue/queue.constants";
 import { WebhookSignatureGuard } from "../whatsapp/webhook-signature.guard";
 import { IntegrationSettingsService } from "../integrations/integration-settings.service";
 import type { LeadgenNotification } from "./meta-lead.service";
-import { normalizeMetaMessaging, type MetaMessagingBody } from "./meta-messaging.types";
+import { metaMessageJobId, normalizeMetaMessaging, type MetaMessagingBody } from "./meta-messaging.types";
 
 /** Aviso de Meta cuando alguien completa un formulario. */
 interface LeadgenWebhookBody {
@@ -106,15 +105,11 @@ export class MetaWebhookController {
           name: data.kind,
           data,
           // Meta reintenta si tardamos: el mismo mensaje entra una sola vez.
-          opts: data.kind === "message" ? { jobId: `mm-${hash(`${data.platform}:${data.mid}`)}` } : {},
+          opts: data.kind === "message" ? { jobId: metaMessageJobId(data) } : {},
         })),
       );
       this.logger.log(`${social.length} aviso(s) de Messenger/Instagram encolado(s)`);
     }
     return { received: true };
   }
-}
-
-function hash(s: string): string {
-  return createHash("sha1").update(s).digest("hex").slice(0, 24);
 }

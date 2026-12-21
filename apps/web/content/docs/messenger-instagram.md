@@ -6,7 +6,7 @@ Los mensajes que llegan a tu página de Facebook (Messenger) y los mensajes dire
 
 - Una **página de Facebook** que administres. Messenger va con la página.
 - Para Instagram, una cuenta **profesional** (empresa o creador) **vinculada a esa página**, y con «Permitir el acceso a los mensajes» activado en la app de Instagram: Configuración › Mensajes y respuestas a historias › Controles de mensajes › Herramientas conectadas.
-- Permiso de Meta. Driony pide `pages_messaging` (Messenger) e `instagram_basic` + `instagram_manage_messages` (Instagram) al conectar. Mientras Meta no los apruebe en la revisión de la app, solo pueden concederlos las personas con un rol en la app: sirve para probar con tu propia empresa.
+- Permiso de Meta. Al conectar, Driony pide ver tus páginas y recibir sus avisos, `pages_messaging` (Messenger) e `instagram_basic` + `instagram_manage_messages` (Instagram), y `business_management`, que Meta exige para que aparezcan las páginas que administras desde un portafolio comercial. Mientras Meta no los apruebe en la revisión de la app, solo pueden concederlos las personas con un rol en la app: sirve para probar con tu propia empresa.
 
 ## Conectar
 

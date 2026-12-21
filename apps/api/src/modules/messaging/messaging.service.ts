@@ -884,11 +884,23 @@ export class MessagingService {
     this.notify(conversation.id);
   }
 
-  /** El cliente borró un mensaje (Messenger/Instagram): se marca, no se quita. */
+  /** El cliente retiró un mensaje (Instagram lo avisa): su contenido se quita y queda el aviso. */
   async markDeletedByContact(mid: string): Promise<void> {
-    const m = await this.prisma.message.findUnique({ where: { waMessageId: mid }, select: { id: true, conversationId: true } });
-    if (!m) return;
-    await this.prisma.message.update({ where: { id: m.id }, data: { note: "El cliente eliminó este mensaje." } });
+    const m = await this.prisma.message.findUnique({
+      where: { waMessageId: mid },
+      select: { id: true, conversationId: true, direction: true, mediaUrl: true },
+    });
+    // Solo lo que escribió el cliente: un aviso sobre un mensaje nuestro no borra nada.
+    if (!m || m.direction !== MessageDirection.INBOUND) return;
+    // Lo que retiró deja de estar en Driony: el texto, el adjunto (también nuestra
+    // copia del archivo) y lo que la IA entendió de él. Queda la burbuja con el
+    // aviso, para que la conversación se siga entendiendo.
+    const file = parseStorageRef(m.mediaUrl);
+    if (file) await this.storage.remove(file).catch(() => undefined);
+    await this.prisma.message.update({
+      where: { id: m.id },
+      data: { content: null, transcript: null, mediaUrl: null, note: "El cliente eliminó este mensaje." },
+    });
     this.notify(m.conversationId);
   }
 
@@ -1401,6 +1413,13 @@ export class MessagingService {
         throw new BadRequestException(
           "Pasaron más de 7 días desde el último mensaje del cliente: Messenger e Instagram no permiten escribirle hasta que vuelva a escribir.",
         );
+      } else if (author !== MessageAuthor.HUMAN) {
+        // Entre las 24 h y los 7 días Meta solo deja responder a una PERSONA (la
+        // etiqueta de agente humano): la IA, los flujos, los seguimientos y los
+        // avisos automáticos no pueden usarla.
+        throw new BadRequestException(
+          "Pasaron más de 24 h desde el último mensaje del cliente: en Messenger e Instagram solo puede responderle una persona del equipo.",
+        );
       }
     }
 
@@ -1605,6 +1624,7 @@ export class MessagingService {
    */
   private async sendSocial(message: {
     type: MessageType;
+    author: MessageAuthor;
     content: string | null;
     mediaUrl: string | null;
     interactive: unknown;
@@ -1619,6 +1639,11 @@ export class MessagingService {
     const { creds, to } = this.socialTarget(message.conversation);
     const meta = this.meta!;
     const windowOpen = !!message.conversation.windowExpiresAt && message.conversation.windowExpiresAt > new Date();
+    // La etiqueta de agente humano es solo para lo que escribe una persona: algo
+    // automático que se quedó en cola hasta cerrarse la ventana no sale con ella.
+    if (!windowOpen && message.author !== MessageAuthor.HUMAN) {
+      throw new Error("Pasaron más de 24 h desde el último mensaje del cliente: en Messenger e Instagram solo puede responderle una persona del equipo.");
+    }
     const opts = { humanAgent: !windowOpen, replyToMid: message.replyTo?.waMessageId ?? undefined };
     const body = message.content ?? "";
     const i = message.interactive as StoredInteractive | null;

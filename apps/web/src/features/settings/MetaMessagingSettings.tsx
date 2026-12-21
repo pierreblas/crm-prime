@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { META_MESSAGING_SCOPES, type AvailableMetaPage, type MetaMessagingChannel, type MetaPageDto } from "@crm/shared";
-import { connectMetaPages, fetchAvailableMetaPages, fetchMetaPages, fetchSources, updateMetaPage } from "@/lib/bff";
+import { connectMetaPages, disconnectMetaPage, fetchAvailableMetaPages, fetchMetaPages, fetchSources, updateMetaPage } from "@/lib/bff";
+import { confirmDialog } from "@/lib/confirm";
 import { useChannelRouting } from "@/features/whatsapp/ChannelConfigDialog";
 import { toast } from "@/lib/toast";
 import { NavIcon } from "@/components/NavIcons";
@@ -308,6 +309,16 @@ function PageRow({ page, kind, onChanged }: { page: MetaPageDto; kind: MetaMessa
     onError: (e) => toast.error((e as Error).message),
   });
 
+  // Quitar la página del todo: deja de recibir (mensajes y formularios) y se borra su acceso.
+  const disconnect = useMutation({
+    mutationFn: () => disconnectMetaPage(page.id),
+    onSuccess: () => {
+      toast.success(`${page.name} desconectada`);
+      onChanged();
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+
   const since = page.messagingSubscribedAt ? new Date(page.messagingSubscribedAt).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" }) : null;
 
   return (
@@ -316,6 +327,21 @@ function PageRow({ page, kind, onChanged }: { page: MetaPageDto; kind: MetaMessa
         <strong>{page.name}</strong>
         {kind === "instagram" && page.instagramUsername && <span style={muted}>@{page.instagramUsername}</span>}
         {!page.isActive && <span style={{ ...muted, color: "var(--warning)" }}>· página desactivada</span>}
+        <span style={{ flex: 1 }} />
+        <button
+          type="button"
+          className="btn btn-danger btn-sm"
+          data-meta-disconnect
+          disabled={disconnect.isPending}
+          onClick={() => {
+            void confirmDialog({
+              message: `¿Desconectar "${page.name}"? Dejarán de entrar sus mensajes de Messenger e Instagram y sus formularios, y Driony borra su acceso a la página. Las conversaciones que ya tienes se quedan.`,
+              danger: true,
+            }).then((ok) => ok && disconnect.mutate());
+          }}
+        >
+          {disconnect.isPending ? "Desconectando…" : "Desconectar"}
+        </button>
       </div>
       <label className="agenda-check">
         <input

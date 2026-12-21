@@ -52,7 +52,6 @@ export interface SocialSendOptions {
 export interface SocialProfile {
   name: string | null;
   username: string | null;
-  profilePic: string | null;
 }
 
 /** Error de Graph ya explicado: el texto de Meta más su código. */
@@ -185,17 +184,18 @@ export class MetaMessagingClient {
    */
   async profile(page: PageCreds, userId: string): Promise<SocialProfile | null> {
     const version = await this.version();
-    const fields = page.platform === "instagram" ? "name,username,profile_pic" : "first_name,last_name,name,profile_pic";
+    // Solo lo que se usa (el nombre y, en Instagram, el usuario): la foto no se pide.
+    const fields = page.platform === "instagram" ? "name,username" : "first_name,last_name,name";
     const res = await fetch(`${this.baseUrl}/${version}/${userId}?fields=${fields}&access_token=${encodeURIComponent(page.accessToken)}`);
     const data = (await res.json().catch(() => null)) as
-      | { name?: string; first_name?: string; last_name?: string; username?: string; profile_pic?: string; error?: { message?: string } }
+      | { name?: string; first_name?: string; last_name?: string; username?: string; error?: { message?: string } }
       | null;
     if (!res.ok || !data || data.error) {
       this.logger.debug(`Sin perfil de ${userId}: ${data?.error?.message ?? `HTTP ${res.status}`}`);
       return null;
     }
     const name = (data.name ?? [data.first_name, data.last_name].filter(Boolean).join(" ")).trim();
-    return { name: name || null, username: data.username ?? null, profilePic: data.profile_pic ?? null };
+    return { name: name || null, username: data.username ?? null };
   }
 
   /**

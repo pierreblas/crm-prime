@@ -20,13 +20,34 @@ export const META_LEADS_SCOPES = [
 ].join(",");
 
 /**
- * Lo anterior más la mensajería de la página: Messenger (pages_messaging) e
- * Instagram (instagram_basic, instagram_manage_messages). Se piden aparte, solo
- * desde las pestañas de Messenger e Instagram: hasta que Meta las apruebe en
- * la revisión de la app, solo las puede conceder quien tiene un rol en ella.
+ * Lo que se pide al conectar desde las pestañas de Messenger e Instagram. Solo
+ * lo que la mensajería usa, porque Meta revisa permiso por permiso y rechaza
+ * lo que no ve usarse:
+ *
+ *  - pages_show_list, pages_read_engagement, pages_manage_metadata: ver las
+ *    páginas y suscribirlas a los avisos (webhooks).
+ *  - leads_retrieval: al conectar una página también se la suscribe a los
+ *    formularios (ya está aprobado en la app).
+ *  - pages_messaging: Messenger. instagram_basic + instagram_manage_messages:
+ *    los mensajes directos de la cuenta de Instagram de la página.
+ *  - business_management: Meta lo exige como dependencia de los anteriores en
+ *    las apps que sirven a otras empresas; sin él no aparecen las páginas que
+ *    alguien administra a través de un portafolio comercial.
+ *
+ * Los de anuncios (pages_manage_ads, ads_management) se quedan fuera: son de
+ * los formularios (leer sus preguntas y el nombre del anuncio) y se piden en
+ * su pestaña. Hasta que Meta apruebe estos en la revisión de la app, solo los
+ * puede conceder quien tiene un rol en ella.
  */
 export const META_MESSAGING_SCOPES = [
-  ...new Set([...META_LEADS_SCOPES.split(","), "pages_messaging", "instagram_basic", "instagram_manage_messages"]),
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_metadata",
+  "leads_retrieval",
+  "business_management",
+  "pages_messaging",
+  "instagram_basic",
+  "instagram_manage_messages",
 ].join(",");
 
 /** Los dos canales de mensajería que cuelgan de una página de Facebook. */

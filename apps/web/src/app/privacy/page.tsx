@@ -31,7 +31,7 @@ export default function PrivacyPage() {
 
       <h1 style={h1}>Política de privacidad</h1>
       <p style={{ color: "var(--muted)", marginTop: 0 }}>
-        Última actualización: 17 de diciembre de 2026
+        Última actualización: 21 de diciembre de 2026
       </p>
 
       <p style={lede}>
@@ -165,6 +165,19 @@ export default function PrivacyPage() {
           <li>Solo pedimos los permisos necesarios para gestionar la cuenta de WhatsApp Business y enviar y recibir mensajes en nombre de la empresa.</li>
           <li>Los tokens de acceso se guardan cifrados y se eliminan al desconectar el número o la página desde el panel.</li>
           <li>La empresa puede revocar el acceso en cualquier momento desde Driony (desconectar) o desde su configuración de Meta Business.</li>
+        </ul>
+        <p>
+          Si la empresa conecta una página de Facebook o la cuenta profesional
+          de Instagram vinculada a ella, Driony usa la plataforma de Messenger y
+          la API de mensajes de Instagram únicamente para que esa empresa lea y
+          responda, desde su bandeja, los mensajes que sus clientes le envían
+          por Messenger y por los mensajes directos de Instagram.
+        </p>
+        <ul>
+          <li>Recibimos el contenido de esos mensajes y sus adjuntos, y de quien escribe, su identificador en esa página o cuenta, su nombre y, en Instagram, su nombre de usuario. De la empresa, el nombre y el identificador de la página y de la cuenta de Instagram.</li>
+          <li>No publicamos en la página ni en la cuenta de Instagram, no leemos sus publicaciones ni sus estadísticas, y no usamos estos datos para publicidad.</li>
+          <li>Si una persona retira un mensaje que había enviado, su contenido y sus adjuntos se eliminan también de Driony.</li>
+          <li>Al desconectar la página desde el panel dejamos de recibir sus mensajes y se elimina su acceso. Las conversaciones ya recibidas se conservan para la empresa hasta que las borre o cierre su cuenta (sección 13).</li>
         </ul>
         <p>
           Si la empresa conecta una cuenta de empresa de TikTok, Driony usa la

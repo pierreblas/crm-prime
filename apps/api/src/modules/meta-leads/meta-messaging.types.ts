@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Avisos de Messenger e Instagram tal como llegan al webhook de Meta, y los
  * trabajos (ya limpios) que entran en la cola. Un `entry` trae `messaging[]`;
@@ -97,6 +98,18 @@ const str = (v: unknown): string | undefined => (v === undefined || v === null ?
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
 /** Del cuerpo del webhook a trabajos. Lo que no se reconoce se descarta sin romper lo demás. */
+/**
+ * El id del trabajo de un mensaje: Meta reintenta el aviso si tardamos, y con
+ * el mismo id el mensaje entra una sola vez. El aviso de que el cliente RETIRÓ
+ * ese mensaje trae el mismo `mid`: sin distinguirlo, la cola lo tomaba por una
+ * repetición del mensaje original y lo descartaba, y el mensaje retirado se
+ * quedaba a la vista para siempre.
+ */
+export function metaMessageJobId(job: Pick<SocialMessageJob, "platform" | "mid" | "isDeleted">): string {
+  const key = `${job.platform}:${job.mid}${job.isDeleted ? ":retirado" : ""}`;
+  return `mm-${createHash("sha1").update(key).digest("hex").slice(0, 24)}`;
+}
+
 export function normalizeMetaMessaging(body: MetaMessagingBody): MetaMessagingJob[] {
   const platform: MetaPlatform | null = body.object === "page" ? "messenger" : body.object === "instagram" ? "instagram" : null;
   if (!platform) return [];
