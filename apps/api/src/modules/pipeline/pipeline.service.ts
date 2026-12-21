@@ -400,7 +400,11 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Mover a otra etapa (también a la de otro embudo). Si estaba descartada, vuelve. */
-  async moveDeal(id: string, input: MoveDealInput): Promise<DealDto> {
+  //
+  // `silent` es para DESHACER un movimiento (el «Deshacer» del copiloto): la
+  // oportunidad vuelve a donde estaba sin avisar de que «entró» en esa etapa,
+  // porque no entró: sus automatizaciones y flujos ya corrieron en su día.
+  async moveDeal(id: string, input: MoveDealInput, opts: { silent?: boolean } = {}): Promise<DealDto> {
     const stage = await this.prisma.pipelineStage.findUnique({ where: { id: input.stageId } });
     if (!stage) throw new BadRequestException("Etapa inválida");
 
@@ -420,8 +424,18 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
         throw new NotFoundException("Deal no encontrado");
       });
     this.changed(deal.id);
-    this.enteredStage(deal.id, deal.contactId, input.stageId);
+    if (!opts.silent) this.enteredStage(deal.id, deal.contactId, input.stageId);
     return this.toDealDto(deal);
+  }
+
+  /**
+   * Quita una oportunidad recién creada por error (el «Deshacer» del copiloto).
+   * No pide el permiso de eliminar: quien llama ya comprobó que la creó esa
+   * misma persona hace un momento y que nadie la ha movido.
+   */
+  async removeJustCreated(id: string): Promise<void> {
+    const { count } = await this.prisma.deal.deleteMany({ where: { id } });
+    if (count) this.changed();
   }
 
   async updateDeal(id: string, input: UpdateDealInput): Promise<DealDto> {

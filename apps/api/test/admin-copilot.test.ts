@@ -13,6 +13,7 @@ import { DEFAULT_AGENT_PERMISSIONS, FULL_PERMISSIONS, type UserPermissions } fro
 import { docsDir, docsIndex, loadDocs, parseDoc } from "../src/modules/ai/admin-copilot.docs";
 import { AdminCopilotTools } from "../src/modules/ai/admin-copilot.tools";
 import { CopilotSalesTools } from "../src/modules/ai/copilot-sales.tools";
+import { CopilotActionsService } from "../src/modules/ai/copilot-actions.service";
 import type { CopilotViewer } from "../src/modules/ai/copilot-viewer";
 import { AdminCopilotService, MAX_STEPS, toLlmHistory } from "../src/modules/ai/admin-copilot.service";
 import { CopilotController } from "../src/modules/ai/copilot.controller";
@@ -84,7 +85,9 @@ const USERS: Record<string, any> = {
 const userRow = ({ where }: any) => USERS[where.id] ?? null;
 
 function serviceWith(prisma: any, llm: any, s: any = settings) {
-  return new AdminCopilotService(prisma, s, tenant, toolsWith(prisma), new PermissionsService(prisma), llm);
+  // Lo que propone hacer se prueba en copilot-actions.test.ts; aquí basta con que exista.
+  const actions = new CopilotActionsService(prisma, tenant, {} as any, {} as any, {} as any, { emit: () => true } as any);
+  return new AdminCopilotService(prisma, s, tenant, toolsWith(prisma), actions, new PermissionsService(prisma), llm);
 }
 
 test("la documentación se indexa desde apps/web/content/docs", () => {
@@ -169,7 +172,7 @@ test("consulta con herramientas y responde, contando como «admin_copilot»", as
   assert.equal(calls.length, 2);
   assert.ok(calls.every((c) => c.feature === "admin_copilot"));
   assert.match(calls[0]!.systemDynamic!, /Empresa: Bistion\.[\s\S]*Ana[\s\S]*\/settings\?tab=tags/);
-  assert.match(calls[0]!.system, /Solo puedes LEER/);
+  assert.match(calls[0]!.system, /PREPARAS cambios; nunca los haces tú/);
   const second = calls[1]!.messages;
   const result = (second[second.length - 1]!.content as any[])[0];
   assert.equal(result.type, "tool_result");
@@ -368,7 +371,7 @@ test("un administrador conserva las consultas de configuración y suma las de ve
   const names = calls[0]!.tools!.map((t) => t.name);
   for (const t of [...CONFIG_TOOLS, ...SALES_TOOLS, "read_doc", "find_contacts"]) assert.ok(names.includes(t), `falta ${t}`);
   assert.match(calls[0]!.system, /ADMINISTRADOR/);
-  assert.match(calls[0]!.system, /Solo puedes LEER/);
+  assert.match(calls[0]!.system, /PREPARAS cambios; nunca los haces tú/);
 });
 
 test("las secciones que el vendedor no tiene quitan su consulta", () => {

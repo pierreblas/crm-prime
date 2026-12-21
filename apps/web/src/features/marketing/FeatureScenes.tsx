@@ -605,7 +605,7 @@ function Copiloto() {
           <b>
             <NavIcon name="sparkles" /> Copiloto
           </b>
-          <span>Solo consulta: no envía mensajes ni cambia nada</span>
+          <span>Propone y tú confirmas. Nunca envía mensajes</span>
         </header>
         <div className="fs-try fs-out" style={t(1.6, box(1.6, 10.4, 36.8))}>
           <span>Prueba con</span>

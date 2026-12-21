@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { aiIncludedSchema } from "../ai-usage.js";
+import { REPLY_DRAFT_MAX } from "./messaging.schema.js";
 
 /**
  * Copiloto de Driony: la IA que ayuda al equipo (no la que responde sola).
@@ -83,7 +84,8 @@ export interface CopilotAskResult {
 // El chat de toda la app, para administradores y vendedores: ayuda a vender
 // (a quién atender, qué responder, cómo va el embudo) y a usar Driony (con la
 // documentación y, para el administrador, la configuración de la cuenta).
-// Solo lee: redacta y recomienda; los cambios y los envíos los hace la persona.
+// Consulta, redacta y PROPONE cambios (ver más abajo); nada cambia hasta que
+// la persona lo confirma, y nunca envía mensajes a clientes.
 // Gasta la IA de la empresa (sus tokens del plan o su clave), como el resto.
 // Los nombres siguen diciendo «admin» porque nació solo para administradores.
 export const adminCopilotTurnSchema = z.object({
@@ -117,7 +119,126 @@ export interface AdminCopilotReply {
   consulted: string[];
   provider: string;
   model: string;
+  /** Lo que propone hacer: la app lo enseña en una tarjeta y la persona lo confirma. */
+  actions?: CopilotProposal[];
+  /** Cuando duda entre varios (dos clientes con el mismo nombre): las opciones, para elegir con un toque. */
+  choices?: CopilotChoice[];
 }
+
+// ── Copiloto: lo que propone hacer ────────────────────────────
+// El modelo nunca cambia nada: prepara la acción (ya resuelta a ids y
+// comprobada con los permisos de quien pregunta) y la app la enseña con un
+// botón. Al confirmar, el navegador devuelve la acción tal cual y el servidor
+// la vuelve a comprobar antes de hacerla: lo que viaja no es de fiar.
+const refId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const tagName = z.string().trim().min(1).max(60);
+
+export const COPILOT_ACTION_TYPES = [
+  "move_deal",
+  "create_deal",
+  "assign_chat",
+  "tag_contact",
+  "add_note",
+  "save_draft",
+  "book",
+] as const;
+export type CopilotActionType = (typeof COPILOT_ACTION_TYPES)[number];
+
+/** Cuántas acciones caben en una propuesta (una pregunta). */
+export const COPILOT_MAX_ACTIONS = 20;
+
+export const copilotActionSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("move_deal"),
+    dealId: refId,
+    stageId: refId,
+    /** Solo al mover a una etapa de perdido. */
+    lostReason: z.string().trim().max(120).nullable().optional(),
+  }),
+  z.object({
+    type: z.literal("create_deal"),
+    contactId: refId,
+    title: z.string().trim().min(1).max(160),
+    value: z.number().nonnegative().max(1e12).optional(),
+    /** Sin etapa: la primera del embudo predeterminado. */
+    stageId: refId.optional(),
+  }),
+  z.object({
+    type: z.literal("assign_chat"),
+    conversationId: refId,
+    /** null = dejarlo sin asignar. */
+    userId: refId.nullable(),
+  }),
+  z.object({
+    type: z.literal("tag_contact"),
+    contactId: refId,
+    add: z.array(tagName).max(10).default([]),
+    remove: z.array(tagName).max(10).default([]),
+  }),
+  z.object({
+    type: z.literal("add_note"),
+    conversationId: refId,
+    body: z.string().trim().min(1).max(2000),
+  }),
+  z.object({
+    type: z.literal("save_draft"),
+    conversationId: refId,
+    text: z.string().trim().min(1).max(REPLY_DRAFT_MAX),
+  }),
+  z.object({
+    type: z.literal("book"),
+    contactId: refId,
+    serviceId: refId,
+    /** Sin persona: la primera libre a esa hora. */
+    userId: refId.nullable().optional(),
+    startAt: z.string().datetime({ offset: true }),
+    conversationId: refId.nullable().optional(),
+  }),
+]);
+export type CopilotAction = z.infer<typeof copilotActionSchema>;
+
+/** Una acción tal como se le enseña a la persona antes de confirmarla. */
+export interface CopilotProposal {
+  /** Lo que se ejecuta si confirma. */
+  action: CopilotAction;
+  /** De quién o de qué se trata: «Carlos Ruiz · Curso Excel». */
+  subject: string;
+  /** El cambio a la vista, antes → después. `null` es «nada» (sin asignar). */
+  from?: string | null;
+  to?: string | null;
+  /** El texto que quedará guardado (una nota, un borrador). */
+  text?: string;
+  /** Un dato que conviene ver antes de confirmar («reemplaza el borrador que había»). */
+  detail?: string;
+  /** Algo que pasa al hacerlo y no se deshace: una automatización, un aviso al cliente. */
+  warning?: string;
+  /** Dónde verlo después: la ruta del chat. */
+  link?: string;
+}
+
+/** Una opción cuando el copiloto duda: lo que se ve y lo que se le responde al tocarla. */
+export interface CopilotChoice {
+  label: string;
+  hint?: string;
+  send: string;
+}
+
+export const copilotRunActionSchema = z.object({ action: copilotActionSchema });
+export type CopilotRunActionInput = z.infer<typeof copilotRunActionSchema>;
+
+/** Cuánto dura el «Deshacer» de una acción confirmada. */
+export const COPILOT_UNDO_SECONDS = 120;
+
+export interface CopilotActionResult {
+  ok: true;
+  /** Con qué deshacerla; null si no tiene vuelta atrás (ya avisó al cliente o arrancó una automatización). */
+  undo: string | null;
+  /** Hasta cuándo vale `undo`. */
+  undoUntil: string | null;
+}
+
+export const copilotUndoSchema = z.object({ token: z.string().min(16).max(16_000) });
+export type CopilotUndoInput = z.infer<typeof copilotUndoSchema>;
 
 // ── Memoria del cliente ───────────────────────────────────────
 export const contactMemorySchema = z.object({

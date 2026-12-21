@@ -2,7 +2,7 @@
 
 El botón **Copiloto** de la cabecera abre un chat con la IA que te ayuda a **vender** y a **usar Driony**. Lo tiene todo el equipo: vendedores y administradores. Le preguntas como a un compañero y responde mirando tus datos, no en general.
 
-Solo consulta: **no envía mensajes ni cambia nada**. Te dice qué hacer, te enlaza el chat o la pantalla y, si le pides un mensaje, te lo deja escrito para que tú decidas si lo envías.
+También **hace cosas por ti, pero las confirmas tú**: le pides que mueva una oportunidad, asigne un chat o deje un borrador, y te enseña una tarjeta con lo que haría. Nada cambia hasta que pulsas el botón. **Nunca envía mensajes a un cliente**: si le pides uno, te lo deja escrito para que tú decidas si lo envías.
 
 ## Para vender
 
@@ -13,6 +13,42 @@ Pregúntale lo que le preguntarías a un jefe de ventas que tiene toda la bandej
 - **«¿Qué oportunidades tengo paradas?»** Las que llevan 3 días o más sin mensajes, las de más valor primero, y cuántas hay abiertas en total por etapa. Si eres administrador y a tu nombre no hay ninguna, te dice cuántas hay en el equipo.
 - **«¿Cómo voy este mes?»** Ganadas y su valor, perdidas y por qué, tasa de cierre, cuánto tarda en cerrarse una venta y la comparación con el periodo anterior. Un administrador puede pedirlo del equipo y verlo por vendedor.
 - **«¿Cuánto cuesta el curso de Excel?»**, **«¿qué dice nuestra política de devoluciones?»** Consulta tu [catálogo](/docs/catalogo) (precio de hoy, precio normal y hasta cuándo vale el descuento) y el conocimiento del negocio, el mismo que usa el agente. No inventa precios ni promesas: si un dato no está, te lo dice.
+
+## Pídele que lo haga
+
+Dile lo que quieres con tus palabras y, si hace falta, varias cosas a la vez:
+
+> «Mueve a Carlos Ruiz a Propuesta enviada, asígnaselo a Ana y déjale un borrador de respuesta.»
+
+Te responde con una tarjeta que dice **«Esto es lo que haría»**, con cada cambio en una línea y su antes y su después:
+
+- **Mover oportunidad**: Contactado → Propuesta enviada.
+- **Asignar chat**: Sin asignar → Ana.
+- **Borrador en su chat**: el mensaje, tal como quedará.
+
+Abajo, un botón: **Hacer las 3**. Si alguna no te convence, desmárcala antes. Al pulsarlo (o al pulsar Enter con el cuadro de escribir vacío), Driony las hace una por una y las va marcando; la pantalla de atrás se actualiza al momento. **Cancelar** deja todo como estaba.
+
+Esto es lo que puede preparar:
+
+| Le pides | Qué hace al confirmar |
+|---|---|
+| «Mueve a Carlos a Propuesta enviada», «márcala como ganada», «se perdió, le pareció caro» | Mueve la oportunidad de etapa, o la marca ganada o perdida (con el motivo) |
+| «Créale una oportunidad por el curso de Excel, 300 dólares» | Crea la oportunidad en la primera etapa del embudo, o en la que digas |
+| «Asígnaselo a Ana», «pásame este chat», «déjalo sin asignar» | Asigna el chat |
+| «Ponle la etiqueta VIP», «quítale Frío» | Pone o quita etiquetas (si no existe, la crea) |
+| «Déjale una nota: llamar mañana a las 10» | Deja una nota interna en el chat; el cliente no la ve |
+| «Déjale un borrador de respuesta» | Deja el mensaje sobre el cuadro de escribir de ese chat, con el botón **Usar como respuesta**. Lo envía quien atiende |
+| «Agéndale una consulta el viernes a las 4» | Reserva la cita en la [Agenda](/docs/agenda), si esa hora está libre |
+
+También en lote: **«déjales un borrador de respuesta a los 3 que más esperan y ponles la etiqueta Retomar»**. Lee cada chat, escribe cada respuesta y te las enseña todas en una sola tarjeta, hasta 20 cambios de una vez.
+
+**Si duda, pregunta.** Con dos clientes que se llaman Carlos, no elige: te enseña los dos para que toques el que es. Lo mismo si el cliente tiene varias oportunidades o si la etapa que dijiste no existe.
+
+**Deshacer.** Después de confirmar tienes dos minutos para pulsar **Deshacer**, y todo vuelve a como estaba. Si entretanto alguien cambió esa oportunidad o ese chat, no lo pisa y te lo dice.
+
+**Lo que no se deshace, te lo avisa antes.** Si la etapa a la que mueves tiene una automatización, si la etiqueta arranca un flujo o si al agendar se le envía la confirmación al cliente, la tarjeta lo dice en amarillo antes de que confirmes. Eso, una vez hecho, no tiene vuelta atrás; una cita se cambia o se cancela desde la Agenda.
+
+**Lo que no hace:** enviar mensajes, borrar contactos u oportunidades, ni cambiar ajustes de la cuenta. Para eso te dice dónde se hace.
 
 ## Mensajes listos para enviar
 
@@ -40,11 +76,15 @@ El Copiloto ve lo mismo que ve en Driony quien le pregunta, nunca más:
 - Las **secciones** cuentan: sin el embudo no consulta oportunidades; sin el panel, no da resultados; sin el catálogo o el conocimiento, no los consulta.
 - Si no puede ver el **teléfono completo**, el Copiloto tampoco se lo dice.
 
+Con lo que hace pasa igual: **nadie puede hacer por el Copiloto lo que no puede hacer a mano**. Sin el embudo, no mueve ni crea oportunidades; sin el permiso de asignar chats a otras personas, solo puede tomarlos para sí; y fuera de su alcance, no toca nada. Lo que confirma queda a su nombre, como si lo hubiera hecho en la pantalla.
+
 Todo esto se ajusta por persona en [Equipo y permisos](/docs/equipo).
 
 ## Qué gasta
 
-El Copiloto usa la IA de tu empresa, como el agente y el resto: los **tokens de tu plan** o, si conectaste una, **tu propia clave**. No hay preguntas gratis aparte. Cada pregunta gasta alrededor de 10 000 tokens, porque el Copiloto lee sus instrucciones y los datos que consulta; una que lee un chat largo o consulta varias cosas, más.
+El Copiloto usa la IA de tu empresa, como el agente y el resto: los **tokens de tu plan** o, si conectaste una, **tu propia clave**. No hay preguntas gratis aparte. Una pregunta sencilla gasta alrededor de 12 000 tokens, porque el Copiloto lee sus instrucciones y los datos que consulta; una que lee un chat largo o consulta varias cosas, más.
+
+Pedirle que haga algo gasta parecido. Si además tiene que escribir respuestas, lee antes cada chat: entre 20 000 y 35 000 tokens para tres clientes. Confirmar la tarjeta y deshacer no gastan nada.
 
 Con los tokens del mes gastados, el Copiloto se detiene hasta el día 1; un administrador puede sumar tokens extra o conectar una clave propia (ver [Planes y límites](/docs/planes)). Lo que lleva gastado aparece como «Copiloto» en **Ajustes › Consumo de IA**.
 

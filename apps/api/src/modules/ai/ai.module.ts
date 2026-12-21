@@ -35,6 +35,7 @@ import { CopilotService } from "./copilot.service";
 import { AdminCopilotService } from "./admin-copilot.service";
 import { AdminCopilotTools } from "./admin-copilot.tools";
 import { CopilotSalesTools } from "./copilot-sales.tools";
+import { CopilotActionsService } from "./copilot-actions.service";
 import { BusinessSetupController } from "./business-setup.controller";
 import { BusinessSetupService } from "./business-setup.service";
 import { MessagingModule } from "../messaging/messaging.module";
@@ -83,6 +84,7 @@ import { EmailModule } from "../email/email.module";
     AdminCopilotService,
     AdminCopilotTools,
     CopilotSalesTools,
+    CopilotActionsService,
     BusinessSetupService,
   ],
   exports: [MediaUnderstandingService],

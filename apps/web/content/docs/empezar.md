@@ -59,7 +59,7 @@ Los contactos que entran por WhatsApp reciben la fuente **WhatsApp** automática
 En la cabecera tienes **Copiloto**: un chat con la IA para todo el equipo. Ayuda a vender («¿a quién le escribo primero hoy?», «¿qué le respondo a este cliente?», «¿cómo voy este mes?») y a usar Driony («¿cómo conecto los formularios de Facebook?», «¿por qué no entró el lead de Juan?»).
 
 - Responde mirando tus datos y esta documentación. Un vendedor ve a través de él lo mismo que ve en Driony; un administrador, además, la configuración de la cuenta.
-- **Solo consulta**: no envía mensajes ni cambia nada. Los mensajes que propone se llevan al chat con un botón y los envías tú.
+- **Hace cosas por ti, y las confirmas tú**: le pides que mueva una oportunidad, asigne un chat, ponga una etiqueta o deje un borrador, y te enseña una tarjeta con lo que haría; nada cambia hasta que pulsas el botón. Nunca envía mensajes: los que propone se llevan al chat y los envías tú.
 - Usa la IA de tu empresa como el resto de Driony (los tokens de tu plan o tu clave); su gasto aparece en Ajustes › Consumo de IA como «Copiloto».
 
 Todo lo que sabe hacer está en [Copiloto](/docs/copiloto).

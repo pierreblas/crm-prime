@@ -6,20 +6,28 @@ import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { AdminCopilotReply } from "@crm/shared";
+import type { AdminCopilotReply, CopilotChoice, CopilotProposal } from "@crm/shared";
 import { askAdminCopilot } from "@/lib/bff";
 import { NavIcon } from "@/components/NavIcons";
 import { useRealtimeCtx } from "@/components/RealtimeProvider";
 import { useT } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/translate";
+import { CopilotActionsCard, CopilotChoices, cardNote, newCard, type CardState } from "./CopilotActions";
 import { COPILOT_DRAFT_EVENT } from "./draftEvent";
 import { useAiStatus } from "./useAiStatus";
 
 type Turn = {
   role: "user" | "assistant";
   content: string;
+  /** Lo que se ve en vez de `content`: al elegir una opción se enseña el nombre y viaja también su chat. */
+  shown?: string;
   /** Lo que consultó para responder (documentos, datos de la cuenta). */
   consulted?: string[];
+  /** Lo que propone hacer y cómo va su tarjeta (confirmada, cancelada, deshecha). */
+  actions?: CopilotProposal[];
+  card?: CardState;
+  /** Cuando duda entre varios: las opciones, para responder con un toque. */
+  choices?: CopilotChoice[];
   simulated?: boolean;
   /** Un error al preguntar: se enseña, pero no viaja como historial. */
   failed?: boolean;
@@ -34,8 +42,8 @@ const DRAFT_LANG = "language-mensaje";
 
 /** Con qué empezar, según quién pregunta: un vendedor vende; un administrador, además, configura. */
 const EXAMPLES: Record<"admin" | "seller", readonly MessageKey[]> = {
-  seller: ["adminCopilot.exToday", "adminCopilot.exStalled", "adminCopilot.exMonth", "adminCopilot.exWindow"],
-  admin: ["adminCopilot.exTeamToday", "adminCopilot.exTeamMonth", "adminCopilot.exProblems", "adminCopilot.exSetup"],
+  seller: ["adminCopilot.exToday", "adminCopilot.exDrafts", "adminCopilot.exStalled", "adminCopilot.exMonth", "adminCopilot.exWindow"],
+  admin: ["adminCopilot.exTeamToday", "adminCopilot.exDrafts", "adminCopilot.exTeamMonth", "adminCopilot.exProblems", "adminCopilot.exSetup"],
 };
 
 function load(): { open: boolean; turns: Turn[] } | null {
@@ -71,8 +79,9 @@ function browserTimeZone(): string | undefined {
 /**
  * El Copiloto: el botón de la cabecera y su panel lateral, para todo el
  * equipo. Ayuda a vender (a quién atender, qué responder, cómo va el mes) y a
- * usar Driony; al administrador, además, a configurarlo. Solo lee: lo que
- * propone para el cliente va como borrador, y lo envía la persona.
+ * usar Driony; al administrador, además, a configurarlo. No cambia nada por su
+ * cuenta: lo que propone hacer sale en una tarjeta que la persona confirma, y
+ * lo que escribe para el cliente va como borrador que envía la persona.
  *
  * El panel va en un portal: la cabecera lleva backdrop-filter, que haría de
  * contenedor de un `position: fixed` y lo recortaría a su altura.
@@ -91,6 +100,8 @@ export function AdminCopilot({ role }: { role?: string }) {
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  // La tarjeta que espera confirmación (la de la última respuesta): Enter, con el cuadro vacío, la confirma.
+  const confirmCard = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const saved = load();
@@ -111,7 +122,8 @@ export function AdminCopilot({ role }: { role?: string }) {
         messages: history
           .filter((h) => !h.failed)
           .slice(-MAX_TURNS)
-          .map(({ role, content }) => ({ role, content: content.slice(0, 8000) })),
+          // Con cada respuesta va lo que pasó con su tarjeta: que no vuelva a proponer lo ya hecho.
+          .map((h) => ({ role: h.role, content: `${h.content.slice(0, 7800)}${h.role === "assistant" && h.actions?.length ? cardNote(h.card) : ""}` })),
         path: `${window.location.pathname}${window.location.search}`,
         ...(openConversation ? { conversationId: openConversation } : {}),
         timeZone: browserTimeZone(),
@@ -119,7 +131,14 @@ export function AdminCopilot({ role }: { role?: string }) {
     onSuccess: (r: AdminCopilotReply) => {
       setTurns((prev) => [
         ...prev,
-        { role: "assistant", content: r.reply, consulted: r.consulted, simulated: r.provider === "fake" },
+        {
+          role: "assistant",
+          content: r.reply,
+          consulted: r.consulted,
+          simulated: r.provider === "fake",
+          ...(r.actions?.length ? { actions: r.actions, card: newCard(r.actions.length) } : {}),
+          ...(r.choices?.length ? { choices: r.choices } : {}),
+        },
       ]);
       // Cada pregunta gasta tokens: el medidor de la cabecera cambió.
       void queryClient.invalidateQueries({ queryKey: ["ai-status"] });
@@ -141,10 +160,10 @@ export function AdminCopilot({ role }: { role?: string }) {
     trigger.current?.focus();
   }
 
-  function send(text: string) {
+  function send(text: string, shown?: string) {
     const q = text.trim();
     if (!q || ask.isPending) return;
-    const next: Turn[] = [...turns.filter((h) => !h.failed), { role: "user", content: q }];
+    const next: Turn[] = [...turns.filter((h) => !h.failed), { role: "user", content: q, ...(shown ? { shown } : {}) }];
     setTurns(next);
     setDraft("");
     if (input.current) input.current.style.height = "";
@@ -173,7 +192,7 @@ export function AdminCopilot({ role }: { role?: string }) {
   const unanswered = !ask.isPending && last?.role === "user";
   // Con un chat abierto, lo primero que se ofrece es ayudar con ese cliente.
   const examples: readonly MessageKey[] = openConversation
-    ? ["adminCopilot.exThisChat", ...EXAMPLES[kind].slice(0, 3)]
+    ? ["adminCopilot.exThisChat", "adminCopilot.exThisChatNote", ...EXAMPLES[kind].slice(0, 3)]
     : EXAMPLES[kind];
   const usesKey = ai?.source === "own" || ai?.source === "platform";
 
@@ -228,8 +247,8 @@ export function AdminCopilot({ role }: { role?: string }) {
               ))}
             </div>
             <p className="admin-copilot__note">
-              <NavIcon name="lock" size={12} />
-              {t("adminCopilot.readOnly")}
+              <NavIcon name="check" size={12} />
+              {t("adminCopilot.confirmNote")}
             </p>
             {ai?.ready && (
               <p className="admin-copilot__note">
@@ -242,7 +261,7 @@ export function AdminCopilot({ role }: { role?: string }) {
           turns.map((turn, i) =>
             turn.role === "user" ? (
               <div key={i} className="admin-copilot__q">
-                {turn.content}
+                {turn.shown ?? turn.content}
               </div>
             ) : turn.failed ? (
               <div key={i} className="admin-copilot__error" role="alert">
@@ -269,6 +288,18 @@ export function AdminCopilot({ role }: { role?: string }) {
                 >
                   {turn.content}
                 </Markdown>
+                {turn.actions?.length && turn.card ? (
+                  <CopilotActionsCard
+                    proposals={turn.actions}
+                    card={turn.card}
+                    onChange={(card) => setTurns((prev) => prev.map((x, k) => (k === i ? { ...x, card } : x)))}
+                    onNavigate={onNavigate}
+                    confirmRef={i === turns.length - 1 && !ask.isPending ? confirmCard : undefined}
+                  />
+                ) : null}
+                {turn.choices?.length && i === turns.length - 1 ? (
+                  <CopilotChoices choices={turn.choices} disabled={ask.isPending} onPick={(c) => send(c.send, c.label)} />
+                ) : null}
                 {!!turn.consulted?.length && (
                   <div className="admin-copilot__consulted">
                     <span>{t("adminCopilot.consulted")}</span>
@@ -323,7 +354,9 @@ export function AdminCopilot({ role }: { role?: string }) {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              send(draft);
+              // Sin nada escrito y con una tarjeta esperando, Enter es «hazlo».
+              if (!draft.trim() && confirmCard.current) confirmCard.current();
+              else send(draft);
             }
           }}
         />

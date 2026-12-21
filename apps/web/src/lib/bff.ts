@@ -54,6 +54,8 @@ import type {
   ContactMemory,
   AdminCopilotReply,
   AdminCopilotRequest,
+  CopilotAction,
+  CopilotActionResult,
   BillingPaymentDto,
   CheckoutResultDto,
   StartCheckoutInput,
@@ -2861,6 +2863,19 @@ export async function askAdminCopilot(input: AdminCopilotRequest): Promise<Admin
   const res = await bffFetch("/api/bff/ai/admin-copilot", json(input));
   if (!res.ok) throw new Error(await errorMessage(res, "El copiloto no pudo responder"));
   return res.json();
+}
+
+/** La persona confirmó una acción que el Copiloto propuso: el servidor la comprueba de nuevo y la hace. */
+export async function runCopilotAction(action: CopilotAction): Promise<CopilotActionResult> {
+  const res = await bffFetch("/api/bff/ai/admin-copilot/actions", json({ action }));
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo hacer"));
+  return res.json();
+}
+
+/** «Deshacer» de una acción recién confirmada. */
+export async function undoCopilotAction(token: string): Promise<void> {
+  const res = await bffFetch("/api/bff/ai/admin-copilot/actions/undo", json({ token }));
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo deshacer"));
 }
 
 export async function copilotAsk(conversationId: string, input: CopilotAskInput): Promise<CopilotAskResult> {

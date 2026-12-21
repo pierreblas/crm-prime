@@ -3,13 +3,18 @@ import {
   adminCopilotRequestSchema,
   copilotAskSchema,
   copilotRewriteSchema,
+  copilotRunActionSchema,
+  copilotUndoSchema,
   type AccessTokenClaims,
   type AdminCopilotReply,
   type AdminCopilotRequest,
   type AiStatus,
   type ContactMemory,
+  type CopilotActionResult,
   type CopilotAskInput,
   type CopilotAskResult,
+  type CopilotRunActionInput,
+  type CopilotUndoInput,
   type CopilotRewriteInput,
   type CopilotRewriteResult,
   type CopilotSummary,
@@ -36,8 +41,8 @@ export class CopilotController {
   }
 
   /**
-   * El copiloto de la cabecera: ventas y ayuda, para todo el equipo. Solo lee,
-   * y a cada uno le enseña lo que puede ver (el servicio acota por sus
+   * El copiloto de la cabecera: ventas y ayuda, para todo el equipo. Consulta
+   * y propone; a cada uno le enseña lo que puede ver (el servicio acota por sus
    * permisos). La ruta conserva el nombre de cuando era solo del administrador.
    */
   @Post("admin-copilot")
@@ -47,6 +52,30 @@ export class CopilotController {
     @CurrentUser() user: AccessTokenClaims,
   ): Promise<AdminCopilotReply> {
     return this.adminCopilot.ask(body, user.sub);
+  }
+
+  /**
+   * La persona confirmó en la tarjeta una acción que el copiloto propuso. Se
+   * comprueba de nuevo con sus permisos y se hace como si la hubiera hecho a
+   * mano. Una por llamada: la tarjeta las va marcando según terminan.
+   */
+  @Post("admin-copilot/actions")
+  @HttpCode(200)
+  runAction(
+    @Body(new ZodValidationPipe(copilotRunActionSchema)) body: CopilotRunActionInput,
+    @CurrentUser() user: AccessTokenClaims,
+  ): Promise<CopilotActionResult> {
+    return this.adminCopilot.runAction(body.action, user.sub);
+  }
+
+  /** «Deshacer» de una acción recién confirmada: vale un par de minutos y solo para quien la hizo. */
+  @Post("admin-copilot/actions/undo")
+  @HttpCode(200)
+  undoAction(
+    @Body(new ZodValidationPipe(copilotUndoSchema)) body: CopilotUndoInput,
+    @CurrentUser() user: AccessTokenClaims,
+  ): Promise<{ ok: true }> {
+    return this.adminCopilot.undoAction(body.token, user.sub);
   }
 
   @Post("conversations/:id/rewrite")
