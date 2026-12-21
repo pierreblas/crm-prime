@@ -98,7 +98,11 @@ export type IconName =
   | "chevron-left"
   | "chevron-right"
   | "grid"
-  | "rows";
+  | "rows"
+  // Voz del Copiloto
+  | "volume"
+  | "volume-off"
+  | "stop";
 
 export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) {
   const p = {
@@ -757,6 +761,27 @@ export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) 
       return (
         <svg {...p}>
           <path d="M3 6h18M3 12h18M3 18h18" />
+        </svg>
+      );
+    case "volume":
+      return (
+        <svg {...p}>
+          <path d="M11 5 6.5 9H3.5v6h3L11 19V5Z" />
+          <path d="M15 9.5a3.5 3.5 0 0 1 0 5" />
+          <path d="M17.5 7a7 7 0 0 1 0 10" />
+        </svg>
+      );
+    case "volume-off":
+      return (
+        <svg {...p}>
+          <path d="M11 5 6.5 9H3.5v6h3L11 19V5Z" />
+          <path d="m16 9.5 5 5M21 9.5l-5 5" />
+        </svg>
+      );
+    case "stop":
+      return (
+        <svg {...p}>
+          <rect x="6.5" y="6.5" width="11" height="11" rx="2" />
         </svg>
       );
     case "chevron-right":

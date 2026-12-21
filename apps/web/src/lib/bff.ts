@@ -56,6 +56,8 @@ import type {
   AdminCopilotRequest,
   CopilotAction,
   CopilotActionResult,
+  CopilotSpeech,
+  CopilotTranscript,
   BillingPaymentDto,
   CheckoutResultDto,
   StartCheckoutInput,
@@ -2876,6 +2878,22 @@ export async function runCopilotAction(action: CopilotAction): Promise<CopilotAc
 export async function undoCopilotAction(token: string): Promise<void> {
   const res = await bffFetch("/api/bff/ai/admin-copilot/actions/undo", json({ token }));
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo deshacer"));
+}
+
+/** Hablarle al Copiloto: el audio del micrófono, pasado a texto. */
+export async function transcribeCopilotAudio(audio: Blob, fileName: string): Promise<string> {
+  const form = new FormData();
+  form.append("file", audio, fileName);
+  const res = await bffFetch("/api/bff/ai/admin-copilot/transcribe", { method: "POST", body: form });
+  if (!res.ok) throw new Error(await errorMessage(res, "No pudimos entender el audio. Inténtalo de nuevo o escríbelo."));
+  return ((await res.json()) as CopilotTranscript).text;
+}
+
+/** La respuesta del Copiloto en voz alta: un audio corto. Si falla, quien llama usa la voz del aparato. */
+export async function speakCopilot(text: string): Promise<CopilotSpeech> {
+  const res = await bffFetch("/api/bff/ai/admin-copilot/speak", json({ text }));
+  if (!res.ok) throw new Error(await errorMessage(res, "La voz no está disponible"));
+  return res.json();
 }
 
 export async function copilotAsk(conversationId: string, input: CopilotAskInput): Promise<CopilotAskResult> {

@@ -110,6 +110,8 @@ export const adminCopilotRequestSchema = z.object({
     .optional(),
   /** Zona horaria del navegador: las horas se le dicen en la suya. */
   timeZone: z.string().max(64).optional(),
+  /** La pregunta se hizo hablando: la respuesta trae además lo que hay que decir en voz alta (`speech`). */
+  spoken: z.boolean().optional(),
 });
 export type AdminCopilotRequest = z.infer<typeof adminCopilotRequestSchema>;
 
@@ -123,6 +125,32 @@ export interface AdminCopilotReply {
   actions?: CopilotProposal[];
   /** Cuando duda entre varios (dos clientes con el mismo nombre): las opciones, para elegir con un toque. */
   choices?: CopilotChoice[];
+  /** Solo si la pregunta fue hablada: la respuesta en corto y sin formato, para decirla en voz alta. */
+  speech?: string;
+}
+
+// ── Copiloto: hablarle y que responda con voz ────────────────
+// Hablarle es dictar: el audio se pasa a texto y se pregunta como siempre. La
+// respuesta hablada es un resumen corto de lo que ya está en pantalla; lo que
+// propone hacer se sigue confirmando con el botón, nunca con la voz.
+/** Cuánto puede durar un pedido hablado. */
+export const COPILOT_VOICE_MAX_SECONDS = 60;
+export const COPILOT_VOICE_MAX_BYTES = 6 * 1024 * 1024;
+/** Lo más largo que dice en voz alta: una o dos frases (unos 15 segundos). El resto se lee. */
+export const COPILOT_SPEECH_MAX_CHARS = 240;
+
+export interface CopilotTranscript {
+  text: string;
+}
+
+export const copilotSpeakSchema = z.object({ text: z.string().trim().min(1).max(COPILOT_SPEECH_MAX_CHARS + 60) });
+export type CopilotSpeakInput = z.infer<typeof copilotSpeakSchema>;
+
+/** El audio de una respuesta, listo para sonar. */
+export interface CopilotSpeech {
+  /** WAV en base64. */
+  audio: string;
+  mime: "audio/wav";
 }
 
 // ── Copiloto: lo que propone hacer ────────────────────────────

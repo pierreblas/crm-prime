@@ -1,10 +1,13 @@
-import { Body, Controller, Get, HttpCode, Param, Post, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import {
   adminCopilotRequestSchema,
   copilotAskSchema,
   copilotRewriteSchema,
   copilotRunActionSchema,
+  copilotSpeakSchema,
   copilotUndoSchema,
+  COPILOT_VOICE_MAX_BYTES,
   type AccessTokenClaims,
   type AdminCopilotReply,
   type AdminCopilotRequest,
@@ -14,6 +17,9 @@ import {
   type CopilotAskInput,
   type CopilotAskResult,
   type CopilotRunActionInput,
+  type CopilotSpeakInput,
+  type CopilotSpeech,
+  type CopilotTranscript,
   type CopilotUndoInput,
   type CopilotRewriteInput,
   type CopilotRewriteResult,
@@ -76,6 +82,32 @@ export class CopilotController {
     @CurrentUser() user: AccessTokenClaims,
   ): Promise<{ ok: true }> {
     return this.adminCopilot.undoAction(body.token, user.sub);
+  }
+
+  /**
+   * Hablarle al copiloto: el audio del micrófono se pasa a texto y vuelve para
+   * preguntarlo como siempre. Para todo el equipo. El audio no se guarda.
+   */
+  @Post("admin-copilot/transcribe")
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file", { limits: { fileSize: COPILOT_VOICE_MAX_BYTES } }))
+  transcribe(@CurrentUser() user: AccessTokenClaims, @UploadedFile() file?: Express.Multer.File): Promise<CopilotTranscript> {
+    if (!file?.size) throw new BadRequestException("No llegó ningún audio. Prueba otra vez.");
+    if (!/^(audio|video)\//.test(file.mimetype)) throw new BadRequestException("Eso no es un audio.");
+    return this.adminCopilot.transcribe(
+      { buffer: file.buffer, mimeType: file.mimetype, size: file.size, fileName: file.originalname },
+      user.sub,
+    );
+  }
+
+  /** Lo que el copiloto dice en voz alta cuando le preguntaron hablando: un audio corto. */
+  @Post("admin-copilot/speak")
+  @HttpCode(200)
+  speak(
+    @Body(new ZodValidationPipe(copilotSpeakSchema)) body: CopilotSpeakInput,
+    @CurrentUser() user: AccessTokenClaims,
+  ): Promise<CopilotSpeech> {
+    return this.adminCopilot.speak(body.text, user.sub);
   }
 
   @Post("conversations/:id/rewrite")

@@ -11,7 +11,7 @@ import {
 import { AI_TIMEOUT_AUDIO_MS, AI_TIMEOUT_CHAT_MS, aiFetch } from "./ai-http";
 import { AiSettingsService } from "./ai-settings.service";
 import { outputLimit } from "./providers/openai-llm.provider";
-import { AI_INCLUDED_MODEL, successorOfModel } from "@crm/shared";
+import { AI_INCLUDED_MODEL, TRANSCRIBE_TOKENS_PER_SECOND, successorOfModel } from "@crm/shared";
 import { AiUsageService } from "./ai-usage.service";
 
 /** Tipos de mensaje que la IA puede «leer» además del texto. */
@@ -170,11 +170,32 @@ export class MediaUnderstandingService {
     return { text };
   }
 
+  /**
+   * Lo que alguien del equipo le pide HABLANDO al copiloto de la cabecera.
+   * Cuenta como «Copiloto». Las palabras clave son los nombres propios de la
+   * cuenta (compañeros, etapas, etiquetas, clientes recientes): ahí es donde un
+   * dictado falla, y un nombre mal oído cambia a quién se le aplica el pedido.
+   */
+  async transcribeForCopilot(
+    file: ReadFile,
+    keywords: string[],
+  ): Promise<{ text: string } | { error: "no_ai" | "rejected" | "silent" }> {
+    if (!(await this.settings.resolveFor("openai")).apiKey) return { error: "no_ai" };
+    const text = await this.transcribe(file, null, {
+      feature: "admin_copilot",
+      prompt: "Alguien de un equipo de ventas le pide algo a su asistente del CRM: mover una oportunidad de etapa, asignar un chat, poner una etiqueta, dejar una nota o preguntar por sus clientes.",
+      keywords,
+    });
+    if (!text) return { error: "rejected" };
+    if (text === SILENT) return { error: "silent" };
+    return { text };
+  }
+
   // ── Audio → texto (OpenAI) ──────────────────────────────────
   private async transcribe(
     file: ReadFile,
     conversationId: string | null,
-    opts: { feature?: "media" | "prompt_assistant"; prompt?: string } = {},
+    opts: { feature?: "media" | "prompt_assistant" | "admin_copilot"; prompt?: string; keywords?: string[] } = {},
   ): Promise<string | null> {
     const creds = await this.settings.resolveFor("openai");
     if (!creds.apiKey) {
@@ -182,14 +203,24 @@ export class MediaUnderstandingService {
       return "";
     }
     const base = (creds.baseUrl ?? "https://api.openai.com/v1").replace(/\/+$/, "");
-    // Una API compatible (Groq, etc.) suele exponer whisper; OpenAI tiene el modelo pequeño nuevo.
-    const model = env("AI_TRANSCRIBE_MODEL") ?? (creds.baseUrl ? "whisper-1" : "gpt-4o-mini-transcribe");
+    // Una API compatible (Groq, etc.) suele exponer whisper. En OpenAI, gpt-transcribe:
+    // whisper-1 y los gpt-4o-*-transcribe se apagan el 26-02-2027 y este es su relevo
+    // para archivos (mismo punto de entrada; se cobra por minuto y no reporta tokens).
+    const model = env("AI_TRANSCRIBE_MODEL") ?? (creds.baseUrl ? "whisper-1" : "gpt-transcribe");
+    const hints = /^gpt-transcribe/i.test(model);
     const mime = mimeOf(file.mimeType);
     const form = new FormData();
     form.append("file", new Blob([new Uint8Array(file.buffer)], { type: mime }), fileNameFor(mime));
     form.append("model", model);
     form.append("response_format", "json");
     if (opts.prompt) form.append("prompt", opts.prompt);
+    // Solo gpt-transcribe acepta palabras clave; una con salto de línea tumba la petición entera.
+    if (hints) {
+      for (const k of opts.keywords ?? []) {
+        const word = k.replace(/[`\r\n]+/g, " ").trim();
+        if (word) form.append("keywords[]", word.slice(0, 80));
+      }
+    }
 
     const res = await aiFetch(
       `${base}/audio/transcriptions`,
@@ -208,7 +239,8 @@ export class MediaUnderstandingService {
     this.usage.record({
       feature: opts.feature ?? "media",
       model,
-      inputTokens: data.usage?.input_tokens ?? Math.round((data.usage?.seconds ?? 0) * 50),
+      // Por duración: gpt-transcribe, lo mismo que reportaba el modelo anterior; whisper, lo de siempre.
+      inputTokens: data.usage?.input_tokens ?? Math.round((data.usage?.seconds ?? 0) * (hints ? TRANSCRIBE_TOKENS_PER_SECOND : 50)),
       outputTokens: data.usage?.output_tokens ?? 0,
       conversationId,
       billingMode: creds.billingMode,

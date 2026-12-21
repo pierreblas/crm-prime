@@ -1,0 +1,263 @@
+/**
+ * La voz del copiloto: hablarle (dictado) y que responda hablando.
+ *
+ * Lo que no puede fallar: que diga en voz alta algo distinto de lo escrito,
+ * que lea lo que no se lee (un mensaje para el cliente, una tabla), que la voz
+ * salga gratis del cupo, y que el dictado «oiga» nombres que esa persona no ve.
+ *
+ *   npm run test:copilotvoice --workspace=apps/api
+ */
+import "reflect-metadata";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { COPILOT_SPEECH_MAX_CHARS, DEFAULT_AGENT_PERMISSIONS, FULL_PERMISSIONS, estimateAiCost, voiceCostTokens } from "@crm/shared";
+import { AdminCopilotService } from "../src/modules/ai/admin-copilot.service";
+import { AdminCopilotTools } from "../src/modules/ai/admin-copilot.tools";
+import { CopilotActionsService } from "../src/modules/ai/copilot-actions.service";
+import { VOICE_RATE, type SpeechRequest, type SpokenAudio } from "../src/modules/ai/copilot-realtime";
+import { CopilotSalesTools } from "../src/modules/ai/copilot-sales.tools";
+import { sameSpeech, speechOf, wavOf } from "../src/modules/ai/copilot-speech";
+import type { CopilotViewer } from "../src/modules/ai/copilot-viewer";
+import { CopilotVoiceService } from "../src/modules/ai/copilot-voice.service";
+import { MediaUnderstandingService } from "../src/modules/ai/media-understanding.service";
+import { PermissionsService } from "../src/modules/permissions/permissions.service";
+
+type Handler = (args: any) => unknown;
+function db(over: Record<string, Record<string, Handler>> = {}) {
+  const calls: { model: string; op: string; args: any }[] = [];
+  const prisma = new Proxy(
+    {},
+    {
+      get: (_, model: string) =>
+        new Proxy(
+          {},
+          {
+            get: (_, op: string) => async (args: any) => {
+              calls.push({ model, op, args });
+              const fn = over[model]?.[op];
+              if (fn) return fn(args);
+              if (op === "count") return 0;
+              if (op === "findUnique" || op === "findFirst") return null;
+              return [];
+            },
+          },
+        ),
+    },
+  ) as any;
+  return { prisma, calls };
+}
+const ADMIN: CopilotViewer = { userId: "u1", isAdmin: true, perms: FULL_PERMISSIONS, conversationWhere: null, contactWhere: null, timeZone: "America/Lima" };
+const SELLER: CopilotViewer = {
+  userId: "u2",
+  isAdmin: false,
+  perms: DEFAULT_AGENT_PERMISSIONS,
+  conversationWhere: { contact: { sourceId: { in: ["s1"] } } },
+  contactWhere: { sourceId: { in: ["s1"] } },
+  timeZone: "America/Lima",
+};
+const openai = (over: Record<string, unknown> = {}) => ({ resolveFor: async () => ({ apiKey: "sk-prueba", baseUrl: null, billingMode: "MANAGED", ...over }) }) as any;
+function usageSpy() {
+  const events: any[] = [];
+  return { usage: { record: (e: any) => events.push(e) } as any, events };
+}
+
+// ── Lo que dice en voz alta ────────────────────────────────────
+
+test("lo que dice es la respuesta sin formato: ni asteriscos, ni enlaces, ni el mensaje para el cliente", () => {
+  const reply =
+    "Dejé preparados **tres cambios** para [Carlos Prueba](/?c=abc123): mover su oportunidad a **Propuesta enviada** y asignar el chat a Ana Soto. Confírmalos en la tarjeta.\n\n```mensaje\nHola Carlos, te escribo por la talla 42.\n```";
+  const said = speechOf(reply);
+  assert.equal(said, "Dejé preparados tres cambios para Carlos Prueba: mover su oportunidad a Propuesta enviada y asignar el chat a Ana Soto. Confírmalos en la tarjeta.");
+  assert.ok(!/abc123|\*|\[|```|talla 42/.test(said));
+});
+
+test("una respuesta larga se dice en una o dos frases y avisa de que el resto está en pantalla", () => {
+  const reply =
+    "Tienes 14 chats esperando respuesta; el que más, hace 3 días.\n\n1. [Carlos Prueba](/?c=c1): espera hace 3 días, preguntó por la talla 42.\n2. [Ana Prueba](/?c=c2): espera hace 5 horas, pregunta por envíos a Arequipa.\n3. [Luis Prueba](/?c=c3): espera hace 40 minutos, quiere saber el precio.\n4. [María López](/?c=c4): espera hace 20 minutos.\n\nQuedan 10 fuera de la lista.";
+  const said = speechOf(reply);
+  assert.ok(said.startsWith("Tienes 14 chats esperando respuesta; el que más, hace 3 días."), said);
+  assert.ok(said.endsWith("El resto está en pantalla."), said);
+  assert.ok(said.length <= COPILOT_SPEECH_MAX_CHARS + 30, String(said.length));
+  assert.ok(!/María López|Quedan 10/.test(said), "no llega a leer toda la lista");
+
+  // Corto: se dice entero, sin la coletilla.
+  assert.equal(speechOf("No tienes oportunidades paradas."), "No tienes oportunidades paradas.");
+  // Una tabla no se dice.
+  assert.equal(speechOf("Así va el mes:\n\n| Vendedor | Ganadas |\n| --- | --- |\n| Ana | 3 |\n\nAna va primera."), "Así va el mes: Ana va primera.");
+  // En inglés, la coletilla también.
+  const en = speechOf(`You have 14 chats waiting for a reply and the oldest has waited 3 days. ${"The next one is waiting for you too and it is important. ".repeat(8)}`);
+  assert.ok(en.endsWith("The rest is on your screen."), en);
+  assert.equal(speechOf("```mensaje\nHola\n```"), "", "si solo hay un mensaje para el cliente, no dice nada");
+});
+
+test("¿dijo lo que tenía que decir?: casi todas las palabras y todas las cifras", () => {
+  const text = "Tienes 3 chats esperando. La oportunidad parada de más valor es de 1,890 soles.";
+  assert.ok(sameSpeech(text, "Tienes 3 chats esperando. La oportunidad parada de más valor es de 1,890 soles."));
+  assert.ok(sameSpeech(text, "tienes 3 chats esperando, la oportunidad parada de mas valor es de 1.890 soles"), "tildes, comas y el separador de miles no cuentan");
+  assert.ok(!sameSpeech(text, "Tienes 3 chats esperando. La oportunidad parada de más valor es de 1,980 soles."), "una cifra cambiada no pasa");
+  assert.ok(!sameSpeech(text, "Tienes tres chats esperando. La oportunidad parada de más valor es de mil ochocientos noventa soles."), "si no se puede comprobar la cifra, tampoco");
+  assert.ok(!sameSpeech(text, `${text} ¿Quieres que te ayude con algo más? Estoy aquí para lo que necesites.`), "una frase de más no pasa");
+  assert.ok(!sameSpeech(text, "Claro, con gusto te lo leo."), "ni una respuesta en vez de la lectura");
+  assert.ok(!sameSpeech(text, ""));
+});
+
+test("la voz se descuenta del cupo por lo que costó de verdad, no token por token", () => {
+  // Una frase de 10 segundos, medida con la voz real: 78 de texto, 76 de texto de salida y 209 de audio.
+  const tokens = voiceCostTokens({ textIn: 78, textOut: 76, audioOut: 209 });
+  assert.ok(tokens > 15_000 && tokens < 20_000, String(tokens));
+  // Y el coste estimado de esos tokens coincide con la factura (medio centavo).
+  const usd = estimateAiCost("gpt-realtime-2.1-mini", tokens, 0)!;
+  assert.ok(Math.abs(usd - (78 * 0.6 + 76 * 2.4 + 209 * 20) / 1e6) < 1e-6, String(usd));
+  // El dictado por minuto: 20 tokens por segundo a su precio dan 0,0045 USD el minuto.
+  assert.ok(Math.abs(estimateAiCost("gpt-transcribe", 60 * 20, 0)! - 0.0045) < 1e-9);
+});
+
+// ── Que responda con voz ───────────────────────────────────────
+
+const pcm = Buffer.alloc(VOICE_RATE * 2, 1); // un segundo
+const spoken = (transcript: string): SpokenAudio => ({ pcm, transcript, usage: { textIn: 78, textOut: 76, audioOut: 209 } });
+
+test("decir una respuesta: devuelve el audio, comprueba lo dicho y lo descuenta del cupo como Copiloto", async () => {
+  const { usage, events } = usageSpy();
+  const voice = new CopilotVoiceService(db().prisma, openai(), usage, {} as any);
+  const seen: SpeechRequest[] = [];
+  voice.synth = async (req) => (seen.push(req), spoken("Dejé preparado el cambio. Confírmalo en la tarjeta."));
+
+  const out = await voice.speak("Dejé preparado el cambio. Confírmalo en la tarjeta.", "u1");
+
+  assert.equal(out.mime, "audio/wav");
+  const wav = Buffer.from(out.audio, "base64");
+  assert.equal(wav.subarray(0, 4).toString(), "RIFF");
+  assert.equal(wav.length, 44 + pcm.length);
+  assert.equal(wav.readUInt32LE(24), VOICE_RATE);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0]!.model, "gpt-realtime-2.1-mini");
+  assert.ok(seen[0]!.safetyId && !seen[0]!.safetyId.includes("u1"), "a OpenAI va un identificador que no es el id de la persona");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].feature, "admin_copilot");
+  assert.equal(events[0].inputTokens, voiceCostTokens({ textIn: 78, textOut: 76, audioOut: 209 }));
+});
+
+test("si la voz dice otra cosa, se repite una vez; si insiste, se rinde y los dos intentos se pagaron", async () => {
+  const { usage, events } = usageSpy();
+  const voice = new CopilotVoiceService(db().prisma, openai(), usage, {} as any);
+  let n = 0;
+  voice.synth = async () => (++n === 1 ? spoken("Claro, con gusto. Dejé preparado el cambio y también moví la oportunidad.") : spoken("Dejé preparado el cambio. Confírmalo en la tarjeta."));
+  const ok = await voice.speak("Dejé preparado el cambio. Confírmalo en la tarjeta.", "u1");
+  assert.ok(ok.audio);
+  assert.equal(n, 2);
+  assert.equal(events.length, 2);
+
+  voice.synth = async () => spoken("Listo, ya quedó todo hecho.");
+  await assert.rejects(voice.speak("Dejé preparado el cambio. Confírmalo en la tarjeta.", "u1"), /La voz no está disponible/);
+  assert.equal(events.length, 4);
+});
+
+test("sin clave de OpenAI, con una API compatible o si la voz falla, responde que no hay voz y no cobra", async () => {
+  for (const creds of [{ apiKey: null }, { baseUrl: "https://api.groq.com/openai/v1" }]) {
+    const { usage, events } = usageSpy();
+    const voice = new CopilotVoiceService(db().prisma, openai(creds), usage, {} as any);
+    let called = false;
+    voice.synth = async () => ((called = true), spoken("x"));
+    await assert.rejects(voice.speak("Hola.", "u1"), /La voz no está disponible/);
+    assert.equal(called, false);
+    assert.equal(events.length, 0);
+  }
+  const { usage, events } = usageSpy();
+  const voice = new CopilotVoiceService(db().prisma, openai(), usage, {} as any);
+  voice.synth = async () => {
+    throw new Error("La voz tardó demasiado");
+  };
+  await assert.rejects(voice.speak("Hola.", "u1"), /La voz no está disponible/);
+  assert.equal(events.length, 0);
+});
+
+// ── Hablarle ───────────────────────────────────────────────────
+
+test("el dictado lleva de pista los nombres de la cuenta, y de clientes solo los que esa persona ve", async () => {
+  const { prisma, calls } = db({
+    user: { findMany: () => [{ name: "Ana Soto" }, { name: null }] },
+    pipelineStage: { findMany: () => [{ name: "Propuesta enviada" }, { name: "Ganado" }] },
+    tag: { findMany: () => [{ name: "VIP" }, { name: "vip" }] },
+    contact: { findMany: () => [{ name: "Carlos Prueba" }, { name: "+51 900 111 001" }, { name: "A" }, { name: "Línea\nrota" }] },
+  });
+  let got: string[] = [];
+  const media = { transcribeForCopilot: async (_f: any, k: string[]) => ((got = k), { text: "Mueve a Carlos Prueba a Propuesta enviada" }) } as any;
+  const voice = new CopilotVoiceService(prisma, openai(), usageSpy().usage, media);
+
+  const out = await voice.transcribe({ buffer: Buffer.from("x"), mimeType: "audio/webm", size: 1, fileName: "a.webm" }, SELLER);
+
+  assert.equal(out.text, "Mueve a Carlos Prueba a Propuesta enviada");
+  assert.deepEqual(got, ["Ana Soto", "Propuesta enviada", "Ganado", "VIP", "Carlos Prueba", "Línea rota"], "sin repetidos, sin teléfonos, sin nombres de una letra y en una sola línea");
+  const contacts = calls.find((c) => c.model === "contact" && c.op === "findMany")!;
+  assert.match(JSON.stringify(contacts.args.where), /"sourceId":\{"in":\["s1"\]\}/, "los clientes, con el alcance de quien habla");
+
+  const admin = db({ contact: { findMany: () => [] } });
+  await new CopilotVoiceService(admin.prisma, openai(), usageSpy().usage, media).transcribe({ buffer: Buffer.from("x"), mimeType: "audio/webm", size: 1, fileName: "a.webm" }, ADMIN);
+  assert.ok(!/sourceId/.test(JSON.stringify(admin.calls.find((c) => c.model === "contact")!.args.where)));
+});
+
+test("un audio en silencio, uno ilegible o la IA sin configurar se dicen con palabras", async () => {
+  const say = (result: any) => new CopilotVoiceService(db().prisma, openai(), usageSpy().usage, { transcribeForCopilot: async () => result } as any);
+  const file = { buffer: Buffer.from("x"), mimeType: "audio/webm", size: 1, fileName: "a.webm" };
+  await assert.rejects(say({ error: "silent" }).transcribe(file, ADMIN), /No se oyó nada/);
+  await assert.rejects(say({ error: "rejected" }).transcribe(file, ADMIN), /No pudimos leer ese audio/);
+  await assert.rejects(say({ error: "no_ai" }).transcribe(file, ADMIN), /hace falta la IA de Driony o una clave de OpenAI/);
+  const broken = new CopilotVoiceService(db().prisma, openai(), usageSpy().usage, { transcribeForCopilot: async () => { throw new Error("red"); } } as any);
+  await assert.rejects(broken.transcribe(file, ADMIN), /Inténtalo de nuevo o escríbelo/);
+});
+
+test("pasar a texto usa el modelo que no se retira, con las palabras clave, y cuenta como Copiloto", async () => {
+  const { usage, events } = usageSpy();
+  const media = new MediaUnderstandingService(db().prisma, openai(), usage, {} as any, { emit: () => true } as any);
+  const real = globalThis.fetch;
+  let sent: FormData | null = null;
+  let url = "";
+  globalThis.fetch = (async (u: any, init: any) => {
+    url = String(u);
+    sent = init.body as FormData;
+    return new Response(JSON.stringify({ text: " Mueve a Carlos Prueba ", languages: [{ code: "es" }], usage: { type: "duration", seconds: 5 } }), { status: 200 });
+  }) as any;
+  try {
+    const out = await media.transcribeForCopilot({ buffer: Buffer.from("audio"), mimeType: "audio/webm;codecs=opus", size: 5, fileName: "a.webm" }, ["Carlos Prueba", "Propuesta\nenviada"]);
+    assert.deepEqual(out, { text: "Mueve a Carlos Prueba" });
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.match(url, /\/audio\/transcriptions$/);
+  assert.equal(sent!.get("model"), "gpt-transcribe");
+  assert.deepEqual(sent!.getAll("keywords[]"), ["Carlos Prueba", "Propuesta enviada"]);
+  assert.equal(events[0].feature, "admin_copilot");
+  assert.equal(events[0].model, "gpt-transcribe");
+  assert.equal(events[0].inputTokens, 100, "5 segundos a 20 tokens por segundo");
+});
+
+// ── En la conversación ─────────────────────────────────────────
+
+test("si preguntó hablando, la respuesta trae lo que hay que decir; si escribió, no", async () => {
+  const prisma = db({ user: { findUnique: () => ({ name: "Pierre", email: "p@acme.test", role: "ADMIN", permissions: null, sources: [] }) } }).prisma;
+  const settings = { status: async () => ({ ready: true, provider: "openai", model: "gpt-test", source: "own", saas: true, included: null }) } as any;
+  const tenant = { orgId: () => "org-1" } as any;
+  const llm = {
+    name: "fake",
+    generate: async () => ({ content: [{ type: "text", text: "No tienes **oportunidades paradas**. En el equipo hay [una](/pipeline)." }], model: "gpt-test", usage: { inputTokens: 0, outputTokens: 0 } }),
+  } as any;
+  const tools = new AdminCopilotTools(prisma, settings, tenant, new CopilotSalesTools(prisma, { search: async () => [] } as any));
+  const actions = new CopilotActionsService(prisma, tenant, {} as any, {} as any, {} as any, { emit: () => true } as any);
+  const svc = new AdminCopilotService(prisma, settings, tenant, tools, actions, {} as any, new PermissionsService(prisma), llm);
+
+  const typed = await svc.ask({ messages: [{ role: "user", content: "¿Qué tengo parado?" }] }, "u1");
+  assert.equal(typed.speech, undefined);
+  const said = await svc.ask({ messages: [{ role: "user", content: "¿Qué tengo parado?" }], spoken: true }, "u1");
+  assert.equal(said.speech, "No tienes oportunidades paradas. En el equipo hay una.");
+  assert.equal(said.reply, typed.reply, "lo escrito no cambia");
+});
+
+test("el WAV que sale es el que un navegador sabe reproducir", () => {
+  const w = wavOf(Buffer.alloc(480), 24_000);
+  assert.equal(w.length, 524);
+  assert.equal(w.subarray(8, 12).toString(), "WAVE");
+  assert.equal(w.readUInt16LE(22), 1, "mono");
+  assert.equal(w.readUInt16LE(34), 16, "16 bits");
+  assert.equal(w.readUInt32LE(40), 480);
+});

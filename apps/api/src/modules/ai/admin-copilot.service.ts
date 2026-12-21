@@ -6,8 +6,11 @@ import type {
   CopilotActionResult,
   CopilotChoice,
   CopilotProposal,
+  CopilotSpeech,
+  CopilotTranscript,
 } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
+import type { ReadFile } from "../../infra/storage/storage.provider";
 import { TenantService } from "../../infra/tenant/tenant.service";
 import { tenancyMode } from "../../infra/tenant/tenant.context";
 import { safeTimeZone } from "../dashboard/dashboard.service";
@@ -19,6 +22,8 @@ import { copilotContext, copilotSystem, type CopilotRole } from "./admin-copilot
 import { CopilotActionsService, type ProposeContext } from "./copilot-actions.service";
 import { choicesFromReply, claimFix, claimsDone, endsAsking } from "./copilot-claims";
 import { draftFix, withFigureWarning } from "./copilot-drafts";
+import { speechOf } from "./copilot-speech";
+import { CopilotVoiceService } from "./copilot-voice.service";
 import { localTime, type CopilotViewer } from "./copilot-viewer";
 import { LLM_PROVIDER, type LLMProvider } from "./llm.provider";
 import type { LlmAnyBlock, LlmMessage, LlmToolResultBlock, LlmToolUseBlock } from "./llm.types";
@@ -58,6 +63,7 @@ export class AdminCopilotService {
     private readonly tenant: TenantService,
     private readonly tools: AdminCopilotTools,
     private readonly actions: CopilotActionsService,
+    private readonly voice: CopilotVoiceService,
     private readonly perms: PermissionsService,
     @Inject(LLM_PROVIDER) private readonly llm: LLMProvider,
   ) {}
@@ -70,6 +76,21 @@ export class AdminCopilotService {
   /** La persona confirmó una acción de la tarjeta: se comprueba de nuevo y se hace. No gasta IA. */
   async runAction(action: CopilotAction, userId: string): Promise<CopilotActionResult> {
     return this.actions.run(action, await this.viewerOf(userId, undefined));
+  }
+
+  /**
+   * Lo que alguien le pide hablando, pasado a texto para preguntarlo como
+   * siempre. Gasta la IA de la empresa, así que pide lo mismo que preguntar.
+   */
+  async transcribe(file: ReadFile, userId: string): Promise<CopilotTranscript> {
+    await this.assertReady();
+    return this.voice.transcribe(file, await this.viewerOf(userId, undefined));
+  }
+
+  /** La respuesta, dicha en voz alta (solo lo corto que ya venía en `speech`). */
+  async speak(text: string, userId: string): Promise<CopilotSpeech> {
+    await this.assertReady();
+    return this.voice.speak(text, userId);
   }
 
   /** «Deshacer» de una acción recién confirmada. */
@@ -139,6 +160,8 @@ export class AdminCopilotService {
         provider: this.llm.name,
         model,
         ...(proposals.length ? { actions: proposals } : options.length ? { choices: options } : {}),
+        // Preguntó hablando: va también lo que hay que decirle en voz alta.
+        ...(input.spoken ? { speech: speechOf(reply) } : {}),
       };
     };
 

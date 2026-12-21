@@ -87,7 +87,8 @@ const userRow = ({ where }: any) => USERS[where.id] ?? null;
 function serviceWith(prisma: any, llm: any, s: any = settings) {
   // Lo que propone hacer se prueba en copilot-actions.test.ts; aquí basta con que exista.
   const actions = new CopilotActionsService(prisma, tenant, {} as any, {} as any, {} as any, { emit: () => true } as any);
-  return new AdminCopilotService(prisma, s, tenant, toolsWith(prisma), actions, new PermissionsService(prisma), llm);
+  // La voz se prueba en copilot-voice.test.ts.
+  return new AdminCopilotService(prisma, s, tenant, toolsWith(prisma), actions, {} as any, new PermissionsService(prisma), llm);
 }
 
 test("la documentación se indexa desde apps/web/content/docs", () => {

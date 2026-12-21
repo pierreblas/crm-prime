@@ -102,6 +102,29 @@ export const AI_TOKENS_PER_CONVERSATION = 20_000;
  * el modelo: si cambia AI_INCLUDED_MODEL, esto se recalcula con sus precios.
  */
 export const AI_TOKEN_COST_USD = 0.25 / 1_000_000;
+/**
+ * Tokens que se apuntan por segundo de audio pasado a texto con un modelo que
+ * se cobra por minuto (gpt-transcribe). 20 por segundo son unos 1.200 por
+ * minuto, lo mismo que reportaba el modelo anterior: el cupo de los clientes
+ * no cambia por el relevo.
+ */
+export const TRANSCRIBE_TOKENS_PER_SECOND = 20;
+/**
+ * La voz con que responde el copiloto (gpt-realtime-2.1-mini), en USD por
+ * millón de tokens, de la página oficial el 21-12-2026: texto de entrada,
+ * texto de salida y audio de salida. Un token de audio cuesta 80 veces lo que
+ * un token del plan, así que no se apuntan uno a uno.
+ */
+export const VOICE_PRICE_USD = { textIn: 0.6, textOut: 2.4, audioOut: 20 } as const;
+/**
+ * Lo que costó decir una respuesta, convertido a tokens del plan: el dueño
+ * decidió (21-12-2026) que la voz se descuente del cupo. Una frase de 10
+ * segundos son unos 200 tokens de audio: medio centavo, unos 18.000 tokens.
+ */
+export function voiceCostTokens(u: { textIn: number; textOut: number; audioOut: number }): number {
+  const usd = (u.textIn * VOICE_PRICE_USD.textIn + u.textOut * VOICE_PRICE_USD.textOut + u.audioOut * VOICE_PRICE_USD.audioOut) / 1e6;
+  return Math.round(usd / AI_TOKEN_COST_USD);
+}
 /** Margen del tope en dólares sobre el coste esperado del cupo. */
 export const AI_INCLUDED_SAFETY = 2;
 /**
@@ -219,6 +242,13 @@ export const AI_PRICES_REVIEWED = "2026-12";
  * decir "sin precio" que inventar una cifra.
  */
 const PRICES: Array<[RegExp, number, number]> = [
+  // gpt-transcribe se cobra por minuto (0,0045 USD) y no reporta tokens: se
+  // apuntan TRANSCRIBE_TOKENS_PER_SECOND por segundo, y este precio hace que
+  // el coste salga igual que la factura.
+  [/^gpt-transcribe/i, 3.75, 0],
+  // La voz del copiloto (Realtime) se apunta ya convertida a tokens del plan
+  // por lo que costó de verdad: ver voiceCostTokens.
+  [/^gpt-realtime/i, 0.25, 0.25],
   // Transcripción: tokens de audio de entrada y de texto de salida.
   [/^gpt-4o-mini-transcribe/i, 1.25, 5],
   [/^gpt-4o-transcribe/i, 2.5, 10],

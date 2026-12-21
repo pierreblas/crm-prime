@@ -643,7 +643,7 @@ const knowledge = { search: async () => [] } as any;
 function copilotWith(prisma: any, llm: any, d = deps()) {
   const tools = new AdminCopilotTools(prisma, settings, tenant, new CopilotSalesTools(prisma, knowledge));
   const actions = new CopilotActionsService(prisma, tenant, d.pipeline, d.messaging, d.bookings, d.events);
-  return new AdminCopilotService(prisma, settings, tenant, tools, actions, new PermissionsService(prisma), llm);
+  return new AdminCopilotService(prisma, settings, tenant, tools, actions, {} as any, new PermissionsService(prisma), llm);
 }
 const adminUser = { user: { findUnique: () => ({ name: "Pierre", email: "p@acme.test", role: "ADMIN", permissions: null, sources: [] }) } };
 const lastToolResult = (req: LlmRequest) => {

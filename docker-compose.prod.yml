@@ -74,6 +74,8 @@ services:
       # (usa OPENAI_API_KEY). "false" o vacío la apaga al instante.
       AI_INCLUDED: ${AI_INCLUDED:-}
       AI_INCLUDED_MODEL: ${AI_INCLUDED_MODEL:-}
+      # La voz con que responde el Copiloto (marin por defecto). Ver .env.example.
+      AI_VOICE: ${AI_VOICE:-}
       # Cuántas respuestas de la IA se redactan a la vez (vacío = 10). Si el
       # proveedor de IA rechaza llamadas por exceso (los chats pasan al equipo
       # con «Error al generar la respuesta»), bájalo; 1 = de una en una.

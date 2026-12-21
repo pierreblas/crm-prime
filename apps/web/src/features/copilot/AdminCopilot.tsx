@@ -15,6 +15,7 @@ import type { MessageKey } from "@/i18n/translate";
 import { CopilotActionsCard, CopilotChoices, cardNote, newCard, type CardState } from "./CopilotActions";
 import { COPILOT_DRAFT_EVENT } from "./draftEvent";
 import { useAiStatus } from "./useAiStatus";
+import { clock, useCopilotMic, useCopilotSpeaker, useVoicePref } from "./voice";
 
 type Turn = {
   role: "user" | "assistant";
@@ -116,8 +117,12 @@ export function AdminCopilot({ role }: { role?: string }) {
     if (mounted) save({ open, turns });
   }, [mounted, open, turns]);
 
+  // La voz: se le habla y, si se le habló, responde en voz alta (salvo que se apague).
+  const speaker = useCopilotSpeaker();
+  const [voiceOn, setVoiceOn] = useVoicePref();
+
   const ask = useMutation({
-    mutationFn: (history: Turn[]) =>
+    mutationFn: ({ history, spoken }: { history: Turn[]; spoken?: boolean }) =>
       askAdminCopilot({
         messages: history
           .filter((h) => !h.failed)
@@ -127,8 +132,10 @@ export function AdminCopilot({ role }: { role?: string }) {
         path: `${window.location.pathname}${window.location.search}`,
         ...(openConversation ? { conversationId: openConversation } : {}),
         timeZone: browserTimeZone(),
+        ...(spoken ? { spoken: true } : {}),
       }),
-    onSuccess: (r: AdminCopilotReply) => {
+    onSuccess: (r: AdminCopilotReply, vars) => {
+      if (vars.spoken && r.speech && voiceOn) void speaker.speak(r.speech);
       setTurns((prev) => [
         ...prev,
         {
@@ -156,25 +163,64 @@ export function AdminCopilot({ role }: { role?: string }) {
   }, [open, mounted]);
 
   function close() {
+    speaker.stop();
+    mic.cancel();
     setOpen(false);
     trigger.current?.focus();
   }
 
-  function send(text: string, shown?: string) {
+  function send(text: string, opts: { shown?: string; spoken?: boolean } = {}) {
     const q = text.trim();
     if (!q || ask.isPending) return;
-    const next: Turn[] = [...turns.filter((h) => !h.failed), { role: "user", content: q, ...(shown ? { shown } : {}) }];
+    speaker.stop();
+    const next: Turn[] = [...turns.filter((h) => !h.failed), { role: "user", content: q, ...(opts.shown ? { shown: opts.shown } : {}) }];
     setTurns(next);
     setDraft("");
     if (input.current) input.current.style.height = "";
-    ask.mutate(next);
+    ask.mutate({ history: next, spoken: opts.spoken });
+  }
+
+  // Lo dicho al micrófono se pregunta tal cual: lo que proponga hacer se confirma en la tarjeta.
+  const mic = useCopilotMic((text) => send(text, { spoken: true }), {
+    denied: t("adminCopilot.micDenied"),
+    none: t("adminCopilot.micNone"),
+    empty: t("adminCopilot.micEmpty"),
+  });
+  const recording = mic.state.kind === "recording";
+  const micBusy = mic.state.kind === "asking" || mic.state.kind === "working";
+  const micButton = useRef<HTMLButtonElement>(null);
+  const cancelMic = mic.cancel;
+
+  // Grabando, el foco va al botón de terminar (Enter o espacio envían) y Escape
+  // cancela esté donde esté el foco; al acabar, vuelve al cuadro de escribir.
+  useEffect(() => {
+    if (recording) micButton.current?.focus();
+    // En un celular, enfocar el cuadro abriría el teclado encima de la respuesta.
+    else if (!micBusy && open && !window.matchMedia?.("(pointer: coarse)").matches) input.current?.focus();
+  }, [recording, micBusy, open]);
+  useEffect(() => {
+    if (!recording && !micBusy) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") cancelMic();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [recording, micBusy, cancelMic]);
+
+  function toggleMic() {
+    if (recording) return mic.stop();
+    if (micBusy || ask.isPending) return;
+    speaker.stop();
+    // Dentro de este toque: el navegador deja sonar después la respuesta.
+    if (voiceOn) speaker.unlock();
+    void mic.start();
   }
 
   // Reintentar: la última pregunta sin respuesta (falló, o se navegó antes de que llegara).
   function retry() {
     const next = turns.filter((h) => !h.failed);
     setTurns(next);
-    ask.mutate(next);
+    ask.mutate({ history: next });
   }
 
   // En el móvil el panel tapa la pantalla: al seguir un enlace se cierra para verla.
@@ -204,7 +250,10 @@ export function AdminCopilot({ role }: { role?: string }) {
       aria-modal="false"
       aria-label={t("adminCopilot.title")}
       onKeyDown={(e) => {
-        if (e.key === "Escape") close();
+        if (e.key !== "Escape") return;
+        // A medio grabar, Escape cancela la grabación; si no, cierra el panel.
+        if (recording || micBusy) mic.cancel();
+        else close();
       }}
     >
       <header className="admin-copilot__head">
@@ -213,6 +262,22 @@ export function AdminCopilot({ role }: { role?: string }) {
           {t("adminCopilot.title")}
         </span>
         <span className="admin-copilot__actions">
+          {mic.supported && ai?.ready && (
+            <button
+              type="button"
+              className="icon-btn"
+              data-copilot-voice={voiceOn ? "on" : "off"}
+              aria-pressed={voiceOn}
+              title={t(voiceOn ? "adminCopilot.voiceOn" : "adminCopilot.voiceOff")}
+              aria-label={t(voiceOn ? "adminCopilot.voiceOn" : "adminCopilot.voiceOff")}
+              onClick={() => {
+                if (voiceOn) speaker.stop();
+                setVoiceOn(!voiceOn);
+              }}
+            >
+              <NavIcon name={voiceOn ? "volume" : "volume-off"} size={15} />
+            </button>
+          )}
           {turns.length > 0 && (
             <button
               type="button"
@@ -221,6 +286,7 @@ export function AdminCopilot({ role }: { role?: string }) {
               aria-label={t("adminCopilot.newChat")}
               disabled={ask.isPending}
               onClick={() => {
+                speaker.stop();
                 setTurns([]);
                 input.current?.focus();
               }}
@@ -250,6 +316,12 @@ export function AdminCopilot({ role }: { role?: string }) {
               <NavIcon name="check" size={12} />
               {t("adminCopilot.confirmNote")}
             </p>
+            {mic.supported && ai?.ready && (
+              <p className="admin-copilot__note">
+                <NavIcon name="mic" size={12} />
+                {t("adminCopilot.voiceNote")}
+              </p>
+            )}
             {ai?.ready && (
               <p className="admin-copilot__note">
                 <NavIcon name="sparkles" size={12} />
@@ -298,7 +370,7 @@ export function AdminCopilot({ role }: { role?: string }) {
                   />
                 ) : null}
                 {turn.choices?.length && i === turns.length - 1 ? (
-                  <CopilotChoices choices={turn.choices} disabled={ask.isPending} onPick={(c) => send(c.send, c.label)} />
+                  <CopilotChoices choices={turn.choices} disabled={ask.isPending} onPick={(c) => send(c.send, { shown: c.label })} />
                 ) : null}
                 {!!turn.consulted?.length && (
                   <div className="admin-copilot__consulted">
@@ -332,44 +404,95 @@ export function AdminCopilot({ role }: { role?: string }) {
         )}
       </div>
 
+      {speaker.speaking && (
+        <button type="button" className="admin-copilot__speaking" data-copilot-speaking onClick={speaker.stop}>
+          <NavIcon name="volume" size={14} />
+          <span>{t("adminCopilot.speaking")}</span>
+          <span className="admin-copilot__speaking-stop">{t("adminCopilot.speakStop")}</span>
+        </button>
+      )}
+      {mic.state.kind === "error" && (
+        <p className="admin-copilot__mic-error" role="alert">
+          {mic.state.message}
+        </p>
+      )}
       <form
         className="admin-copilot__composer"
         onSubmit={(e) => {
           e.preventDefault();
-          send(draft);
+          if (recording) mic.stop();
+          else send(draft);
         }}
       >
-        <textarea
-          ref={input}
-          rows={1}
-          value={draft}
-          maxLength={4000}
-          placeholder={t("adminCopilot.placeholder")}
-          aria-label={t("adminCopilot.placeholder")}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            e.target.style.height = "auto";
-            e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              // Sin nada escrito y con una tarjeta esperando, Enter es «hazlo».
-              if (!draft.trim() && confirmCard.current) confirmCard.current();
-              else send(draft);
-            }
-          }}
-        />
-        <button
-          type="submit"
-          className="admin-copilot__send"
-          style={{ background: "var(--accent)" }}
-          disabled={!draft.trim() || ask.isPending}
-          title={t("adminCopilot.send")}
-          aria-label={t("adminCopilot.send")}
-        >
-          <NavIcon name="send" size={15} />
-        </button>
+        {recording || micBusy ? (
+          <div className="admin-copilot__rec" data-copilot-mic={mic.state.kind} role="status">
+            {recording ? (
+              <>
+                <span className="admin-copilot__rec-dot" aria-hidden="true" />
+                <span className="admin-copilot__rec-time">{clock(mic.elapsed)}</span>
+                <span className="admin-copilot__rec-label">{t("adminCopilot.micListening")}</span>
+                <button type="button" className="admin-copilot__rec-cancel" onClick={mic.cancel}>
+                  {t("adminCopilot.micCancel")}
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="copilot-card__spin" aria-hidden="true" />
+                <span className="admin-copilot__rec-label">{t(mic.state.kind === "asking" ? "adminCopilot.micAsking" : "adminCopilot.micWorking")}</span>
+              </>
+            )}
+          </div>
+        ) : (
+          <textarea
+            ref={input}
+            rows={1}
+            value={draft}
+            maxLength={4000}
+            placeholder={t("adminCopilot.placeholder")}
+            aria-label={t("adminCopilot.placeholder")}
+            onChange={(e) => {
+              mic.clearError();
+              setDraft(e.target.value);
+              e.target.style.height = "auto";
+              e.target.style.height = `${Math.min(e.target.scrollHeight, 160)}px`;
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                // Sin nada escrito y con una tarjeta esperando, Enter es «hazlo».
+                if (!draft.trim() && confirmCard.current) confirmCard.current();
+                else send(draft);
+              }
+            }}
+          />
+        )}
+        {mic.supported && ai?.ready && (recording || micBusy || !draft.trim()) && (
+          <button
+            ref={micButton}
+            type="button"
+            className="admin-copilot__mic"
+            data-copilot-mic-button={recording ? "stop" : "start"}
+            style={recording ? { background: "var(--accent)", color: "var(--accent-ink)", borderColor: "transparent" } : undefined}
+            disabled={micBusy || (!recording && ask.isPending)}
+            title={t(recording ? "adminCopilot.micStop" : "adminCopilot.micStart")}
+            aria-label={t(recording ? "adminCopilot.micStop" : "adminCopilot.micStart")}
+            onClick={toggleMic}
+          >
+            <NavIcon name={recording ? "send" : "mic"} size={16} />
+          </button>
+        )}
+        {!recording && !micBusy && (
+          <button
+            type="submit"
+            className="admin-copilot__send"
+            style={{ background: "var(--accent)" }}
+            disabled={!draft.trim() || ask.isPending}
+            title={t("adminCopilot.send")}
+            aria-label={t("adminCopilot.send")}
+          >
+            <NavIcon name="send" size={15} />
+          </button>
+        )}
       </form>
       <p className="admin-copilot__hint">{t("adminCopilot.hint")}</p>
     </aside>

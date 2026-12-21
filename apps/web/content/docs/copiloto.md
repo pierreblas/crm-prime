@@ -50,6 +50,16 @@ También en lote: **«déjales un borrador de respuesta a los 3 que más esperan
 
 **Lo que no hace:** enviar mensajes, borrar contactos u oportunidades, ni cambiar ajustes de la cuenta. Para eso te dice dónde se hace.
 
+## Háblale
+
+Junto al botón de enviar hay un **micrófono**. Tócalo, di lo que quieres («mueve a Carlos Ruiz a Propuesta enviada y asígnaselo a Ana») y vuelve a tocarlo para enviarlo. Tu pedido aparece escrito en la conversación y el Copiloto responde como siempre. **Cancelar** no envía nada, y la grabación se corta sola al minuto.
+
+Para oír bien los nombres, el dictado conoce los de tu equipo, tus etapas, tus etiquetas y los clientes con los que hablaste hace poco. Aun así puede equivocarse: por eso lo que te pida hacer **sale en la tarjeta y lo confirmas tú con el botón**, nunca con la voz. Si entendió «Carlos» y hay dos, te pregunta cuál.
+
+**Te responde en voz alta** cuando le hablas (si le escribes, responde por escrito). No lee toda la respuesta: dice lo importante en una o dos frases, y las listas, los enlaces y las tarjetas se quedan en la pantalla. El botón del altavoz, arriba, lo silencia; mientras habla, **Detener** lo calla.
+
+El audio no se guarda. Hace falta la IA de Driony o una clave de OpenAI; sin ella, el micrófono no aparece.
+
 ## Mensajes listos para enviar
 
 Cuando propone un mensaje para el cliente, aparece con el color de lo que envía tu equipo y dos botones:
@@ -85,6 +95,8 @@ Todo esto se ajusta por persona en [Equipo y permisos](/docs/equipo).
 El Copiloto usa la IA de tu empresa, como el agente y el resto: los **tokens de tu plan** o, si conectaste una, **tu propia clave**. No hay preguntas gratis aparte. Una pregunta sencilla gasta alrededor de 12 000 tokens, porque el Copiloto lee sus instrucciones y los datos que consulta; una que lee un chat largo o consulta varias cosas, más.
 
 Pedirle que haga algo gasta parecido. Si además tiene que escribir respuestas, lee antes cada chat: entre 20 000 y 35 000 tokens para tres clientes. Confirmar la tarjeta y deshacer no gastan nada.
+
+**La voz gasta bastante más que escribir.** Hablarle cuesta poco (unos 20 tokens por segundo de audio), pero cada respuesta en voz alta sale del cupo por lo que cuesta de verdad: unos 18 000 tokens una respuesta de diez segundos, más que la pregunta misma. Si quieres hablarle sin ese gasto, silencia el altavoz: te sigue entendiendo y te responde por escrito.
 
 Con los tokens del mes gastados, el Copiloto se detiene hasta el día 1; un administrador puede sumar tokens extra o conectar una clave propia (ver [Planes y límites](/docs/planes)). Lo que lleva gastado aparece como «Copiloto» en **Ajustes › Consumo de IA**.
 

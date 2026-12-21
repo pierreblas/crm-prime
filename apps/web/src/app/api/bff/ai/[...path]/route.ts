@@ -1,12 +1,13 @@
 import { apiForward, relay } from "@/lib/api";
 
 /**
- * Copiloto: /api/bff/ai/status, /api/bff/ai/admin-copilot (y lo que la persona
- * confirma o deshace de lo que propuso: /actions y /actions/undo) y
+ * Copiloto: /api/bff/ai/status, /api/bff/ai/admin-copilot (lo que la persona
+ * confirma o deshace de lo que propuso: /actions y /actions/undo; y su voz:
+ * /speak; el dictado, /transcribe, tiene su propia ruta porque sube un audio) y
  * /api/bff/ai/conversations/:id/{rewrite,summary,ask,memory}.
  * Solo se reenvían esas rutas: el comodín no debe abrir el resto de /ai.
  */
-const ALLOWED = /^(status|usage|admin-copilot(\/actions(\/undo)?)?|conversations\/[A-Za-z0-9_-]+\/(rewrite|summary|ask|memory))$/;
+const ALLOWED = /^(status|usage|admin-copilot(\/actions(\/undo)?|\/speak)?|conversations\/[A-Za-z0-9_-]+\/(rewrite|summary|ask|memory))$/;
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
