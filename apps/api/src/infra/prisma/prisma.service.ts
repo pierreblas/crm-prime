@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { tenantScopeExtension } from "../tenant/tenant-scope";
 import { createRlsExtension, withAtomicTransactions } from "../tenant/rls";
 import { createActorExtension } from "../tenant/actor";
+import { sealedTokensExtension } from "./sealed-tokens";
 
 @Injectable()
 export class PrismaService
@@ -34,6 +35,8 @@ export function createPrismaService(): PrismaService {
     .$extends(tenantScopeExtension)
     .$extends(createRlsExtension(base))
     // La última en añadirse es la primera en correr: firma el autor antes que RLS.
-    .$extends(createActorExtension(base));
+    .$extends(createActorExtension(base))
+    // Los accesos de Meta se cifran al escribir y se abren al leer.
+    .$extends(sealedTokensExtension);
   return withAtomicTransactions(extended, base) as unknown as PrismaService;
 }

@@ -2,14 +2,16 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:
 import { env } from "./env";
 
 /**
- * Cifrado simétrico para secretos que viven en la BD (API keys de IA).
+ * Cifrado simétrico para secretos que viven en la BD (claves de IA, accesos de
+ * TikTok, de las páginas de Facebook y de los números de WhatsApp).
  *
  * AES-256-GCM. La clave se deriva de APP_ENCRYPTION_KEY (o, en su defecto,
  * de JWT_ACCESS_SECRET para no exigir una variable nueva en instalaciones
  * existentes). Formato del texto cifrado: "v1:<iv>:<tag>:<datos>" en base64url.
  *
  * Aviso: si cambias el secreto de origen, las keys guardadas dejan de poder
- * descifrarse y hay que volver a introducirlas desde Ajustes.
+ * descifrarse y hay que volver a introducirlas desde Ajustes, y volver a
+ * conectar cada número de WhatsApp y cada página.
  */
 
 const PREFIX = "v1";
@@ -24,6 +26,10 @@ const PREFIX = "v1";
 // descuido: la sal es la del primer nombre y así se queda.
 const SALT = "crm-prime.ai-secrets";
 
+// Derivar la clave es lento a propósito (decenas de ms que bloquean el proceso):
+// se hace una vez por secreto, no con cada mensaje que se envía.
+let derived: { source: string; key: Buffer } | null = null;
+
 function masterKey(): Buffer {
   // env() trata APP_ENCRYPTION_KEY="" como ausente y cae a JWT_ACCESS_SECRET.
   const source = env("APP_ENCRYPTION_KEY") ?? env("JWT_ACCESS_SECRET");
@@ -32,7 +38,8 @@ function masterKey(): Buffer {
       "Falta APP_ENCRYPTION_KEY (o JWT_ACCESS_SECRET) para cifrar las credenciales de IA",
     );
   }
-  return scryptSync(source, SALT, 32);
+  if (derived?.source !== source) derived = { source, key: scryptSync(source, SALT, 32) };
+  return derived.key;
 }
 
 export function encryptSecret(plain: string): string {
