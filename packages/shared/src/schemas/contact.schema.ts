@@ -80,6 +80,19 @@ export const contactListItemSchema = z.object({
 });
 export type ContactListItem = z.infer<typeof contactListItemSchema>;
 
+/** Contactos por página en la sección Contactos (el primero es el de siempre). */
+export const CONTACT_PAGE_SIZES = [50, 100, 200] as const;
+
+/** Una página del directorio de contactos. */
+export interface ContactDirectoryPage {
+  items: ContactListItem[];
+  /** Cuántos coinciden con la búsqueda, contando todas las páginas. */
+  total: number;
+  /** La que se devolvió: si se pidió una que ya no existe, la última. */
+  page: number;
+  pageSize: number;
+}
+
 // Editar datos básicos de un contacto (+ campos personalizados).
 export const updateContactSchema = z.object({
   name: z.string().max(160).nullable().optional(),

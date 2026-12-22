@@ -360,12 +360,37 @@ export type ReplyFilter = (typeof replyFilter)[number];
 /** Valor especial de los filtros: "sin etiqueta", "sin fuente", "sin asignar". */
 export const FILTER_NONE = "__none__";
 
+/** Chats por tanda en la bandeja: al llegar al final de la lista se piden los siguientes. */
+export const CONVERSATION_PAGE = 100;
+
+/**
+ * Dónde sigue la lista de la bandeja: la fecha del último mensaje y el id del
+ * último chat de la tanda anterior (la bandeja va del más reciente al más
+ * antiguo, y los chats sin mensajes al final). Se sigue por fecha y no por
+ * posición: si entra un mensaje mientras alguien baja, la lista se mueve, y por
+ * posición saldrían chats repetidos o se saltaría alguno.
+ */
+export function conversationCursor(c: { lastMessageAt: string | null; id: string }): string {
+  return `${c.lastMessageAt ?? ""}_${c.id}`;
+}
+
+export function parseConversationCursor(raw: string): { at: Date | null; id: string } | null {
+  const i = raw.indexOf("_");
+  if (i < 0) return null;
+  const id = raw.slice(i + 1);
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return null;
+  const iso = raw.slice(0, i);
+  if (!iso) return { at: null, id };
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? null : { at, id };
+}
+
 export const conversationsQuerySchema = z.object({
   filter: z.enum(conversationFilter).default("all"),
   reply: z.enum(replyFilter).default("all"),
   status: z.nativeEnum(ConversationStatus).optional(),
-  // Filtros avanzados. Se aplican en el servidor: la lista viene acotada a las
-  // 100 más recientes y filtrar después de cortar perdería conversaciones.
+  // Filtros avanzados. Se aplican en el servidor: la lista llega por tandas de
+  // 100 y filtrar después de cortar perdería conversaciones.
   tags: z.array(z.string().min(1)).max(20).optional(), // todas deben estar; FILTER_NONE = ninguna
   sourceId: z.string().optional(), // FILTER_NONE = sin fuente
   agentId: z.string().optional(), // FILTER_NONE = sin asignar
@@ -375,6 +400,12 @@ export const conversationsQuerySchema = z.object({
   q: z.string().max(80).optional(), // nombre o teléfono del contacto
   // Etapa del embudo de una oportunidad en curso del contacto; FILTER_NONE = sin ninguna en curso.
   stageId: z.string().optional(),
+  // La tanda siguiente: los chats que van después de este (ver conversationCursor).
+  before: z
+    .string()
+    .max(120)
+    .refine((s) => parseConversationCursor(s) !== null)
+    .optional(),
 });
 export type ConversationsQuery = z.infer<typeof conversationsQuerySchema>;
 

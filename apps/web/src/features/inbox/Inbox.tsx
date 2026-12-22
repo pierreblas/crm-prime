@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  CONVERSATION_PAGE,
   ConversationStatus,
+  conversationCursor,
   phoneLabel,
   type ConversationDto,
   type ConversationFilter,
@@ -31,7 +33,7 @@ import { useT } from "@/i18n/I18nProvider";
 import type { MessageKey } from "@/i18n/translate";
 import { toast } from "@/lib/toast";
 import { confirmDialog } from "@/lib/confirm";
-import { ConversationList, ConversationListSkeleton, previewOf } from "./ConversationList";
+import { ConversationList, ConversationListSkeleton, LoadMoreChats, previewOf } from "./ConversationList";
 import { ChatWindow } from "./ChatWindow";
 
 const FILTERS: { key: ConversationFilter; labelKey: MessageKey }[] = [
@@ -122,9 +124,18 @@ export function Inbox() {
   const fromIso = bounds.from === null ? undefined : new Date(bounds.from).toISOString();
   const toIso = bounds.to === null ? undefined : new Date(bounds.to).toISOString();
 
-  const { data: conversations = [], isLoading } = useQuery({
+  // Por tandas de 100: al llegar al final de la lista se piden las siguientes.
+  const {
+    data: convPages,
+    isLoading,
+    isPlaceholderData: listIsStale,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  } = useInfiniteQuery({
     queryKey: ["conversations", filter, reply, status, tags, sourceId, agentId, fromIso, toIso, debouncedQ, stageId],
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       fetchConversations({
         filter,
         status: status || undefined,
@@ -136,12 +147,31 @@ export function Inbox() {
         to: toIso,
         q: debouncedQ || undefined,
         stageId: stageId || undefined,
+        before: pageParam ?? undefined,
       }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => (last.length < CONVERSATION_PAGE ? undefined : conversationCursor(last[last.length - 1]!)),
     // Al cambiar un filtro se mantiene la lista anterior hasta que llega la nueva.
     placeholderData: keepPreviousData,
     // Filtrada por etapa, la lista también cambia cuando se mueve una oportunidad (ver RealtimeProvider).
     meta: { byStage: !!stageId },
   });
+  // Las tandas, una detrás de otra. Un chat que subió mientras se cargaba la
+  // siguiente podría venir dos veces: cuenta la primera.
+  const conversations = useMemo(() => {
+    const seen = new Set<string>();
+    const out: ConversationDto[] = [];
+    for (const page of convPages?.pages ?? []) {
+      for (const c of page) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        out.push(c);
+      }
+    }
+    return out;
+  }, [convPages]);
+  const listScrollRef = useRef<HTMLDivElement>(null);
+  const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
 
   // Números presentes en lo cargado, para el filtro por canal.
   const channels = useMemo(() => {
@@ -190,7 +220,7 @@ export function Inbox() {
   }, [conversations, channelId, query, sort, filter, closing]);
 
   // Chats que la IA pasó a una persona y nadie atendió (cuenta en el servidor:
-  // la lista trae solo las 100 más recientes). Se refresca con la bandeja.
+  // la lista llega por tandas). Se refresca con la bandeja.
   const { data: handoff } = useQuery({ queryKey: ["conversations", "handoff-count"], queryFn: fetchHandoffCount });
   const handoffCount = handoff?.count ?? 0;
 
@@ -359,6 +389,8 @@ export function Inbox() {
               {!isLoading && (
                 <span style={{ color: "var(--muted)", fontWeight: 500, fontSize: 13 }}>
                   · {shown.length}
+                  {/* Quedan más por cargar: «100+», no «100». */}
+                  {hasNextPage && "+"}
                   {awaitingCount > 0 && (
                     <span style={{ color: "var(--warning)" }}> · {t("inbox.awaitingCount", { n: awaitingCount })}</span>
                   )}
@@ -566,7 +598,7 @@ export function Inbox() {
             )}
           </div>
 
-          <div style={{ overflowY: "auto", flex: 1 }}>
+          <div ref={listScrollRef} style={{ overflowY: "auto", flex: 1 }}>
             {isLoading ? (
               <ConversationListSkeleton />
             ) : (
@@ -582,6 +614,9 @@ export function Inbox() {
                       : undefined
                 }
               />
+            )}
+            {!isLoading && hasNextPage && !listIsStale && (
+              <LoadMoreChats rootRef={listScrollRef} loading={isFetchingNextPage} failed={isFetchNextPageError} onLoad={loadMore} />
             )}
           </div>
         </aside>

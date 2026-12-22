@@ -4,15 +4,17 @@ import { readableInk } from "@/lib/readable-ink";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "@/lib/toast";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirmDialog } from "@/lib/confirm";
 import {
+  CONTACT_PAGE_SIZES,
   contactOriginLabels,
   phoneLabel,
   type ContactListItem,
   type SourceDto,
 } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
+import { Pagination } from "@/components/Pagination";
 import { CustomFieldsEditor } from "./CustomFieldsEditor";
 import { ImportContactsDialog } from "./ImportContactsDialog";
 import { contactFieldsOnly } from "@/lib/custom-fields";
@@ -43,10 +45,31 @@ export function ContactsManager() {
   const [importing, setImporting] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const { data: contacts, isPending } = useQuery({
-    queryKey: ["contact-directory", search],
-    queryFn: () => fetchContactDirectory(search),
+  // Por páginas: una empresa con miles de contactos (importados, de anuncios)
+  // no cabe en una sola lista.
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(CONTACT_PAGE_SIZES[0]);
+  const { data, isPending, isPlaceholderData } = useQuery({
+    queryKey: ["contact-directory", search, page, pageSize],
+    queryFn: () => fetchContactDirectory({ search, page, pageSize }),
+    // Al cambiar de página se ve la anterior hasta que llega la nueva.
+    placeholderData: keepPreviousData,
   });
+  const contacts = data?.items;
+  const total = data?.total ?? 0;
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  // Si la página pedida ya no existe (se eliminaron contactos), llega la última.
+  useEffect(() => {
+    if (data && !isPlaceholderData && data.page !== page) setPage(data.page);
+  }, [data, isPlaceholderData, page]);
+  const resultsRef = useRef<HTMLTableElement>(null);
+  const goPage = (p: number) => {
+    setPage(p);
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    resultsRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  };
+  const from = data && total ? (data.page - 1) * data.pageSize + 1 : 0;
+  const to = data ? from + data.items.length - 1 : 0;
   const { data: sources = [] } = useQuery({
     queryKey: ["sources"],
     queryFn: fetchSources,
@@ -95,7 +118,10 @@ export function ContactsManager() {
           style={searchInput}
           value={search}
           placeholder="Buscar por nombre o teléfono…"
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
         />
         <button onClick={() => setShowWebhook((v) => !v)} style={toolBtn}>
           <NavIcon name="globe" size={15} />
@@ -134,8 +160,15 @@ export function ContactsManager() {
       )}
 
       {isPending && <p style={muted}>Cargando…</p>}
+      {data && total > 0 && (
+        <p style={countLine} aria-live="polite" data-contacts-count>
+          {total <= data.items.length
+            ? `${total.toLocaleString("es")} ${total === 1 ? "contacto" : "contactos"}`
+            : `${from.toLocaleString("es")}–${to.toLocaleString("es")} de ${total.toLocaleString("es")} contactos`}
+        </p>
+      )}
 
-      <table style={table}>
+      <table ref={resultsRef} style={{ ...table, opacity: isPlaceholderData ? 0.6 : 1 }} aria-busy={isPlaceholderData}>
         <thead>
           <tr>
             {canDelete && (
@@ -168,6 +201,31 @@ export function ContactsManager() {
           ))}
         </tbody>
       </table>
+      {data && total > CONTACT_PAGE_SIZES[0] && (
+        <div className="list-foot" data-contacts-pager>
+          <Pagination page={data.page} pages={pages} onPage={goPage} label="Páginas de contactos" />
+          <label className="list-foot__size">
+            <span>Mostrar</span>
+            <select
+              className="field field-sm"
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(1);
+              }}
+              aria-label="Contactos por página"
+            >
+              {CONTACT_PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            <span>por página</span>
+          </label>
+        </div>
+      )}
+
       {contacts && contacts.length === 0 && !isPending && (
         <div style={emptyState}>
           <NavIcon name="user" size={28} />
@@ -188,7 +246,7 @@ export function ContactsManager() {
             <strong>{picked.length.toLocaleString("es")}</strong> {picked.length === 1 ? "elegido" : "elegidos"}
             {picked.length < visibleIds.length && (
               <button type="button" className="kb-bulk__link" onClick={() => setSelected(new Set(visibleIds))} data-select-all>
-                Elegir los {visibleIds.length.toLocaleString("es")} de la lista
+                Elegir los {visibleIds.length.toLocaleString("es")} {pages > 1 ? "de esta página" : "de la lista"}
               </button>
             )}
           </div>
@@ -514,6 +572,7 @@ const table: React.CSSProperties = {
 };
 
 const tr: React.CSSProperties = { borderBottom: "1px solid var(--border)" };
+const countLine: React.CSSProperties = { margin: "14px 2px -8px", fontSize: 13, color: "var(--muted)", fontVariantNumeric: "tabular-nums" };
 // La casilla ocupa toda la celda: atinarle no debe abrir la ficha.
 const checkCell: React.CSSProperties = { width: 44, padding: 0, borderBottom: "1px solid var(--border)", verticalAlign: "middle" };
 const checkLabel: React.CSSProperties = { display: "flex", alignItems: "center", justifyContent: "center", width: 44, minHeight: 44, cursor: "pointer" };

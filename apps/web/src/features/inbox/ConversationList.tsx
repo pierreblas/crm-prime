@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { readableInk } from "@/lib/readable-ink";
 import { CHANNEL_KIND_LABEL, MessageDirection, MessageType, chatOrigin, phoneLabel, type ConversationDto, waitingMs } from "@crm/shared";
 import { ChannelMark } from "./ChannelMark";
@@ -232,6 +233,54 @@ export function ConversationList({
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * El final de la lista: al acercarse pide la tanda siguiente de chats. El botón
+ * queda para quien usa el teclado o si el navegador no avisa; si la carga
+ * falla, no se reintenta sola (se pide con el botón).
+ */
+export function LoadMoreChats({
+  rootRef,
+  loading,
+  failed,
+  onLoad,
+}: {
+  rootRef: RefObject<HTMLElement | null>;
+  loading: boolean;
+  failed: boolean;
+  onLoad: () => void;
+}) {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  const onLoadRef = useRef(onLoad);
+  onLoadRef.current = onLoad;
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setNear(!!e?.isIntersecting), {
+      root: rootRef.current,
+      rootMargin: "0px 0px 400px 0px",
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [rootRef]);
+  // Mientras siga a la vista (un filtro que deja pocos chats por tanda), sigue pidiendo.
+  useEffect(() => {
+    if (near && !loading && !failed) onLoadRef.current();
+  }, [near, loading, failed]);
+  return (
+    <div ref={ref} className="conv-more" data-load-more>
+      {loading ? (
+        <span role="status">{t("inbox.loadingMore")}</span>
+      ) : (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => onLoadRef.current()}>
+          {failed ? t("inbox.loadMoreRetry") : t("inbox.loadMore")}
+        </button>
+      )}
+    </div>
   );
 }
 

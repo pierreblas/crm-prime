@@ -198,6 +198,7 @@ import type {
   UpdateMetaPageInput,
   MetaLeadDto,
   MetaLeadStatusValue,
+  ContactDirectoryPage,
   ContactListItem,
   ContactTagsDto,
   UpdateChannelInput,
@@ -305,6 +306,8 @@ export type ConversationListParams = {
   q?: string;
   /** Etapa del embudo de una oportunidad en curso del contacto (FILTER_NONE = sin ninguna). */
   stageId?: string;
+  /** La tanda siguiente: los chats después de este (conversationCursor). */
+  before?: string;
 };
 
 export async function fetchConversations(params: ConversationListParams = {}): Promise<ConversationDto[]> {
@@ -312,7 +315,7 @@ export async function fetchConversations(params: ConversationListParams = {}): P
   if (params.reply && params.reply !== "all") sp.set("reply", params.reply);
   if (params.status) sp.set("status", params.status);
   if (params.tags?.length) sp.set("tags", params.tags.join(","));
-  for (const k of ["sourceId", "agentId", "channelId", "from", "to", "q", "stageId"] as const) {
+  for (const k of ["sourceId", "agentId", "channelId", "from", "to", "q", "stageId", "before"] as const) {
     if (params[k]) sp.set(k, params[k]!);
   }
   const res = await bffFetch(`/api/bff/conversations?${sp.toString()}`);
@@ -1745,10 +1748,14 @@ export async function deleteContacts(ids: string[]): Promise<import("@crm/shared
 }
 
 export async function fetchContactDirectory(
-  search = "",
-): Promise<ContactListItem[]> {
-  const qs = search ? `?search=${encodeURIComponent(search)}` : "";
-  const res = await bffFetch(`/api/bff/contacts/directory${qs}`);
+  params: { search?: string; page?: number; pageSize?: number } = {},
+): Promise<ContactDirectoryPage> {
+  const sp = new URLSearchParams();
+  if (params.search) sp.set("search", params.search);
+  if (params.page && params.page > 1) sp.set("page", String(params.page));
+  if (params.pageSize) sp.set("pageSize", String(params.pageSize));
+  const qs = sp.toString();
+  const res = await bffFetch(`/api/bff/contacts/directory${qs ? `?${qs}` : ""}`);
   if (!res.ok) throw new Error("No se pudieron cargar los contactos");
   return res.json();
 }

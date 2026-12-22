@@ -881,6 +881,9 @@ code {
 }
 
 /* Fila de conversación en la bandeja: hover + activo con barra de acento */
+/* Final de la lista de la bandeja: pide la tanda siguiente. */
+.conv-more { display: flex; justify-content: center; padding: 14px 12px 18px; font-size: 13px; color: var(--muted); }
+
 .conv-item {
   position: relative;
   transition: background 0.12s ease;
@@ -1670,9 +1673,9 @@ code {
 .prod-state { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
 .prod-state.is-on { border-color: rgb(var(--cyan-rgb) / 0.42); color: var(--cyan); }
 
-.prod-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding-bottom: 72px; }
-.prod-foot__size { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
-.prod-foot__size select { width: auto; }
+.prod-foot, .list-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 20px; padding-bottom: 72px; }
+.prod-foot__size, .list-foot__size { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.prod-foot__size select, .list-foot__size select { width: auto; }
 
 .pager { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .pager__pages { display: flex; align-items: center; gap: 4px; }

@@ -11,6 +11,7 @@ import type { ConversationsQuery, EarlierConversation, UnreadCount } from "@crm/
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Queue } from "bullmq";
 import {
+  CONVERSATION_PAGE,
   MessageAuthor,
   MessageDirection,
   MessageStatus,
@@ -28,6 +29,7 @@ import {
   isSocialId,
   socialUserId,
   humanAgentOpen,
+  parseConversationCursor,
   utmsFromUrl,
   type ChannelKind,
   type AdReferral,
@@ -75,6 +77,18 @@ import { i18n } from "../../i18n/i18n";
 
 // Aplana el payload de Meta a nuestra forma, en camelCase y con nulls
 // explícitos, para guardarlo en Conversation.referral.
+/**
+ * Los chats que van después de `c` en el orden de la bandeja: último mensaje
+ * del más reciente al más antiguo, los que no tienen mensajes al final, y a
+ * igual fecha, por id. Es la tanda siguiente de la lista.
+ */
+export function afterConversation(c: { at: Date | null; id: string }): Prisma.ConversationWhereInput {
+  if (!c.at) return { lastMessageAt: null, id: { lt: c.id } };
+  return {
+    OR: [{ lastMessageAt: { lt: c.at } }, { lastMessageAt: c.at, id: { lt: c.id } }, { lastMessageAt: null }],
+  };
+}
+
 function toAdReferral(r: MetaReferral): AdReferral {
   return {
     sourceUrl: r.source_url ?? null,
@@ -1773,8 +1787,9 @@ export class MessagingService {
     role?: string,
   ): Promise<ConversationDto[]> {
     const where = await this.conversationWhere(userId, opts, role);
+    const cursor = opts.before ? parseConversationCursor(opts.before) : null;
     const rows = await this.prisma.conversation.findMany({
-      where,
+      where: cursor ? { AND: [where, afterConversation(cursor)] } : where,
       // Lo último que se envió, sea de quien sea (la fecha la mantiene la base).
       orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
       include: {
@@ -1792,7 +1807,7 @@ export class MessagingService {
         // ¿Un asistente dejó un borrador de respuesta? Para marcarlo en la fila.
         replyDraft: { select: { id: true } },
       },
-      take: 100,
+      take: CONVERSATION_PAGE,
     });
     return rows.map((c) => this.toConversationDto(c));
   }

@@ -15,6 +15,7 @@ import {
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import {
   CONTACT_EMAIL_KEY,
+  CONTACT_PAGE_SIZES,
   contactCurrency,
   countryFromPhone,
   createContactSchema,
@@ -27,6 +28,7 @@ import {
   utmKeys,
   utmLastKeys,
   type ContactDeleteImpact,
+  type ContactDirectoryPage,
   type ContactDto,
   type ContactListItem,
   type ContactTagsDto,
@@ -106,21 +108,39 @@ export class ContactsController {
     return (await this.perms.canSeePhone(userId)) ? (p) => p : maskPhone;
   }
 
-  // Directorio completo para la sección de Contactos.
+  // Directorio de la sección de Contactos, por páginas.
   @Get("directory")
   async directory(
     @CurrentUser() user: AccessTokenClaims,
     @Query("search") search?: string,
-  ): Promise<ContactListItem[]> {
+    @Query("page") pageParam?: string,
+    @Query("pageSize") pageSizeParam?: string,
+  ): Promise<ContactDirectoryPage> {
     const scope = await this.perms.contactWhere(user.sub);
+    const where: Prisma.ContactWhereInput = { AND: [search ? this.searchWhere(search) : {}, scope ?? {}] };
+    const pageSize = (CONTACT_PAGE_SIZES as readonly number[]).includes(Number(pageSizeParam))
+      ? Number(pageSizeParam)
+      : CONTACT_PAGE_SIZES[0];
+    const total = await this.prisma.contact.count({ where });
+    // Una página que ya no existe (se borraron contactos, cambió la búsqueda) da la última.
+    const pages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(1, Math.floor(Number(pageParam)) || 1), pages);
     const rows = await this.prisma.contact.findMany({
-      where: { AND: [search ? this.searchWhere(search) : {}, scope ?? {}] },
-      orderBy: { lastMessageAt: { sort: "desc", nulls: "last" } },
-      take: 200,
+      where,
+      // Los importados no tienen mensajes: sin desempate, las páginas
+      // repetirían o se saltarían contactos.
+      orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * pageSize,
+      take: pageSize,
       include: LIST_INCLUDE,
     });
     const phone = await this.phoneFor(user.sub);
-    return rows.map((c) => ({ ...this.toListItem(c), phone: phone(c.phone) }));
+    return {
+      items: rows.map((c) => ({ ...this.toListItem(c), phone: phone(c.phone) })),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   // Ficha de un contacto: lo mismo que una fila del directorio, para el panel

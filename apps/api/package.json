@@ -61,6 +61,7 @@
     "test:inboxorder": "tsx --test test/inbox-order.test.ts",
     "test:inboxhandoff": "tsx --test test/inbox-handoff.test.ts",
     "test:inboxfilters": "tsx --test test/inbox-filters.test.ts",
+    "test:listpages": "tsx --test test/list-pages.test.ts",
     "test:flowdelay": "tsx --test test/flow-delay.test.ts",
     "test:flowmedia": "tsx --test test/flow-media-only.test.ts",
     "test:flowkeywords": "tsx --test test/flow-keywords-dead-ends.test.ts",
