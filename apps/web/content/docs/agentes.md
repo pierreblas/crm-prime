@@ -261,6 +261,8 @@ Lo que no hace falta configurar:
 - **Horario de descanso**: marca la franja en la que no quieres que salga ningún toque, tampoco las plantillas (al activar los seguimientos viene puesta de 21:00 a 08:00). El que cae ahí espera a que termine. Se mira con la hora del cliente, que Driony saca del país de su número (un cliente de España descansa con la hora de España), o con la de tu negocio si lo prefieres. No cambia cuándo responde el agente: eso es su horario de atención. En los agentes que ya tenían seguimientos está apagado hasta que lo marques.
 - Un toque de texto o de IA que caiga fuera de la ventana de 24 h se salta; el siguiente que sea plantilla sí sale. Con **Adelantar los toques** marcado, el que se quedaría fuera por esperar al horario o al descanso sale antes.
 - En la bandeja, el chat muestra «Seguimiento 2 en 3 h»; con la × lo cancelas para ese cliente hasta que vuelva a escribir.
+- **Si el cliente dice que no, el agente deja de insistir.** Cuando deja claro que no le interesa, que ya lo resolvió en otro sitio o pide que no le escriban, el agente detiene el seguimiento de ese chat y deja una nota interna con el motivo. A quien solo lo está pensando o pide tiempo se le sigue escribiendo. El chat muestra «Seguimiento detenido», y así sigue aunque el cliente conteste «gracias»: vuelve cuando muestra interés otra vez o cuando lo activas a mano. Viene encendido; se apaga con **Dejar de insistir cuando el cliente dice que no**.
+- Una oportunidad que está en la etapa **Perdida** tampoco recibe seguimientos, la marque el agente o alguien del equipo.
 
 El gasto aparece en **Consumo de IA** como «Seguimientos automáticos».
 

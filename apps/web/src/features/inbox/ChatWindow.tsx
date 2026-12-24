@@ -9,6 +9,7 @@ import {
   chatOrigin,
   cleanReplyOptions,
   ConversationStatus,
+  FOLLOW_UP_STOPPED,
   interactiveFromOptions,
   MessageDirection,
   optionsAsButtons,
@@ -471,6 +472,8 @@ export function ChatWindow({
   // sirve de nada (el servidor comprueba el agente de este chat al activarlo).
   const { data: botsData } = useQuery({ queryKey: ["bots"], queryFn: fetchBots, staleTime: 60_000 });
   const followUpsReady = !!botsData?.bots.some((b) => b.isActive && b.followUps.enabled && b.followUps.steps.length > 0);
+  // El agente lo paró porque el cliente dijo que no quería seguir.
+  const followUpStopped = conversation.followUpStep === FOLLOW_UP_STOPPED;
   const activateFollowUpMut = useMutation({
     mutationFn: () => activateFollowUp(conversation.id),
     onSuccess: (r) => {
@@ -650,20 +653,28 @@ export function ChatWindow({
           )}
           {/* Sin seguimiento programado y con el cliente callado: activarlo a mano,
               aunque el chat lo lleve una persona. Si el cliente escribió último, espera
-              una respuesta, no un recordatorio. */}
+              una respuesta, no un recordatorio. Si lo paró el agente (el cliente dijo
+              que no), se dice siempre: es la respuesta a «¿por qué no le escribe?». */}
           {!conversation.followUpDueAt &&
             followUpsReady &&
             conversation.status !== ConversationStatus.CLOSED &&
-            !conversation.awaitingReply && (
+            (followUpStopped || !conversation.awaitingReply) && (
               <button
                 type="button"
+                data-follow-up={followUpStopped ? "stopped" : "off"}
                 onClick={() => activateFollowUpMut.mutate()}
-                disabled={activateFollowUpMut.isPending}
-                title={t("inbox.followUpActivateTitle")}
-                style={{ ...windowChip, background: "transparent", cursor: activateFollowUpMut.isPending ? "wait" : "pointer" }}
+                disabled={activateFollowUpMut.isPending || conversation.awaitingReply}
+                title={t(
+                  !followUpStopped ? "inbox.followUpActivateTitle" : conversation.awaitingReply ? "inbox.followUpStoppedWaitTitle" : "inbox.followUpStoppedTitle",
+                )}
+                style={{
+                  ...windowChip,
+                  background: "transparent",
+                  cursor: activateFollowUpMut.isPending ? "wait" : conversation.awaitingReply ? "default" : "pointer",
+                }}
               >
                 <NavIcon name="clock" size={12} />
-                {t("inbox.followUpActivate")}
+                {t(!followUpStopped ? "inbox.followUpActivate" : conversation.awaitingReply ? "inbox.followUpStopped" : "inbox.followUpStoppedActivate")}
               </button>
             )}
           {/* Cuánto queda de la ventana de 24 h: el dato que decide si puedes

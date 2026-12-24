@@ -26,6 +26,7 @@ import { TenantService } from "../../infra/tenant/tenant.service";
 import { MessagingService } from "../messaging/messaging.service";
 import { BookingsService } from "../bookings/bookings.service";
 import { checkFileLink, fileKind } from "../products/file-link";
+import { FOLLOW_UP_STOPPED } from "./follow-up.rules";
 import { isActionTool, type ToolContext } from "./tools.registry";
 
 // Lo que se guarda en AiToolCall.input para poder re-ejecutar tras aprobar.
@@ -53,6 +54,14 @@ const LEAD_LABEL: Record<string, string> = { potential: "potencial", purchase: "
 /** Lo que el agente lee tras enviar los métodos: que no repita (ni reescriba) un número. */
 const PAYMENT_SENT_HINT =
   "El cliente ya tiene los datos exactos en un mensaje aparte: no los repitas ni escribas tú ningún número, cuenta o enlace. Sigue con lo demás (por ejemplo, dile que te envíe el comprobante cuando pague).";
+
+/** El motivo que da el modelo, en una línea y sin alargarse: va a una nota que lee el equipo. */
+const reasonOf = (input: ActionInput): string =>
+  String(input.reason ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.\s]+$/, "")
+    .slice(0, 200);
 
 /** Para que el modelo sepa qué texto ya leyó el cliente. */
 const sentWith = (caption: string | undefined) => (caption ? ` con el texto «${caption}»: el cliente ya lo leyó, no lo escribas otra vez` : "");
@@ -158,6 +167,10 @@ export class AgentActionsService {
         return `Marcar como ${LEAD_LABEL[String(input.status)] ?? String(input.status)}${
           input.status === "purchase" && input.product ? ` de «${String(input.product)}»` : ""
         }${input.reason ? ` (${String(input.reason)})` : ""}`;
+      case "stop_follow_up":
+        return `Dejar de hacer seguimiento${input.reason ? ` (${String(input.reason)})` : ""}`;
+      case "resume_follow_up":
+        return `Reanudar el seguimiento${input.reason ? ` (${String(input.reason)})` : ""}`;
       case "send_product_image":
         return `Enviar la foto de «${String(input.product)}»`;
       case "send_product_file":
@@ -225,8 +238,63 @@ export class AgentActionsService {
         return this.bookings.agentReschedule(contactId, input);
       case "cancel_appointment":
         return this.bookings.agentCancel(contactId, input);
+      case "stop_follow_up":
+        return this.stopFollowUp(conversationId, reasonOf(input));
+      case "resume_follow_up":
+        return this.resumeFollowUp(conversationId, reasonOf(input));
       default:
         throw new Error(`Acción desconocida: ${tool}`);
+    }
+  }
+
+  /**
+   * El agente para el seguimiento de este chat porque el cliente dejó claro que
+   * no quiere seguir. Queda parado aunque el cliente escriba (su «gracias» de
+   * despedida no lo reinicia): vuelve con resume_follow_up o cuando alguien del
+   * equipo toca «Activar seguimiento». También apaga el activado a mano.
+   */
+  private async stopFollowUp(conversationId: string | null, reason: string): Promise<string> {
+    if (!conversationId) throw new Error("No hay un chat al que quitarle el seguimiento");
+    const before = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { followUpStep: true } });
+    if (!before) throw new Error("El chat ya no existe");
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { followUpStep: FOLLOW_UP_STOPPED, followUpDueAt: null, followUpManual: false },
+    });
+    // Ya estaba parado (lo repite en la despedida): ni otra nota ni otro aviso.
+    if (before.followUpStep !== FOLLOW_UP_STOPPED) {
+      await this.followUpNote(
+        conversationId,
+        `el agente lo detuvo en este chat${reason ? `: ${reason}` : ""}. No saldrán más recordatorios hasta que el cliente vuelva a mostrar interés o alguien toque «Activar seguimiento».`,
+      );
+      this.events.emit("inbox.changed", { conversationId, orgId: this.tenant.orgId() });
+    }
+    return "Seguimiento detenido: este chat no recibirá más recordatorios automáticos. No se lo menciones al cliente; despídete con amabilidad y sin insistir.";
+  }
+
+  /** Vuelve a poner en marcha lo que paró el agente; uno cancelado desde la bandeja o en curso no se toca. */
+  private async resumeFollowUp(conversationId: string | null, reason: string): Promise<string> {
+    if (!conversationId) throw new Error("No hay un chat al que reanudarle el seguimiento");
+    const moved = await this.prisma.conversation.updateMany({
+      where: { id: conversationId, followUpStep: FOLLOW_UP_STOPPED },
+      data: { followUpStep: 0, followUpDueAt: null },
+    });
+    if (!moved.count) return "El seguimiento de este chat no estaba detenido: no hay nada que reanudar.";
+    await this.followUpNote(conversationId, `el agente lo reanudó${reason ? `: ${reason}` : ""}.`);
+    this.events.emit("inbox.changed", { conversationId, orgId: this.tenant.orgId() });
+    return "Seguimiento reanudado: si el cliente deja de contestar, volverá a recibir los recordatorios. No se lo menciones.";
+  }
+
+  /** Nota interna en el chat, a nombre del primer administrador (una nota necesita autor), como las de los toques que no salen. */
+  private async followUpNote(conversationId: string, text: string): Promise<void> {
+    try {
+      const orgId = this.tenant.orgId();
+      const author =
+        (await this.prisma.user.findFirst({ where: { orgId, role: "ADMIN" }, orderBy: { createdAt: "asc" } })) ??
+        (await this.prisma.user.findFirst({ where: { orgId }, orderBy: { createdAt: "asc" } }));
+      if (author) await this.messaging.addNote(conversationId, author.id, `🤖 Seguimiento: ${text}`);
+    } catch (e) {
+      this.logger.warn(`No se pudo anotar el cambio de seguimiento en ${conversationId}: ${(e as Error).message}`);
     }
   }
 

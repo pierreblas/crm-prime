@@ -25,7 +25,6 @@ import { AiSettingsService } from "./ai-settings.service";
 import { BotService } from "./bot.service";
 import {
   ANY_TIME,
-  FOLLOW_UP_CANCELLED,
   canSendAt,
   consultedProductNames,
   followUpAllowed,
@@ -138,8 +137,9 @@ export class FollowUpService implements OnModuleInit, OnModuleDestroy {
     const bot = await this.bots.resolveForConversation(convo);
     const cfg = bot?.isActive ? parseFollowUps(bot.followUps) : null;
     // Una persona escribió: la secuencia empieza de nuevo. Si alguien la
-    // canceló desde la bandeja, sigue cancelada hasta que el cliente escriba.
-    const step = author === MessageAuthor.HUMAN && convo.followUpStep !== FOLLOW_UP_CANCELLED ? 0 : convo.followUpStep;
+    // canceló desde la bandeja, sigue cancelada hasta que el cliente escriba; y
+    // si la paró el agente (el cliente dijo que no), hasta que vuelva el interés.
+    const step = author === MessageAuthor.HUMAN && convo.followUpStep >= 0 ? 0 : convo.followUpStep;
     const applies = !!cfg && convo.status !== "CLOSED" && followUpAllowed(cfg, convo);
     const times = applies ? await this.sendTimes(bot, cfg!, convo.contactId) : ANY_TIME;
     const plan: FollowUpPlan = applies
@@ -369,9 +369,11 @@ export class FollowUpService implements OnModuleInit, OnModuleDestroy {
     const deal = await this.prisma.deal.findFirst({
       where: { contactId: convo.contactId, discardedAt: null },
       orderBy: { updatedAt: "desc" },
-      select: { stageId: true, stage: { select: { isWon: true } } },
+      select: { stageId: true, stage: { select: { isWon: true, isLost: true } } },
     });
     if (deal?.stage.isWon) return clear("oportunidad ganada");
+    // La marcó perdida el agente o alguien del equipo: no se le insiste.
+    if (deal?.stage.isLost) return clear("oportunidad perdida");
 
     // Con la ventana cerrada solo cabe plantilla. Un toque de texto o de IA ya
     // no puede salir: no tiene sentido hacerle esperar al horario de atención.

@@ -553,6 +553,23 @@ export function FollowUpsEditor({ value, onChange, vars = BUILTIN_VARS }: { valu
         </span>
       </label>
 
+      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, cursor: "pointer" }}>
+        <input
+          type="checkbox"
+          data-follow-up-stop
+          checked={value.stopOnRefusal}
+          onChange={(e) => onChange({ ...value, stopOnRefusal: e.target.checked })}
+          style={{ marginTop: 3 }}
+        />
+        <span>
+          Dejar de insistir cuando el cliente dice que no
+          <br />
+          <span style={hint}>
+            Si el cliente deja claro que no le interesa, que ya lo resolvió en otro sitio o pide que no le escriban, el agente detiene el seguimiento de ese chat y deja una nota con el motivo. A quien solo lo está pensando se le sigue escribiendo. Vuelve si el cliente muestra interés otra vez o si lo activas a mano desde el chat.
+          </span>
+        </span>
+      </label>
+
       <details className="fu-meta">
         <summary>Qué cobra Meta por estos mensajes en WhatsApp</summary>
         <ul>

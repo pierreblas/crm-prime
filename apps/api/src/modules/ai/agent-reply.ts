@@ -107,7 +107,17 @@ export function checkReply(raw: string, sent: string[] | null): CheckedReply {
  * cómo salgan. Las que pueden fallar (una reserva) o ya le mandan algo al cliente
  * (un archivo) no cuentan: ese texto se escribe antes de saber el resultado.
  */
-const QUIET_ACTIONS: ReadonlySet<string> = new Set(["add_tag", "remove_tag", "move_deal_stage", "update_contact", "assign_to_seller", "mark_lead"]);
+const QUIET_ACTIONS: ReadonlySet<string> = new Set([
+  "add_tag",
+  "remove_tag",
+  "move_deal_stage",
+  "update_contact",
+  "assign_to_seller",
+  "mark_lead",
+  // Parar el seguimiento suele ir con la despedida: tiene que llegarle al cliente.
+  "stop_follow_up",
+  "resume_follow_up",
+]);
 
 /**
  * El mensaje que el modelo escribió en el mismo paso en que usó solo acciones

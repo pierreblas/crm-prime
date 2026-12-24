@@ -57,6 +57,7 @@ import type {
   LlmToolResultBlock,
   LlmToolUseBlock,
 } from "./llm.types";
+import { FOLLOW_UP_STOPPED, RESUME_FOLLOW_UP_TOOL, STOP_FOLLOW_UP_TOOL, followUpAgentTools } from "./follow-up.rules";
 import { isActionTool, resolveTools } from "./tools.registry";
 
 
@@ -121,9 +122,16 @@ export class AgentService {
     // Las acciones necesitan los valores reales (etiquetas, etapas, vendedores)
     // para que el modelo elija de una lista cerrada en vez de inventarlos.
     const toolContext = await this.actions.loadContext();
-    const tools = resolveTools(config?.enabledTools ?? [], toolContext);
+    // Lo que tiene marcado, más lo que le toca por tener seguimientos: parar el
+    // de este chat cuando el cliente dice que no, o reanudarlo si ya lo paró.
+    const enabledTools = [
+      ...(config?.enabledTools ?? []),
+      ...(config?.isActive ? followUpAgentTools(config.followUps, conversation.followUpStep) : []),
+    ];
+    const tools = resolveTools(enabledTools, toolContext);
     const { messages, autoSent } = await this.loadHistory(conversationId);
-    const system = this.buildSystemParts(config?.systemPrompt, conversation.contact, config?.enabledTools ?? [], !!config?.splitReplies, {
+    const system = this.buildSystemParts(config?.systemPrompt, conversation.contact, enabledTools, !!config?.splitReplies, {
+      followUpStopped: conversation.followUpStep === FOLLOW_UP_STOPPED && enabledTools.includes(RESUME_FOLLOW_UP_TOOL),
       catalogFields: catalogFields.map((f) => f.label),
       contactFields: contactFieldDefs,
       leadFields: await this.openLeadFields(conversation.contact.id),
@@ -561,8 +569,10 @@ export class AgentService {
     ]);
     const splitReplies = !!config?.splitReplies;
     const toolContext = await this.actions.loadContext();
-    const tools = resolveTools(config?.enabledTools ?? [], toolContext);
-    const system = this.buildSystemParts(opts.systemPrompt ?? config?.systemPrompt, contact, config?.enabledTools ?? [], splitReplies, {
+    // Como en un chat real: con seguimientos, el agente puede pararlos (aquí solo se describe).
+    const enabledTools = [...(config?.enabledTools ?? []), ...followUpAgentTools(config?.followUps, null)];
+    const tools = resolveTools(enabledTools, toolContext);
+    const system = this.buildSystemParts(opts.systemPrompt ?? config?.systemPrompt, contact, enabledTools, splitReplies, {
       catalogFields: catalogFields.map((f) => f.label),
       contactFields: contactFieldDefs,
       bookings: await this.bookingContext(config?.enabledTools ?? [], null),
@@ -1311,6 +1321,8 @@ export class AgentService {
       paymentTool?: boolean;
       /** Puede mandar algo (archivo, foto, métodos de pago) y no escribir después. */
       canStaySilent?: boolean;
+      /** En este chat el agente ya paró el seguimiento: el cliente había dicho que no. */
+      followUpStopped?: boolean;
     } = {},
   ): { system: string; systemDynamic: string } {
     const country = countryFromPhone(contact.phone);
@@ -1388,6 +1400,10 @@ export class AgentService {
                 : "dile que una persona del equipo le confirmará la cita"
             }.`
           : "\n\nCitas: antes de ofrecer horarios consulta check_availability y propón dos o tres horas de las que devuelve; nunca inventes ni prometas una hora sin consultarla. Cuando el cliente elija una, resérvala con book_appointment pasando la fecha y hora tal cual (AAAA-MM-DDTHH:mm, hora del negocio) y confirma solo lo que diga la herramienta. Para cambiar una cita usa reschedule_appointment; para anularla, cancel_appointment. Interpreta «mañana», «el lunes» o «a las 5» con la fecha de hoy que tienes más abajo.",
+      // Contestar «entendido» a un «no me interesa» no para nada: hay que llamar a la herramienta.
+      enabledTools.includes(STOP_FOLLOW_UP_TOOL)
+        ? `\n\nSeguimiento: cuando el cliente deja de contestar, le llegan recordatorios automáticos. Si deja claro que no quiere seguir (no le interesa, ya lo compró o lo resolvió en otro sitio, pide que no le escriban), llama a ${STOP_FOLLOW_UP_TOOL} en ese mismo turno y despídete con amabilidad, sin insistir ni volver a ofrecer. Si solo lo está pensando, pide tiempo o dice que luego avisa, no la llames.`
+        : "",
       // Las opciones se sacan de la pregunta final: que la escriba clara y las nombre.
       enabledTools.includes(REPLY_BUTTONS_TOOL)
         ? "\n\nBotones: cuando termines con una pregunta para que el cliente elija (sí o no, o entre pocas opciones), haz una sola pregunta al final y nombra en ella las opciones («¿Prefieres transferencia o Yape?», «¿Te separo un cupo?»): al cliente le llegarán como botones para pulsar. Si tus instrucciones dicen qué botones usar en un caso, haz la pregunta y no escribas el texto de los botones: salen solos. Cuando pulsa uno, te llega su texto como un mensaje más."
@@ -1408,6 +1424,9 @@ export class AgentService {
       originText(extra.referral, meta),
       extra.autoSent ? AUTO_SENT_RULE : "",
       extra.bookings ?? "",
+      extra.followUpStopped
+        ? `\n\nSeguimiento: en este chat el seguimiento automático está detenido porque el cliente dijo que no quería seguir. No insistas ni le ofrezcas nada que no pida. Si ahora vuelve a mostrar interés (pregunta por un producto o un precio, pide información, quiere comprar o reservar), llama a ${RESUME_FOLLOW_UP_TOOL}; un «gracias», un «ok» o una despedida no cuentan.`
+        : "",
     ].join("");
     return { system, systemDynamic };
   }

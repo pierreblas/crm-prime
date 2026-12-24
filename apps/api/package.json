@@ -39,6 +39,7 @@
     "test:plans": "tsx --test test/plans.test.ts",
     "test:permissions": "tsx --test test/permissions.test.ts",
     "test:followups": "tsx --test test/follow-ups.test.ts",
+    "test:followupstop": "tsx --test test/follow-up-stop.test.ts",
     "test:contactvars": "tsx --test test/contact-vars.test.ts",
     "test:email": "tsx --test test/email.test.ts",
     "test:signupcode": "tsx --test test/signup-verification.test.ts",

@@ -49,7 +49,7 @@ import {
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { findOrOpenConversation } from "../../infra/prisma/contact-lock";
-import { FOLLOW_UP_CANCELLED } from "../ai/follow-up.rules";
+import { FOLLOW_UP_CANCELLED, followUpStepOnInbound } from "../ai/follow-up.rules";
 import { downloadFileLink } from "../products/file-link";
 import { TenantService } from "../../infra/tenant/tenant.service";
 import { currentOrgId } from "../../infra/tenant/tenant.context";
@@ -481,8 +481,9 @@ export class MessagingService {
             lastMessageAt: now,
             status: "OPEN",
             awaitingReply: true, // el contacto escribió: queda pendiente de responder
-            // Contestó: el seguimiento pendiente se cancela y la secuencia vuelve al principio.
-            followUpStep: 0,
+            // Contestó: el seguimiento pendiente se cancela y la secuencia vuelve al principio,
+            // salvo que el agente la hubiera parado porque dijo que no (su «gracias» no la reinicia).
+            followUpStep: followUpStepOnInbound(current.followUpStep),
             followUpDueAt: null,
             unreadCount: { increment: 1 },
             // Fija el canal si aún no lo tenía (conversaciones previas).

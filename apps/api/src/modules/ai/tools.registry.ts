@@ -1,4 +1,5 @@
 import { REPLY_BUTTONS_TOOL, type AgentToolInfo } from "@crm/shared";
+import { RESUME_FOLLOW_UP_TOOL, STOP_FOLLOW_UP_TOOL } from "./follow-up.rules";
 import type { LlmTool } from "./llm.types";
 
 // Catálogo de herramientas de SOLO LECTURA: se ejecutan al instante.
@@ -100,8 +101,16 @@ export const ACTION_TOOL_NAMES = [
   "book_appointment",
   "reschedule_appointment",
   "cancel_appointment",
+  STOP_FOLLOW_UP_TOOL,
+  RESUME_FOLLOW_UP_TOOL,
 ] as const;
 export type ActionToolName = (typeof ACTION_TOOL_NAMES)[number];
+
+/**
+ * Acciones que no se eligen en «Lo que puede hacer»: el agente las recibe por
+ * tener seguimientos (ver followUpAgentTools), no por una casilla.
+ */
+const UNLISTED_ACTIONS: ReadonlySet<string> = new Set([STOP_FOLLOW_UP_TOOL, RESUME_FOLLOW_UP_TOOL]);
 
 export function isActionTool(name: string): name is ActionToolName {
   return (ACTION_TOOL_NAMES as readonly string[]).includes(name);
@@ -212,6 +221,8 @@ const ACTION_META: Record<
         ? null
         : "Ningún producto tiene un archivo: crea un campo de tipo «Archivo» en Productos › Campos y cárgalo en el producto.",
   },
+  stop_follow_up: { label: "Dejar de hacer seguimiento", needs: () => null },
+  resume_follow_up: { label: "Reanudar el seguimiento", needs: () => null },
 };
 
 // Construye el esquema de una acción con los valores reales disponibles.
@@ -460,6 +471,34 @@ function actionTool(name: ActionToolName, c: ToolContext): LlmTool | null {
           required: ["seller"],
         },
       };
+
+    case "stop_follow_up":
+      return {
+        name,
+        description:
+          "Detiene los recordatorios automáticos de este chat (los mensajes de seguimiento que salen solos cuando el cliente deja de contestar). Llámala cuando el cliente deja claro que no quiere seguir: dice que no le interesa, que ya lo compró o lo resolvió en otro sitio, que no le escriban más, que es un número equivocado, o le molestan los mensajes. Llámala también si lo dijo antes en este chat y ahora solo agradece o se despide. NO la llames si lo está pensando, pide tiempo, dice que luego avisa, pregunta algo o simplemente está ocupado: a esos sí se les hace seguimiento. No cierra el chat ni lo pasa a una persona, y no hace falta que le digas al cliente que la usaste.",
+        input_schema: {
+          type: "object",
+          properties: {
+            reason: { type: "string", description: "Qué dijo el cliente, en pocas palabras. Lo lee el equipo." },
+          },
+          required: ["reason"],
+        },
+      };
+
+    case "resume_follow_up":
+      return {
+        name,
+        description:
+          "Vuelve a poner en marcha los recordatorios automáticos de este chat, que estaban detenidos porque el cliente había dicho que no quería seguir. Llámala solo si ahora el cliente muestra interés de nuevo: pregunta por un producto, un precio o una fecha, pide información o dice que quiere comprar o reservar. Un «gracias», un «ok» o una despedida no cuentan.",
+        input_schema: {
+          type: "object",
+          properties: {
+            reason: { type: "string", description: "Qué dijo el cliente que muestra interés, en pocas palabras. Lo lee el equipo." },
+          },
+          required: ["reason"],
+        },
+      };
   }
 }
 
@@ -484,7 +523,7 @@ export function availableTools(c: ToolContext = EMPTY_TOOL_CONTEXT): AgentToolIn
     };
   });
 
-  const actions: AgentToolInfo[] = ACTION_TOOL_NAMES.map((name) => {
+  const actions: AgentToolInfo[] = ACTION_TOOL_NAMES.filter((name) => !UNLISTED_ACTIONS.has(name)).map((name) => {
     const meta = ACTION_META[name];
     const built = actionTool(name, c);
     return {

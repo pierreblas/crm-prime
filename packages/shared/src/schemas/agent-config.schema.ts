@@ -189,6 +189,14 @@ export const followUpStageTemplateSchema = z.object({
 export type FollowUpStageTemplate = z.infer<typeof followUpStageTemplateSchema>;
 /** Plantillas por etapa en un mismo toque. */
 export const FOLLOW_UP_MAX_STAGE_TEMPLATES = 6;
+/**
+ * `followUpStep` de un chat en el que el agente paró el seguimiento porque el
+ * cliente dijo que no quería seguir. A diferencia del cancelado desde la
+ * bandeja (-1, que vuelve cuando el cliente escribe), este sigue parado aunque
+ * el cliente escriba («gracias», «ok»): vuelve cuando el agente ve interés de
+ * nuevo o cuando alguien del equipo lo activa a mano.
+ */
+export const FOLLOW_UP_STOPPED = -2;
 
 export const followUpStepSchema = z.object({
   /** Lo guardado antes de existir «antes del cierre» no trae este campo: cuenta como «after». */
@@ -287,6 +295,13 @@ export const followUpsSchema = z
      * el editor lo enciende al activar los seguimientos por primera vez.
      */
     quiet: followUpQuietSchema.default(FOLLOW_UP_QUIET_OFF),
+    /**
+     * El agente deja de hacer seguimiento en un chat cuando el cliente deja
+     * claro que no quiere seguir. Encendido también en lo guardado antes de
+     * existir la opción, al revés que las dos de arriba: insistirle a quien dijo
+     * que no nunca fue lo que nadie configuró.
+     */
+    stopOnRefusal: z.boolean().default(true),
   })
   .superRefine((v, ctx) => {
     if (!v.enabled) return;
@@ -343,7 +358,7 @@ export const followUpsSchema = z
   });
 export type FollowUps = z.infer<typeof followUpsSchema>;
 /** Lo que trae un agente nuevo: apagado, y con los toques dentro de la ventana y el descanso de noche para cuando se active. */
-export const DEFAULT_FOLLOW_UPS: FollowUps = { enabled: false, steps: [], includeHuman: false, keepInWindow: true, quiet: DEFAULT_FOLLOW_UP_QUIET };
+export const DEFAULT_FOLLOW_UPS: FollowUps = { enabled: false, steps: [], includeHuman: false, keepInWindow: true, quiet: DEFAULT_FOLLOW_UP_QUIET, stopOnRefusal: true };
 
 // Configuración del agente que devuelve la API (compat: bot por defecto).
 export const agentConfigSchema = z.object({

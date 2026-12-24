@@ -20,7 +20,21 @@ import {
   type FollowUpStep,
   type FollowUps,
 } from "@crm/shared";
-import { FOLLOW_UP_CANCELLED, canSendAt, followUpAllowed, listText, nextSendable, parseFollowUps, planFollowUp, type SendTimes } from "../src/modules/ai/follow-up.rules";
+import {
+  FOLLOW_UP_CANCELLED,
+  FOLLOW_UP_STOPPED,
+  RESUME_FOLLOW_UP_TOOL,
+  STOP_FOLLOW_UP_TOOL,
+  canSendAt,
+  followUpAgentTools,
+  followUpAllowed,
+  followUpStepOnInbound,
+  listText,
+  nextSendable,
+  parseFollowUps,
+  planFollowUp,
+  type SendTimes,
+} from "../src/modules/ai/follow-up.rules";
 import { firstOpenAtOrAfter, lastOpenAtOrBefore, localClock } from "../src/common/utils/business-hours";
 import { COUNTRY_ZONES, isQuietAt, quietClockFor } from "../src/common/utils/quiet-hours";
 import { FollowUpService } from "../src/modules/ai/follow-up.service";
@@ -395,7 +409,7 @@ function setup(cfg: FollowUps, convoPatch: Record<string, unknown> = {}, botPatc
     ["tpl_interes", { name: "sigues_interesado", body: "Hola {{1}}, ¿sigues interesado en {{2}}? Te guardo la información." }],
     ["tpl_pago", { name: "pago_pendiente", body: "Hola {{nombre}}, tu cupo en {{curso}} sigue separado. ¿Te ayudo con el pago?" }],
   ]);
-  const patch = convoPatch as { stageId?: string; consulted?: string[]; discontinued?: string[] };
+  const patch = convoPatch as { stageId?: string; lost?: boolean; consulted?: string[]; discontinued?: string[] };
   const prisma = {
     conversation: {
       // Como Prisma: con `select`, solo llega lo pedido (un campo olvidado en el select se nota aquí).
@@ -411,7 +425,8 @@ function setup(cfg: FollowUps, convoPatch: Record<string, unknown> = {}, botPatc
     // Cuándo salió nuestro último mensaje: se prueba pasando `sentAt` en el parche de la conversación.
     message: { findFirst: async () => ({ direction: "OUTBOUND", createdAt: (convoPatch as { sentAt?: Date }).sentAt }) },
     // La etapa del cliente: se prueba pasando `stageId` en el parche de la conversación.
-    deal: { findFirst: async () => (patch.stageId ? { stageId: patch.stageId, stage: { isWon: false } } : null) },
+    // Y si esa etapa es la de «perdido», con `lost`.
+    deal: { findFirst: async () => (patch.stageId ? { stageId: patch.stageId, stage: { isWon: false, isLost: !!patch.lost } } : null) },
     // Lo que el agente buscó en el catálogo en este chat (`consulted`), y lo que ya no se vende (`discontinued`).
     aiToolCall: {
       findMany: async () => (patch.consulted ? [{ output: { result: JSON.stringify({ products: patch.consulted.map((name) => ({ name })) }) } }] : []),
@@ -793,4 +808,68 @@ test("activar a mano: no, si el agente no tiene seguimientos, si el cliente espe
   assert.equal(waiting.convo.followUpManual, false);
   const closed = setup(seq([text(120)]), { status: "CLOSED", followUpDueAt: null });
   await assert.rejects(closed.service.activate("cv1"), /cerrado/);
+});
+
+// ── El agente deja de insistir cuando el cliente dice que no ──────────────────
+// Antes, «no me interesa, gracias» → el agente contestaba «entendido» → ese
+// mensaje volvía a armar la secuencia, y al cliente le seguían llegando toques.
+
+test("parar: el agente puede parar el seguimiento; viene encendido, también en lo guardado antes de existir la opción", () => {
+  assert.deepEqual(followUpAgentTools(seq([text(120)]), 0), [STOP_FOLLOW_UP_TOOL]);
+  assert.equal(followUpsSchema.parse({ enabled: true, steps: [text(120)] }).stopOnRefusal, true);
+  assert.equal(DEFAULT_FOLLOW_UPS.stopOnRefusal, true);
+  // Lo que ya estaba guardado no trae la opción: cuenta como encendida.
+  const saved = { enabled: true, steps: [text(120)], includeHuman: false };
+  assert.deepEqual(followUpAgentTools(saved, 1), [STOP_FOLLOW_UP_TOOL]);
+  // Apagada por el dueño, o sin seguimientos: el agente no recibe nada.
+  assert.deepEqual(followUpAgentTools(seq([text(120)], { stopOnRefusal: false }), 0), []);
+  assert.deepEqual(followUpAgentTools({ ...seq([text(120)]), enabled: false }, 0), []);
+  assert.deepEqual(followUpAgentTools(seq([]), 0), []);
+  assert.deepEqual(followUpAgentTools(null, 0), []);
+});
+
+test("parar: en un chat que ya paró, lo que recibe es poder reanudarlo", () => {
+  assert.deepEqual(followUpAgentTools(seq([text(120)]), FOLLOW_UP_STOPPED), [RESUME_FOLLOW_UP_TOOL]);
+  // Cancelado desde la bandeja no es lo mismo: vuelve solo cuando el cliente escribe.
+  assert.deepEqual(followUpAgentTools(seq([text(120)]), FOLLOW_UP_CANCELLED), [STOP_FOLLOW_UP_TOOL]);
+  // En la prueba del agente no hay chat.
+  assert.deepEqual(followUpAgentTools(seq([text(120)]), null), [STOP_FOLLOW_UP_TOOL]);
+});
+
+test("parar: lo que paró el agente sigue parado aunque el cliente escriba («gracias»); lo demás vuelve al principio", () => {
+  assert.equal(followUpStepOnInbound(FOLLOW_UP_STOPPED), FOLLOW_UP_STOPPED);
+  assert.equal(followUpStepOnInbound(FOLLOW_UP_CANCELLED), 0);
+  assert.equal(followUpStepOnInbound(2), 0);
+  assert.equal(followUpStepOnInbound(0), 0);
+  assert.notEqual(FOLLOW_UP_STOPPED, FOLLOW_UP_CANCELLED);
+});
+
+test("servicio: parado por el agente, ni su despedida ni un mensaje de una persona lo vuelven a programar", async () => {
+  const s = setup(seq([text(120), template(1440)]), { followUpStep: FOLLOW_UP_STOPPED, followUpDueAt: null });
+  await s.schedule("AI");
+  assert.equal(s.convo.followUpDueAt, null, "la respuesta del agente («entendido, gracias») ya no arma la secuencia");
+  assert.equal(s.convo.followUpStep, FOLLOW_UP_STOPPED);
+  await s.schedule("HUMAN");
+  assert.equal(s.convo.followUpDueAt, null);
+  assert.equal(s.convo.followUpStep, FOLLOW_UP_STOPPED, "un vendedor que escribe tampoco: para eso está «Activar seguimiento»");
+  assert.deepEqual(s.notes, []);
+});
+
+test("servicio: con la oportunidad perdida el toque no sale", async () => {
+  const s = setup(seq([text(120), template(1440)]), { stageId: "st_perdido", lost: true } as never);
+  await s.service.fire("cv1");
+  assert.deepEqual(s.sent, []);
+  assert.equal(s.convo.followUpDueAt, null, "se quita del plan");
+  // En cualquier otra etapa sale como siempre.
+  const open = setup(seq([text(120)]), { stageId: "st_interesado" } as never);
+  await open.service.fire("cv1");
+  assert.deepEqual(open.sent, ["texto: ¿Pudiste verlo?"]);
+});
+
+test("activar a mano: lo que paró el agente vuelve a arrancar", async () => {
+  const s = setup(seq([text(120)]), { followUpStep: FOLLOW_UP_STOPPED, followUpDueAt: null });
+  await s.service.activate("cv1");
+  assert.equal(s.convo.followUpStep, 0);
+  assert.equal(s.convo.followUpManual, true);
+  assert.equal(minutesFrom(s.convo.followUpDueAt, s.now), 120);
 });

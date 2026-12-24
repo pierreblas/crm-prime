@@ -1,6 +1,7 @@
 import {
   FOLLOW_UP_BEFORE_CLOSE_MIN,
   FOLLOW_UP_MIN_GAP_MINUTES,
+  FOLLOW_UP_STOPPED,
   followUpsSchema,
   type BusinessHours,
   type FollowUps,
@@ -15,6 +16,37 @@ import { isQuietAt, type QuietClock } from "../../common/utils/quiet-hours";
 
 /** Toque cancelado desde la bandeja: no se reprograma hasta que el cliente escriba. */
 export const FOLLOW_UP_CANCELLED = -1;
+/** Parado por el agente porque el cliente dijo que no: sigue parado aunque el cliente escriba. */
+export { FOLLOW_UP_STOPPED };
+
+/** Con lo que el agente para el seguimiento de un chat. */
+export const STOP_FOLLOW_UP_TOOL = "stop_follow_up";
+/** Con lo que lo vuelve a poner en marcha, si lo paró él. */
+export const RESUME_FOLLOW_UP_TOOL = "resume_follow_up";
+
+/**
+ * Lo que el agente puede hacer con el seguimiento en un chat: pararlo, o
+ * reanudarlo si ya lo paró él. Nada si no tiene seguimientos o si el dueño
+ * apagó la opción. No son casillas de «Lo que puede hacer»: van con los
+ * seguimientos, y encendidas, porque sin ellas el agente contestaba «entendido»
+ * a un «no me interesa» y ese mismo mensaje volvía a armar la secuencia.
+ * `followUpStep` es el del chat; null en la prueba del agente, donde no hay chat.
+ */
+export function followUpAgentTools(raw: unknown, followUpStep: number | null | undefined): string[] {
+  const cfg = parseFollowUps(raw);
+  if (!cfg?.stopOnRefusal) return [];
+  return [followUpStep === FOLLOW_UP_STOPPED ? RESUME_FOLLOW_UP_TOOL : STOP_FOLLOW_UP_TOOL];
+}
+
+/**
+ * En qué toque queda la secuencia cuando el cliente escribe: vuelve al
+ * principio (también la cancelada desde la bandeja), salvo la que paró el
+ * agente. Quien dijo que no suele despedirse con un «gracias»: si ese mensaje
+ * la reiniciara, la respuesta del agente la armaría otra vez.
+ */
+export function followUpStepOnInbound(current: number): number {
+  return current === FOLLOW_UP_STOPPED ? FOLLOW_UP_STOPPED : 0;
+}
 
 /** Lo guardado en el agente; null si está apagado, vacío o no se reconoce. */
 export function parseFollowUps(raw: unknown): FollowUps | null {
