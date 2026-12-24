@@ -16,7 +16,7 @@ import { NavIcon, type IconName } from "@/components/NavIcons";
  * su camino con sus propios fotogramas. Sin animación (o con «reducir movimiento») queda el estado final
  * de cada escena, completo. La escena dura SCENE_SECONDS; al terminar, AdFeatureTabs pasa a la siguiente.
  */
-export type SceneName = "bandeja" | "agente" | "embudo" | "flujos" | "panel" | "copiloto";
+export type SceneName = "bandeja" | "agente" | "embudo" | "flujos" | "panel" | "copiloto" | "anuncios" | "anunciochat";
 export const SCENE_SECONDS = 8;
 
 const u = (n: number) => `calc(var(--u) * ${n})`;
@@ -648,7 +648,187 @@ function Copiloto() {
   );
 }
 
-const SCENES: Record<SceneName, () => ReactNode> = { bandeja: Bandeja, agente: Agente, embudo: Embudo, flujos: Flujos, panel: Panel, copiloto: Copiloto };
+// ── Anuncios: «Ventas por anuncio» del Panel, entera. El anuncio que más chats trae no es el que más vende ──
+const AD_TOTALS: [string, string, string?][] = [
+  ["Chats de anuncios", "47"],
+  ["Potenciales", "14", "30 %"],
+  ["Ventas", "4", "9 %"],
+  ["Vendido", "459.000,00 US$"],
+];
+/** La foto del anuncio (como la miniatura que manda Meta): /landing/anuncios/anuncio-<nombre>-mini.webp. Son de demostración. */
+const adThumb = (name: string) => `/landing/anuncios/anuncio-${name}-mini.webp`;
+/** Anuncio, chats, potenciales, ventas, vendido, cuántos compran de cada 100 y su foto. */
+const AD_ROWS: [string, string, string, string, string, string, string][] = [
+  ["Residencial Surco · Desde USD 85,000", "19", "5", "1", "85.000,00 US$", "5 %", "surco"],
+  ["Torre Miraflores · Estrena en 2027", "12", "6", "2", "256.000,00 US$", "17 %", "miraflores"],
+  ["Casa de playa · Preventa", "9", "1", "0", "—", "0 %", "playa"],
+  ["Lofts Barranco · Últimas unidades", "7", "2", "1", "118.000,00 US$", "14 %", "barranco"],
+];
+const AD_BEST = 1;
+
+function Anuncios() {
+  return (
+    <Shell active="Panel" title="Panel" sub="Cómo va tu negocio">
+      <p className="fs-h1" style={box(21.5, 7.6, 89)}>
+        Panel <small>· Últimos 30 días</small>
+      </p>
+      <div className="fs-card fs-table fs-ads" style={box(21.5, 13.6, 89)}>
+        <b>
+          <NavIcon name="megaphone" /> Ventas por anuncio
+        </b>
+        <span className="fs-ads__sub">Los clientes que escribieron desde un anuncio de Meta y lo que pasó después con ellos.</span>
+        <div className="fs-ads__totals">
+          {AD_TOTALS.map(([label, value, rate], i) => (
+            <div key={label} className="fs-kpi fs-in" style={t(0.3 + i * 0.18)}>
+              <span>{label}</span>
+              <b>{value}</b>
+              {rate && <small>{rate}</small>}
+            </div>
+          ))}
+        </div>
+        <p className="fs-ads__meta fs-in" style={t(6.2)}>
+          <NavIcon name="check" /> 14 clientes se avisaron a Meta como lead o venta: tus campañas aprenden a buscar más como ellos.
+        </p>
+        <p className="fs-tr fs-tr--6 fs-tr--h">
+          <span>Anuncio</span>
+          <span>Chats</span>
+          <span>Potenciales</span>
+          <span>Ventas</span>
+          <span>Vendido</span>
+          <span>Compran</span>
+        </p>
+        {AD_ROWS.map(([name, chats, leads, sales, sold, rate, img], i) => (
+          <p key={name} className={`fs-tr fs-tr--6 fs-in${i === AD_BEST ? " fs-tr--hot" : ""}`} style={t(1.6 + i * 0.45)}>
+            <span>
+              <i className="fs-ads__thumb">
+                <img src={adThumb(img)} alt="" width={160} height={160} loading="lazy" decoding="async" />
+              </i>
+              <span>{name}</span>
+              {i === AD_BEST && (
+                <em className="fs-in" style={t(5.5)}>
+                  el que mejor convierte
+                </em>
+              )}
+            </span>
+            <span>{chats}</span>
+            <span>{leads}</span>
+            <span>{sales}</span>
+            <span>{sold}</span>
+            <span>{rate}</span>
+          </p>
+        ))}
+        <p className="fs-tr fs-tr--6 fs-tr--none fs-in" style={t(3.5)}>
+          <span>
+            <span>Sin anuncio</span>
+          </span>
+          <span>14</span>
+          <span>4</span>
+          <span>1</span>
+          <span>93.000,00 US$</span>
+          <span>7 %</span>
+        </p>
+      </div>
+      <Pointer clicks={[]} />
+    </Shell>
+  );
+}
+
+// ── El chat que llega de un anuncio: trae su tarjeta, el cliente escribe solo «info» y el agente ya sabe de qué ──
+function AnuncioChat() {
+  return (
+    <Shell active="Bandeja" title="Bandeja" sub="Conversaciones en tiempo real">
+      <section className="fs-list" style={box(19, 5.6, 32, 64.4)}>
+        <p className="fs-list__h">
+          <b>Conversaciones</b> · 26 · <em>14 sin responder</em>
+          <span className="fs-live">En vivo</span>
+        </p>
+        <p className="fs-field">
+          <NavIcon name="search" /> Buscar por nombre o teléfono
+        </p>
+        <p className="fs-chips">
+          <span className="is-on">Todas</span>
+          <span>Sin asignar</span>
+          <span>Mías</span>
+        </p>
+        {CHATS.map(([ini, name, text, wait, ad], i) => (
+          <div key={name} className={`fs-row${i === 0 ? " is-on" : ""}`}>
+            <i className="fs-av">{ini}</i>
+            <div>
+              <b>{name}</b>
+              <span>{i === 0 ? "Info por favor" : text}</span>
+              <span className="fs-tags">
+                <span className={`fs-tag${OWNERS[i] === "Sin asignar" || i === 0 ? " fs-tag--warn" : ""}`}>{i === 0 ? "Sin asignar" : OWNERS[i]}</span>
+                {ad && <span className="fs-tag fs-tag--ad">{ad}</span>}
+              </span>
+            </div>
+            <span className="fs-wait">{i === 0 ? "ahora" : wait}</span>
+          </div>
+        ))}
+      </section>
+      <section className="fs-chat" style={box(51, 5.6, 61, 64.4)}>
+        <header className="fs-chat__h">
+          <i className="fs-av fs-av--lg">PC</i>
+          <div>
+            <b>Pablo Chávez</b>
+            <span>+51 991 142 542</span>
+          </div>
+        </header>
+        <div className="fs-seg" style={box(23, 1.9, 22.5)}>
+          <span>Off</span>
+          <span>Copilot</span>
+          <span className="is-on">Autopilot</span>
+        </div>
+        <div className="fs-select" style={box(46.8, 1.9, 12.6)}>
+          Sin asignar
+          <NavIcon name="chevron-down" />
+        </div>
+        <div className="fs-thread" style={box(0, 9.2, 61, 47)}>
+          <span className="fs-day">Viernes, 4 de diciembre</span>
+          <div className="fs-bub fs-bub--in fs-in" style={t(0.5)}>
+            {/* La tarjeta del anuncio, como en la bandeja: encima de lo que escribió el cliente. */}
+            <span className="fs-adref">
+              <i>
+                <img src={adThumb("surco")} alt="" width={160} height={160} loading="lazy" decoding="async" />
+              </i>
+              <span>
+                <em>Desde un anuncio de Meta</em>
+                <b>Residencial Surco · Desde USD 85,000</b>
+                <span>Departamentos de 1 a 3 dormitorios, con entrega inmediata.</span>
+                <u>Ver anuncio</u>
+              </span>
+            </span>
+            Info por favor<time>11:18</time>
+          </div>
+          <div className="fs-reply">
+            <p className="fs-bub fs-bub--out fs-dots fs-show" style={t(2.2, {}, 1.4)}>
+              <Dots />
+            </p>
+            <p className="fs-bub fs-bub--out fs-in" style={t(3.6)}>
+              ¡Hola, Pablo! Residencial Surco tiene departamentos de 1 a 3 dormitorios desde USD 85,000. ¿Para cuántas personas lo buscas?
+              <time>11:18 · IA ✓✓</time>
+            </p>
+          </div>
+        </div>
+        <p className="fs-compose" style={box(1.6, 58.4, 57.8)}>
+          <span className="fs-ph">Escribe un mensaje…</span>
+          <NavIcon name="send" />
+        </p>
+      </section>
+      <Pointer clicks={[]} />
+    </Shell>
+  );
+}
+
+const SCENES: Record<SceneName, () => ReactNode> = {
+  bandeja: Bandeja,
+  agente: Agente,
+  embudo: Embudo,
+  flujos: Flujos,
+  panel: Panel,
+  copiloto: Copiloto,
+  anuncios: Anuncios,
+  anunciochat: AnuncioChat,
+};
 
 /** Una escena, por su nombre. Va dentro de un contenedor con ancho (ver .fs en landing.css). */
 export function FeatureScene({ name }: { name: SceneName }) {

@@ -3799,7 +3799,7 @@
 }
 
 /* ── Portada: el hero. A la izquierda, la promesa; a la derecha, la conversación de la noche, que se
-   escribe sola y se turna entre tres casos (HeroThread). Detrás, la estrella de la IA, enorme, en el
+   escribe sola y se turna entre tres casos (HeroPhone, en un celular). Detrás, la estrella de la IA, enorme, en el
    tono del fondo y cortada por el borde: la forma grande de la sección. La lima solo aparece donde
    Driony contesta. ── */
 .lp-hh {
@@ -3848,11 +3848,6 @@
   translate: 0 -50%;
   color: rgb(255 255 255 / 0.055);
   pointer-events: none;
-}
-.lp-hh__thread {
-  position: relative;
-  z-index: 1;
-  width: min(100%, 440px);
 }
 /* Los tres casos, en texto, para quien no ve la animación. */
 .lp-hh__read {
@@ -3962,7 +3957,7 @@
   animation: lp-star-breathe 9s ease-in-out 0.6s infinite;
 }
 /* Cada caso dura lo que su animación: pregunta, «escribiendo…», respuesta y lo que resolvió. Al
-   terminar, HeroThread pasa al siguiente. Sin animación queda el caso completo y quieto. */
+   terminar, HeroPhone pasa al siguiente. Sin animación queda el caso completo y quieto. */
 .lp-js .lp-hh__scene {
   animation: lp-hh-scene 6.4s linear both;
 }
@@ -4008,9 +4003,6 @@
   .lp-hh__art {
     justify-content: flex-start;
     padding: 36px 24px 56px;
-  }
-  .lp-hh__thread {
-    width: min(100%, 420px);
   }
   .lp-hh__scene {
     min-height: 244px;
@@ -4329,4 +4321,1455 @@
 .lp-snow-toggle:hover {
   color: var(--ink);
   background: rgb(var(--smoke-rgb) / 0.06);
+}
+
+/* ── Página de anuncios (/anuncios): qué anuncio trae ventas ────────────────────
+   De la familia de la portada (lleva lp-home): el mismo hero, las mismas escenas del panel y los
+   mismos fondos. Aquí va solo lo suyo: el rótulo, las tres respuestas bajo las escenas, los cuatro
+   pasos, la frase en petróleo y las dos escenas nuevas (Ventas por anuncio y el chat que llega con
+   su anuncio). */
+.lp-ads__kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.lp-ads__kicker svg {
+  color: var(--accent-text);
+}
+/* El enlace al final del texto de una escena (la portada lleva así a esta página). */
+.ft-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ft-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp-ads__answers {
+  margin-top: clamp(40px, 5vw, 72px);
+}
+/* Cuatro pasos: en fila mientras caben, de dos en dos después y uno debajo de otro en el celular. */
+.lp-ads .lp-steps {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(20px, 2.6vw, 40px);
+}
+@media (max-width: 1100px) {
+  .lp-ads .lp-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 40px clamp(24px, 5vw, 56px);
+  }
+}
+@media (max-width: 640px) {
+  .lp-ads .lp-steps {
+    grid-template-columns: 1fr;
+    gap: 36px;
+  }
+}
+/* Los fondos, con las mismas luces de la portada. */
+.lp-ads #ventas {
+  background:
+    radial-gradient(50% 38% at 96% 2%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 74%),
+    linear-gradient(180deg, var(--wash-a) 0%, color-mix(in srgb, var(--wash-a) 45%, var(--wash-b)) 34%, var(--wash-b) 78%);
+}
+.lp-ads #incluye {
+  background:
+    radial-gradient(46% 52% at 6% 30%, rgb(var(--wash-glow) / var(--wash-glow-a)) 0%, rgb(var(--wash-glow) / 0) 76%),
+    radial-gradient(44% 46% at 98% 80%, rgb(var(--wash-glow) / calc(var(--wash-glow-a) * 0.6)) 0%, rgb(var(--wash-glow) / 0) 74%),
+    linear-gradient(180deg, var(--wash-b) 0%, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 30%, color-mix(in srgb, var(--wash-a) 70%, var(--wash-b)) 70%, var(--wash-b) 100%);
+}
+/* La frase: sola, grande, en petróleo. */
+.lp-ads__claim {
+  background:
+    radial-gradient(48% 70% at 88% 40%, rgb(var(--glow-teal) / 0.55) 0%, rgb(var(--glow-teal) / 0) 76%),
+    radial-gradient(50% 60% at 0% 100%, rgb(var(--glow-deep) / 0.8) 0%, rgb(var(--glow-deep) / 0) 72%),
+    #0b3a45;
+}
+.lp .lp-ads__claim h2 {
+  max-width: 16ch;
+  font-size: clamp(2.3rem, 1.1rem + 4.4vw, 4.75rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lp-ads__claim p {
+  max-width: 44ch;
+  margin: 22px 0 34px;
+  color: var(--muted);
+  font-size: clamp(1.05rem, 1rem + 0.4vw, 1.25rem);
+  line-height: 1.55;
+}
+
+/* Escena «anuncios»: la tarjeta «Ventas por anuncio» del Panel, entera. */
+.fs-ads__sub {
+  margin-top: calc(var(--u) * 0.3);
+  color: var(--f-muted);
+  font-size: calc(var(--u) * 1.15);
+}
+.fs-ads__totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(var(--u) * 1.2);
+  margin-top: calc(var(--u) * 1.5);
+}
+.fs-ads__totals .fs-kpi {
+  min-height: calc(var(--u) * 8.4);
+  background: var(--f-soft);
+}
+.fs-ads__totals .fs-kpi small {
+  color: var(--f-ok);
+  font-weight: 600;
+}
+.fs-ads__meta {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 0.7);
+  margin: calc(var(--u) * 1.4) 0 calc(var(--u) * 0.2);
+  color: var(--f-ok);
+  font-size: calc(var(--u) * 1.2);
+  font-weight: 600;
+}
+.fs-tr--6 {
+  grid-template-columns: minmax(0, 1fr) repeat(3, calc(var(--u) * 7.6)) calc(var(--u) * 12.6) calc(var(--u) * 7.6);
+  padding-block: calc(var(--u) * 1.25);
+}
+.fs-tr--6.fs-tr--h {
+  padding-block: calc(var(--u) * 0.5);
+}
+.fs-tr--6 > span:first-child > span {
+  text-align: left;
+  white-space: nowrap;
+}
+.fs-tr--6 em {
+  white-space: nowrap;
+}
+.fs-tr--none > span:first-child {
+  color: var(--f-muted);
+  font-weight: 500;
+}
+.fs-ads__thumb {
+  flex: none;
+  width: calc(var(--u) * 3.4);
+  height: calc(var(--u) * 3.4);
+  overflow: hidden;
+  border-radius: calc(var(--u) * 0.7);
+  background: var(--f-soft);
+}
+/* La foto del anuncio, como la miniatura que manda Meta. */
+.fs-ads__thumb img,
+.fs-adref > i img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.fs-tr--none > span:first-child::before {
+  content: "";
+  flex: none;
+  width: calc(var(--u) * 3.4);
+}
+
+/* Escena «anunciochat»: la tarjeta del anuncio, encima de lo que escribió el cliente. */
+.fs-adref {
+  display: flex;
+  gap: calc(var(--u) * 1);
+  margin-bottom: calc(var(--u) * 0.9);
+  padding: calc(var(--u) * 0.9);
+  border: 1px solid var(--f-line);
+  border-radius: calc(var(--u) * 1.1);
+  background: var(--f-panel);
+}
+.fs-adref > i {
+  flex: none;
+  width: calc(var(--u) * 5.6);
+  height: calc(var(--u) * 5.6);
+  overflow: hidden;
+  border-radius: calc(var(--u) * 0.9);
+  background: var(--f-soft);
+}
+.fs-adref > span {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.2);
+  min-width: 0;
+  font-size: calc(var(--u) * 1.2);
+  line-height: 1.35;
+}
+.fs-adref em {
+  color: var(--f-lime);
+  font-size: calc(var(--u) * 1.05);
+  font-weight: 600;
+}
+.fs-adref b {
+  font-size: calc(var(--u) * 1.3);
+}
+.fs-adref span span {
+  color: var(--f-muted);
+}
+.fs-adref u {
+  color: var(--f-lime);
+  text-underline-offset: calc(var(--u) * 0.25);
+}
+.fs-s-anunciochat .fs-thread .fs-bub--in {
+  max-width: calc(var(--u) * 40);
+}
+
+/* El cursor de las dos: acompaña la lectura, no pulsa nada. */
+.fs-s-anuncios .fs-cursor {
+  animation: fs-cur-anuncios 8s both;
+}
+.fs-s-anunciochat .fs-cursor {
+  animation: fs-cur-anunciochat 8s both;
+}
+@keyframes fs-cur-anuncios {
+  0% {
+    translate: calc(var(--u) * 70) calc(var(--u) * 30);
+  }
+  42%,
+  66% {
+    translate: calc(var(--u) * 62) calc(var(--u) * 47.4);
+  }
+  82%,
+  100% {
+    translate: calc(var(--u) * 46) calc(var(--u) * 35);
+  }
+}
+@keyframes fs-cur-anunciochat {
+  0% {
+    translate: calc(var(--u) * 96) calc(var(--u) * 46);
+  }
+  22%,
+  40% {
+    translate: calc(var(--u) * 66) calc(var(--u) * 28.6);
+  }
+  100% {
+    translate: calc(var(--u) * 101) calc(var(--u) * 52);
+  }
+}
+/* En el celular: «anuncios» se reacomoda (la tarjeta, al ancho de la pantalla; del anuncio quedan los
+   chats, las ventas y cuántos compran) y la cámara baja de los totales a la tabla. «anunciochat» sigue
+   al chat: primero el anuncio y lo que escribió el cliente, después la respuesta. */
+@media (max-width: 720px) {
+  .fs-s-anuncios {
+    translate: calc(var(--u) * -20.5) calc(var(--u) * -33);
+    animation: fs-cam-anuncios 8s var(--ease) both;
+  }
+  .fs-s-anuncios .fs-h1 {
+    width: calc(var(--u) * 38) !important;
+  }
+  .fs-s-anuncios .fs-ads {
+    width: calc(var(--u) * 38) !important;
+  }
+  .fs-s-anuncios .fs-ads__totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fs-s-anuncios .fs-tr--6 {
+    grid-template-columns: minmax(0, 1fr) repeat(3, calc(var(--u) * 6.2));
+  }
+  .fs-s-anuncios .fs-tr--6 > span:nth-child(3),
+  .fs-s-anuncios .fs-tr--6 > span:nth-child(5) {
+    display: none;
+  }
+  .fs-s-anuncios .fs-ads__thumb,
+  .fs-s-anuncios .fs-tr--none > span:first-child::before {
+    display: none;
+  }
+  .fs-s-anuncios .fs-tr--6 > span:first-child {
+    flex-wrap: wrap;
+    row-gap: calc(var(--u) * 0.3);
+  }
+  .fs-s-anuncios .fs-tr--6 > span:first-child > span {
+    white-space: normal;
+  }
+  .fs-s-anunciochat {
+    translate: calc(var(--u) * -71) 0;
+    animation: fs-cam-anunciochat 8s var(--ease) both;
+  }
+  .fs-s-anunciochat .fs-thread .fs-bub {
+    max-width: calc(var(--u) * 37);
+  }
+}
+@keyframes fs-cam-anuncios {
+  0%,
+  20% {
+    translate: calc(var(--u) * -20.5) calc(var(--u) * -12);
+  }
+  32%,
+  100% {
+    translate: calc(var(--u) * -20.5) calc(var(--u) * -33);
+  }
+}
+@keyframes fs-cam-anunciochat {
+  0%,
+  26% {
+    translate: calc(var(--u) * -51.6) 0;
+  }
+  36%,
+  100% {
+    translate: calc(var(--u) * -71) 0;
+  }
+}
+
+/* ── /anuncios: los recursos (24-12-2026, «puro texto… diseña recursos con Magnific: imágenes, iconos,
+   móvil»). Las fotos de los anuncios, la del equipo y los siete iconos en 3D se hicieron en Magnific
+   (proyecto «Driony · Landing», carpeta «Página de anuncios») y viven en /landing/anuncios. El celular
+   y la tarjeta del anuncio se dibujan aquí, con la foto adentro, para que el texto salga nítido. ── */
+.lp-art3d {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* El celular del hero (HeroPhone), en la portada y en /anuncios. En /anuncios lleva además el
+   anuncio publicado, detrás; en la portada, los canales (más abajo, con lo que se mueve). */
+.lp-hh__art {
+  padding-block: clamp(36px, 4vw, 60px);
+}
+.lp-adp {
+  /* Lo que el celular tapa de la tarjeta del anuncio (los dos anchos menos el del contenedor): el
+     texto de la tarjeta lo deja libre, para que nunca quede cortado. */
+  --hide: max(0px, 460px - 100cqw);
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 456px);
+  container-type: inline-size;
+}
+.lp-adp__stage {
+  position: relative;
+  height: 476px;
+}
+.lp-adp__ad {
+  position: absolute;
+  left: 0;
+  top: 40px;
+  width: 208px;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #fff;
+  color: #0b3a45;
+  box-shadow: 0 30px 56px -26px rgba(0, 0, 0, 0.65);
+  rotate: -4deg;
+}
+.lp-adp__ad-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px calc(12px + var(--hide)) 10px 12px;
+}
+.lp-adp__ad-top i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #0b3a45;
+  color: #e2f80d;
+  font: 600 13px/1 var(--font-display);
+}
+.lp-adp__ad-top span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.lp-adp__ad-top b {
+  font: 600 12.5px/1.2 var(--font-sans);
+}
+.lp-adp__ad-top small {
+  color: #4d6f76;
+  font: 500 10.5px/1.2 var(--font-sans);
+}
+.lp-adp__ad > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1.04;
+  object-fit: cover;
+}
+.lp-adp__ad-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 11px calc(16px + var(--hide)) 13px 12px;
+  background: #eef4f3;
+}
+.lp-adp__ad-foot span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.lp-adp__ad-foot b {
+  font: 600 14px/1.2 var(--font-display);
+}
+.lp-adp__ad-foot small {
+  color: #3f626a;
+  font: 500 11.5px/1.3 var(--font-sans);
+}
+.lp-adp__ad-foot em {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #0b3a45;
+  color: #fff;
+  font: 600 12px/1 var(--font-sans);
+}
+.lp-adp__phone {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 252px;
+  height: 100%;
+  padding: 7px;
+  border-radius: 38px;
+  background: #041d24;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.2),
+    0 36px 60px -30px rgba(0, 0, 0, 0.75);
+}
+.lp-adp__screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 31px;
+  background: #07303a;
+  color: #eaf3f2;
+}
+.lp-adp__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 15px 10px 11px;
+  border-bottom: 1px solid #1c5462;
+  background: #0b3a45;
+}
+.lp-adp__bar > svg {
+  flex: none;
+  color: #a9c7ca;
+}
+.lp-adp__bar > i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: rgb(165 196 199 / 0.2);
+  color: #dfeae9;
+  font: 600 10.5px/1 var(--font-sans);
+}
+.lp-adp__bar > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 12.5px/1.2 var(--font-sans);
+}
+.lp-adp__bar > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  padding: 4px 7px 4px 5px;
+  border-radius: 999px;
+  background: rgb(226 248 13 / 0.14);
+  color: #e2f80d;
+  font: 600 10px/1 var(--font-sans);
+}
+.lp-adp__bar > span svg {
+  width: 11px;
+  height: 11px;
+}
+.lp-adp__chat {
+  flex: 1;
+  min-height: 0;
+  gap: 9px;
+  padding: 12px 10px 8px;
+}
+.lp-adp__day {
+  align-self: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgb(165 196 199 / 0.13);
+  color: #a9c7ca;
+  font: 500 10.5px/1.3 var(--font-sans);
+}
+.lp-adp .lp-hh__bub {
+  max-width: 92%;
+  padding: 9px 12px 10px;
+  font: 600 13px/1.38 var(--font-sans);
+  box-shadow: none;
+}
+.lp-adp .lp-hh__bub--ask {
+  max-width: 96%;
+  border-radius: 6px 18px 18px 18px;
+}
+.lp-adp .lp-hh__bub--say,
+.lp-adp .lp-hh__bub--typing {
+  gap: 7px;
+  border-radius: 18px 6px 18px 18px;
+}
+.lp-adp .lp-hh__bub--say svg,
+.lp-adp .lp-hh__bub--typing svg {
+  margin-top: 2px;
+}
+/* La tarjeta del anuncio, encima de lo que escribió el cliente: como en la bandeja. */
+.lp-adp__ref {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 10px;
+  background: #fff;
+}
+.lp-adp__ref img {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+.lp-adp__ref span {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lp-adp__ref em {
+  color: #3f626a;
+  font: 600 9.5px/1.3 var(--font-sans);
+  white-space: nowrap;
+}
+.lp-adp__ref b {
+  font: 600 12px/1.25 var(--font-sans);
+}
+.lp-adp__ref small {
+  color: #3f626a;
+  font: 500 10.5px/1.3 var(--font-sans);
+}
+.lp-adp__compose {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 10px 12px;
+  padding: 9px 12px 9px 14px;
+  border: 1px solid #1c5462;
+  border-radius: 999px;
+  color: #a9c7ca;
+  font: 500 12px/1 var(--font-sans);
+}
+.lp-adp__compose svg {
+  color: #e2f80d;
+}
+.lp-adp .lp-hh__done {
+  margin-top: 20px;
+}
+.lp-adp .lp-hh__pips {
+  margin-top: 14px;
+}
+/* El anuncio entra con cada caso y se va con él, a la par del chat. */
+.lp-js .lp-adp__ad {
+  animation: lp-adp-ad 6.4s var(--ease) both;
+}
+@keyframes lp-adp-ad {
+  0% {
+    opacity: 0;
+    translate: -14px 12px;
+    rotate: -8deg;
+  }
+  8%,
+  96% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: -4deg;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 0;
+    rotate: -4deg;
+  }
+}
+/* En el celular: el anuncio arriba, asomado por la derecha, y el teléfono debajo, encima de él. */
+@media (max-width: 900px) {
+  .lp-hh__art {
+    padding-bottom: 52px;
+  }
+  /* --stage: el alto de la escena. Con el anuncio arriba hace falta más. */
+  .lp-adp {
+    --hide: 0px;
+    --stage: 440px;
+    width: min(100%, 400px);
+    padding-bottom: 104px;
+  }
+  .lp-adp--ad {
+    --stage: 560px;
+  }
+  .lp-adp__stage {
+    height: var(--stage);
+  }
+  .lp-adp__ad {
+    left: auto;
+    right: -10px;
+    top: 0;
+    width: 206px;
+    rotate: 4deg;
+  }
+  .lp-adp__ad > img {
+    aspect-ratio: 1 / 1.5;
+  }
+  .lp-adp__ad-foot {
+    display: none;
+  }
+  .lp-adp .lp-hh__done {
+    position: absolute;
+    top: calc(var(--stage) + 20px);
+    right: 0;
+    max-width: 100%;
+    margin: 0;
+  }
+  .lp-adp .lp-hh__pips {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+  }
+  .lp-adp__phone {
+    right: auto;
+    left: 0;
+    top: auto;
+    bottom: 0;
+    height: 428px;
+  }
+  @keyframes lp-adp-ad {
+    0% {
+      opacity: 0;
+      translate: 14px 12px;
+      rotate: 8deg;
+    }
+    8%,
+    96% {
+      opacity: 1;
+      translate: 0 0;
+      rotate: 4deg;
+    }
+    100% {
+      opacity: 0;
+      translate: 0 0;
+      rotate: 4deg;
+    }
+  }
+}
+
+/* Las tres respuestas: cada una con su icono delante. */
+.lp-ads__answers .lp-path__step {
+  grid-template-columns: clamp(76px, 8.4vw, 124px) minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .lp-ads__answers .lp-path__step {
+    grid-template-columns: 1fr;
+  }
+  .lp-ads__answers .lp-art3d {
+    width: 88px;
+    margin-bottom: 6px;
+  }
+}
+
+/* Los cuatro pasos: el número gigante y, a su lado, el icono del paso. */
+.lp-step__top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lp-step__top .lp-art3d {
+  flex: none;
+  width: clamp(92px, 9.2vw, 136px);
+  margin-bottom: 2px;
+}
+
+/* La frase: al lado, la foto del equipo y lo que el Panel les muestra. */
+.lp-ads__claim-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  gap: 44px clamp(32px, 5vw, 80px);
+  align-items: center;
+}
+.lp-ads__team {
+  position: relative;
+  margin: 0;
+}
+.lp-ads__team > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px 44px 44px 44px;
+}
+.lp-ads__versus {
+  position: absolute;
+  left: -24px;
+  bottom: -26px;
+  display: grid;
+  gap: 4px;
+  width: min(88%, 312px);
+  padding: 8px;
+  border-radius: 6px 22px 22px 22px;
+  background: #e3edec;
+  color: #0b3a45;
+  box-shadow: 0 24px 44px -22px rgba(0, 0, 0, 0.6);
+}
+.lp-ads__versus > span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 14px;
+}
+.lp-ads__versus > span.is-best {
+  background: #e2f80d;
+}
+.lp-ads__versus img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+}
+.lp-ads__versus span span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lp-ads__versus b {
+  font: 600 14.5px/1.25 var(--font-sans);
+}
+.lp-ads__versus small {
+  color: #3f626a;
+  font: 500 13px/1.3 var(--font-sans);
+}
+.lp-ads__versus .is-best small {
+  color: #0b3a45;
+}
+.lp-ads__versus svg {
+  flex: none;
+}
+@media (max-width: 860px) {
+  .lp-ads__claim-grid {
+    grid-template-columns: 1fr;
+  }
+  .lp-ads__team {
+    margin-bottom: 22px;
+  }
+  .lp-ads__versus {
+    left: 12px;
+    bottom: -22px;
+  }
+}
+
+/* ── Lo que se mueve en la portada (24-12-2026: «tiene animaciones en la landing principal, la nuestra
+   también mejórala», con vambe.ai de referencia). Cuatro piezas, todas en CSS: los canales alrededor
+   del celular del hero, la cinta de lo que escriben los clientes, una mini escena por frase de «El
+   recorrido» y el diagrama de «Se conecta». Solo se mueven transform, opacity y el trazo de las
+   líneas. Cada pieza lleva data-live y solo corre a la vista (live.ts); sin JS o con «reducir
+   movimiento» queda quieta en su estado completo. ── */
+.lp-js [data-live]:not(.is-live),
+.lp-js [data-live]:not(.is-live) *,
+.lp-js [data-live]:not(.is-live) *::after {
+  animation-play-state: paused !important;
+}
+@keyframes lp-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -9px;
+  }
+}
+
+/* El hero de la portada: los canales por donde escriben flotan junto al celular; se enciende el del
+   caso que está en pantalla. La lima queda para la respuesta del agente: el canal encendido va en niebla. */
+.lp-chan {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.09);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+  color: #dfeae9;
+  opacity: 0.66;
+  transition:
+    background 0.5s var(--ease),
+    color 0.5s var(--ease),
+    opacity 0.5s var(--ease),
+    scale 0.5s var(--ease);
+}
+.lp-chan.is-on {
+  background: #e3edec;
+  box-shadow: 0 22px 40px -20px rgba(0, 0, 0, 0.6);
+  color: #0b3a45;
+  opacity: 1;
+  scale: 1.1;
+}
+.lp-adp--home .lp-adp__stage {
+  height: 428px;
+}
+.lp-chan--whatsapp {
+  left: 104px;
+  top: 22px;
+}
+.lp-chan--instagram {
+  left: 14px;
+  top: 160px;
+}
+.lp-chan--messenger {
+  left: 110px;
+  top: 300px;
+}
+/* El «1» de lo que acaba de llegar. */
+.lp-chan em {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border: 2px solid #e3edec;
+  border-radius: 999px;
+  background: #0b3a45;
+  color: #fff;
+  font: 700 11.5px/1 var(--font-sans);
+}
+/* El aviso: un aro que se abre dos veces cuando el canal se enciende. */
+.lp-chan.is-on::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px rgb(227 237 236 / 0.75);
+  opacity: 0;
+  pointer-events: none;
+}
+.lp-js .lp-chan {
+  animation: lp-float 6s ease-in-out infinite;
+}
+.lp-js .lp-chan--instagram {
+  animation-duration: 7.4s;
+  animation-delay: -2s;
+}
+.lp-js .lp-chan--messenger {
+  animation-duration: 6.6s;
+  animation-delay: -4s;
+}
+.lp-js .lp-chan em {
+  animation: lp-pop 0.45s var(--ease) 0.2s backwards;
+}
+.lp-js .lp-chan.is-on::after {
+  animation: lp-ping 1.5s var(--ease) 0.1s 2;
+}
+@keyframes lp-ping {
+  from {
+    opacity: 0.8;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.5;
+  }
+}
+/* El globo con la estrella, en 3D, asomado por la esquina del celular: quien responde es la IA. */
+.lp-adp__sticker {
+  position: absolute;
+  z-index: 3;
+  right: -54px;
+  top: -60px;
+  width: 88px;
+  rotate: 10deg;
+  filter: drop-shadow(0 14px 16px rgba(0, 0, 0, 0.35));
+  pointer-events: none;
+}
+.lp-js .lp-adp__sticker {
+  animation: lp-float 7s ease-in-out -1s infinite;
+}
+@media (max-width: 900px) {
+  .lp-adp--home .lp-adp__stage {
+    height: var(--stage);
+  }
+  /* En el celular los canales van en columna, a la derecha del teléfono. */
+  .lp-chan {
+    left: auto;
+    right: 6px;
+    width: 60px;
+    height: 60px;
+    border-radius: 20px;
+  }
+  .lp-chan--whatsapp {
+    top: 34px;
+  }
+  .lp-chan--instagram {
+    top: 172px;
+  }
+  .lp-chan--messenger {
+    top: 310px;
+  }
+  .lp-chan svg {
+    width: 25px;
+    height: 25px;
+  }
+  .lp-adp__sticker {
+    display: none;
+  }
+}
+@media (max-width: 345px) {
+  .lp-chan {
+    display: none;
+  }
+}
+
+/* La cinta: lo que te escriben de noche, en dos filas que pasan en sentidos opuestos. */
+.lp-asks {
+  display: grid;
+  gap: 12px;
+  padding: 26px 0 30px;
+  overflow: hidden;
+  background: #06272f;
+}
+.lp-asks__row {
+  display: flex;
+  width: max-content;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7vw, #000 93vw, transparent 100vw);
+  mask-image: linear-gradient(90deg, transparent 0, #000 7vw, #000 93vw, transparent 100vw);
+}
+.lp-asks ul {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  margin: 0;
+  padding: 0 12px 0 0;
+  list-style: none;
+}
+.lp-asks li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 9px 17px 10px 15px;
+  border-radius: 6px 19px 19px 19px;
+  background: rgb(227 237 236 / 0.09);
+  color: #dfeae9;
+  font: 500 15px/1.3 var(--font-sans);
+  white-space: nowrap;
+}
+.lp-asks time {
+  color: #8fb1b5;
+  font-size: 12px;
+}
+.lp-js .lp-asks ul {
+  animation: lp-asks 64s linear infinite;
+}
+.lp-js .lp-asks__row--back ul {
+  animation-direction: reverse;
+  animation-duration: 72s;
+}
+@keyframes lp-asks {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+/* El recorrido: una mini escena por frase. Son pantallitas del panel, oscuras como las escenas grandes. */
+.lp-path--live .lp-path__step {
+  grid-template-columns: 232px minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+}
+.lp-mini-wrap {
+  width: 232px;
+  max-width: 100%;
+}
+.lp-mini {
+  --m-line: #1c5462;
+  --m-soft: rgb(165 196 199 / 0.12);
+  --m-mut: #a9c7ca;
+  position: relative;
+  height: 136px;
+  overflow: hidden;
+  border-radius: 8px 22px 22px 22px;
+  background: #0b3a45;
+  box-shadow: inset 0 0 0 1px var(--m-line);
+  color: #eaf3f2;
+}
+/* Te escriben. */
+.lp-mini--in {
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  padding: 0 12px;
+}
+.lp-mini__chat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px 6px 7px;
+  border-radius: 10px;
+  background: var(--m-soft);
+}
+.lp-mini__chat > i {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(165 196 199 / 0.18);
+  color: #dfeae9;
+}
+.lp-mini__chat > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lp-mini__chat b {
+  font: 600 10.5px/1.2 var(--font-sans);
+}
+.lp-mini__chat small {
+  overflow: hidden;
+  color: var(--m-mut);
+  font: 500 10px/1.3 var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lp-mini__chat em {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e2f80d;
+}
+.lp-js .lp-mini__chat {
+  animation: lp-mini-in 7s var(--ease) infinite both;
+}
+@keyframes lp-mini-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  7%,
+  82% {
+    opacity: 1;
+    transform: none;
+  }
+  90%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+/* Tu agente responde. */
+.lp-mini--say,
+.lp-mini--cop {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 14px;
+}
+.lp-mini__ask,
+.lp-mini__q {
+  align-self: flex-start;
+  padding: 7px 12px 8px;
+  border-radius: 5px 15px 15px 15px;
+  background: #e3edec;
+  color: #0b3a45;
+  font: 600 12px/1.3 var(--font-sans);
+}
+.lp-mini__reply {
+  display: grid;
+  justify-items: end;
+}
+.lp-mini__reply > * {
+  grid-area: 1 / 1;
+}
+.lp-mini__dots,
+.lp-mini__answer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px 8px 10px;
+  border-radius: 15px 5px 15px 15px;
+  background: #e2f80d;
+  color: #0b3a45;
+  font: 600 12px/1.3 var(--font-sans);
+}
+.lp-mini__dots {
+  gap: 4px;
+  min-height: 31px;
+  opacity: 0;
+}
+.lp-mini__dots svg {
+  margin-right: 3px;
+}
+.lp-mini__dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+.lp-js .lp-mini__ask,
+.lp-js .lp-mini__q {
+  animation: lp-mini-ask 7s var(--ease) infinite;
+}
+.lp-js .lp-mini__dots {
+  animation: lp-mini-dots 7s linear infinite;
+}
+.lp-js .lp-mini__answer,
+.lp-js .lp-mini__a {
+  animation: lp-mini-answer 7s var(--ease) infinite;
+}
+@keyframes lp-mini-ask {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  6%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes lp-mini-dots {
+  0%,
+  13% {
+    opacity: 0;
+  }
+  16%,
+  33% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes lp-mini-answer {
+  0%,
+  36% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  42%,
+  88% {
+    opacity: 1;
+    transform: none;
+  }
+  95%,
+  100% {
+    opacity: 0;
+    transform: none;
+  }
+}
+/* Todo queda en tu embudo: quieta, la oportunidad está ganada; animada, recorre las tres etapas. */
+.lp-mini--pipe {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 13px 12px;
+}
+.lp-mini__col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lp-mini__col b {
+  margin-bottom: 32px;
+  color: var(--m-mut);
+  font: 600 9.5px/1.2 var(--font-sans);
+}
+.lp-mini__col i {
+  height: 20px;
+  border-radius: 6px;
+  background: var(--m-soft);
+}
+.lp-mini__deal {
+  position: absolute;
+  left: 12px;
+  top: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc((100% - 40px) / 3);
+  height: 25px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: #e2f80d;
+  color: #0b3a45;
+  font: 600 9.5px/1 var(--font-sans);
+  transform: translateX(calc(200% + 16px));
+}
+.lp-mini__deal svg {
+  width: 11px;
+  height: 11px;
+}
+.lp-js .lp-mini__deal {
+  animation: lp-mini-deal 7s var(--ease) infinite;
+}
+.lp-js .lp-mini__deal svg {
+  animation: lp-mini-won 7s linear infinite;
+}
+@keyframes lp-mini-deal {
+  0% {
+    opacity: 0;
+    background: #e3edec;
+    transform: translateX(0) translateY(8px);
+  }
+  6%,
+  24% {
+    opacity: 1;
+    background: #e3edec;
+    transform: translateX(0);
+  }
+  32%,
+  54% {
+    opacity: 1;
+    background: #e3edec;
+    transform: translateX(calc(100% + 8px));
+  }
+  62%,
+  88% {
+    opacity: 1;
+    background: #e2f80d;
+    transform: translateX(calc(200% + 16px));
+  }
+  95%,
+  100% {
+    opacity: 0;
+    background: #e2f80d;
+    transform: translateX(calc(200% + 16px));
+  }
+}
+@keyframes lp-mini-won {
+  0%,
+  60% {
+    opacity: 0;
+  }
+  66%,
+  100% {
+    opacity: 1;
+  }
+}
+/* El Copiloto te dice qué sigue. */
+.lp-mini__q {
+  align-self: flex-end;
+  border-radius: 15px 5px 15px 15px;
+  font-size: 11.5px;
+}
+.lp-mini__a {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px 10px 9px;
+  border-radius: 5px 15px 15px 15px;
+  background: var(--m-soft);
+}
+.lp-mini__a > svg {
+  flex: none;
+  margin-top: 1px;
+  color: #e2f80d;
+}
+.lp-mini__a > span {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.lp-mini__a b {
+  font: 600 10.5px/1.25 var(--font-sans);
+  white-space: nowrap;
+}
+.lp-js .lp-mini__a b {
+  animation: lp-mini-line1 7s var(--ease) infinite;
+}
+.lp-js .lp-mini__a b + b {
+  animation-name: lp-mini-line2;
+}
+@keyframes lp-mini-line1 {
+  0%,
+  44% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  50%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes lp-mini-line2 {
+  0%,
+  54% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  60%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (max-width: 1000px) {
+  .lp-path--live .lp-path__step {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .lp-path--live .lp-mini-wrap {
+    grid-row: span 2;
+  }
+  .lp-path--live .lp-path__step p {
+    grid-column: 2;
+  }
+}
+@media (max-width: 760px) {
+  .lp-path--live .lp-path__step {
+    grid-template-columns: 1fr;
+  }
+  .lp-path--live .lp-mini-wrap {
+    grid-row: auto;
+    margin-bottom: 8px;
+  }
+  .lp-path--live .lp-path__step p {
+    grid-column: auto;
+  }
+}
+
+/* Se conecta: por la izquierda entran los canales, en el centro está Driony y por la derecha sale
+   hacia lo que el negocio ya usa. Un pulso recorre cada línea; lo que sale de Driony va en lima. */
+.lp-flow {
+  margin-bottom: clamp(28px, 4vw, 52px);
+}
+.lp-flow__svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.lp-flow__svg--v {
+  display: none;
+  max-width: 420px;
+  margin-inline: auto;
+}
+.lp-flow__line {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.is-soon .lp-flow__line {
+  stroke-dasharray: 4 6;
+}
+.lp-flow__pulse {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-dasharray: 13 300;
+  stroke-dashoffset: 13;
+}
+.lp-flow__pulse--out {
+  stroke: var(--accent-text);
+}
+.lp-flow__tile {
+  color: var(--ink);
+}
+.lp-flow__tile > rect {
+  fill: var(--wash-b);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.lp-flow__tile.is-soon {
+  opacity: 0.5;
+}
+.lp-flow__hub {
+  --wordmark-mark: #e2f80d;
+}
+.lp-flow__hub > rect {
+  fill: #0b3a45;
+  stroke: #1c5462;
+  stroke-width: 1.5;
+}
+.lp-flow__hub > .lp-flow__ring {
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.lp-js .lp-flow__pulse {
+  animation: lp-flow 3.2s linear infinite;
+}
+.lp-js .lp-flow__ring {
+  animation: lp-flow-ring 3.2s var(--ease) infinite;
+}
+@keyframes lp-flow {
+  from {
+    stroke-dashoffset: 13;
+  }
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes lp-flow-ring {
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+@media (max-width: 760px) {
+  .lp-flow__svg--h {
+    display: none;
+  }
+  .lp-flow__svg--v {
+    display: block;
+  }
+}
+
+/* Los iconos en 3D de los pasos flotan apenas, cada uno a su ritmo. */
+.lp-js .lp-step__top .lp-art3d {
+  animation: lp-float 6.5s ease-in-out infinite;
+}
+.lp-js .lp-step:nth-child(2) .lp-art3d {
+  animation-delay: -2.2s;
+}
+.lp-js .lp-step:nth-child(3) .lp-art3d {
+  animation-delay: -4.1s;
+}
+.lp-js .lp-step:nth-child(4) .lp-art3d {
+  animation-delay: -1.2s;
 }

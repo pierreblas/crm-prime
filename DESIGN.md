@@ -296,11 +296,33 @@ el blog y la documentación.
 
 El hero (`.lp-hh`) es un campo petróleo en degradado, igual en los dos temas. A la izquierda,
 el rótulo «CRM tachado → ARM» con su sello, el titular en blanco, una línea de apoyo y los
-botones. A la derecha, la conversación de la noche (`HeroThread.tsx`): la pregunta del cliente
-en niebla con su hora, «escribiendo…», la respuesta del agente en lima con la estrella y, debajo,
-lo que resolvió en una línea. Son tres casos que se turnan solos; sin animación queda el primero,
-completo. Detrás, la estrella de la IA enorme, en el tono del fondo y cortada por el borde: la
-forma grande de la sección. En el celular la conversación va debajo de los botones.
+botones. A la derecha, la conversación de la noche dentro de un celular dibujado
+(`HeroPhone.tsx`, el mismo de `/anuncios`): la pregunta del cliente en niebla, «escribiendo…», la
+respuesta del agente en lima con la estrella y, debajo, lo que resolvió en una línea. Son tres casos
+que se turnan solos, cada uno por un canal; sin animación queda el primero, completo. Al lado
+flotan los tres canales y se enciende, en niebla, el del caso en pantalla (la lima queda para la
+respuesta). Detrás, la estrella de la IA enorme, en el tono del fondo y cortada por el borde: la
+forma grande de la sección. En el celular el teléfono va debajo de los botones.
+
+### Lo que se mueve en la portada
+Desde el 24-12-2026 (pedido: «tiene animaciones en la landing principal, la nuestra también
+mejórala», con vambe.ai de referencia) cada sección que era solo texto lleva una pieza viva
+(`HomeMotion.tsx`). Cada movimiento dice algo del producto; ninguno es adorno suelto:
+- **La cinta** (`.lp-asks`), bajo el hero: lo que escriben los clientes de noche, en dos filas que
+  pasan en sentidos opuestos. Globos apagados, para no competir con el hero.
+- **El recorrido** (`.lp-mini`): una pantallita del panel por frase. Entran tres chats de tres
+  canales; el agente escribe y responde; una oportunidad avanza hasta «Ganada»; el Copiloto contesta
+  con nombres. Bucles de siete segundos.
+- **Se conecta** (`.lp-flow`): los canales a la izquierda, Driony al centro y lo que el negocio ya
+  usa a la derecha, encima de sus dos listas. Un pulso recorre cada línea: lo que entra, en tinta;
+  lo que sale de Driony, en lima. TikTok va apagado y con línea punteada mientras diga «Pronto». En
+  el celular el diagrama va en vertical.
+- **Los tres pasos** llevan su icono en 3D junto al número gigante, flotando apenas.
+
+Reglas: todo es CSS (transform, opacity y el trazo de las líneas), sin librerías ni video. Cada
+pieza lleva `data-live` y solo corre mientras se ve (`live.ts`); el celular del hero tampoco cambia
+de caso fuera de pantalla. Sin JS o con «reducir movimiento» queda quieta en su estado completo.
+Las piezas son adorno para lectores de pantalla (`aria-hidden`): lo que dicen está escrito al lado.
 
 ### Soluciones
 Una pestaña por problema, nombrada por lo que resuelve («Responde al instante», «Cada venta a la
@@ -349,6 +371,37 @@ derecha y el logo abajo.
 ### Precios
 `.lp-phero`: el título de la página en un globo niebla gigante sobre petróleo, cortado por la
 cabecera y el borde izquierdo. Sin lima: en esa página el lima es del plan y del cierre.
+
+### Anuncios (`/anuncios`)
+`AdsPage.tsx`, de la familia de la portada (lleva `lp-home`): el mismo hero, con el anuncio
+publicado y, delante, un celular con ese chat en la bandeja (`AdHeroPhone`, tres casos que se
+turnan); debajo, dos escenas del panel en pestañas («Ventas por anuncio», entera, y el chat que
+llega con la tarjeta de su anuncio) y las tres respuestas en filas como «El recorrido»; cuatro
+pasos; lo que incluye, en dos listas con filetes como «Se conecta»; una frase en petróleo con la
+foto del equipo; preguntas y el cierre de siempre. La acción principal es «Agenda una demo» (va al
+formulario de `/empieza`). Solo promete lo que el producto hace hoy con anuncios de Meta: ni
+Google ni TikTok, ni crear campañas, ni gasto o retorno, ni cifras de clientes.
+
+**Sus recursos** (`public/landing/anuncios`, hechos en Magnific el 24-12-2026, proyecto «Driony ·
+Landing», carpeta «Página de anuncios»):
+- **Fotos de anuncios** (`anuncio-*.webp` y su `-mini`): cuatro proyectos inmobiliarios de
+  demostración. Van donde el producto enseña la foto del anuncio: la tarjeta del hero, la tabla
+  «Ventas por anuncio», la tarjeta del chat y la comparación de la frase. Sin marca de Driony
+  encima: son el anuncio de un cliente.
+- **Iconos en 3D** (`public/landing/iconos`, con transparencia, componente `Art3d`; los comparte
+  la portada): megáfono, diana, globo con la estrella, enchufe, celular, embudo, gráfico, robot y
+  apretón de manos. Arcilla mate, en niebla y petróleo, con **una sola pieza en
+  lima** cada uno; sirven sobre petróleo y sobre blanco. Uno por respuesta y uno por paso, al lado
+  del número gigante: acompañan al texto, no lo reemplazan, y no se repiten en la página. Un icono
+  nuevo se pide con el megáfono como referencia de estilo, para que sea de la misma familia.
+- **Foto del equipo** (`equipo-marketing.webp`): de la serie documental de `/empieza` (empresa con
+  equipo comercial, luz de ventana), en marco de globo; encima, dos anuncios con los números de la
+  escena.
+- **El celular (`HeroPhone`) y la tarjeta del anuncio se dibujan en la página**, con la foto adentro: el texto
+  sale nítido y es el del producto («Desde un anuncio de Meta»). Nunca una captura con texto
+  generado.
+- **Imagen para compartir** (`public/og-anuncios.png`): la de la portada, con el anuncio, el
+  megáfono y el titular de esta página.
 
 ## 6. Do's and Don'ts
 

@@ -6,7 +6,7 @@ import { absoluteUrl } from "@/lib/site";
 // Se escribe en el build: lleva las páginas públicas que existen en ese momento.
 export const dynamic = "force-static";
 
-/** El mapa del sitio: la portada, los precios, la documentación y el blog. El panel no entra: pide sesión. */
+/** El mapa del sitio: la portada, los precios, la página de anuncios, la documentación y el blog. El panel no entra: pide sesión. */
 export default function sitemap(): MetadataRoute.Sitemap {
   const posts = allPosts().filter((p) => !p.draft);
   const newest = posts.reduce((d, p) => ((p.updated ?? p.date) > d ? (p.updated ?? p.date) : d), "");
@@ -18,6 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     page("/", 1),
     page("/precios", 0.9),
+    page("/anuncios", 0.8),
     page("/blog", 0.8, newest || undefined),
     ...(posts.some((p) => p.kind === "tutorial") ? [page("/blog/tutoriales", 0.7, newest)] : []),
     ...(posts.some((p) => p.kind === "articulo") ? [page("/blog/articulos", 0.7, newest)] : []),

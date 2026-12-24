@@ -9,7 +9,9 @@ import { formatAiIncluded, formatPlanLimit, PLAN_KEYS, PLANS, TRIAL_DAYS, type B
 import "./landing.css";
 import { Arrow, Check, MarketingFooter, MarketingHeader, NAV } from "./chrome";
 import { AdFeatureTabs, type FeatureTab } from "./AdFeatureTabs";
-import { HeroThread } from "./HeroThread";
+import { Art3d, type Art3dName } from "./Art3d";
+import { AskMarquee, ConnectFlow, HomeHeroPhone, JourneyMini } from "./HomeMotion";
+import { watchLive } from "./live";
 import { PeriodPrice, PeriodToggle } from "./BillingPeriod";
 import { FAQ } from "./faq";
 import { useSnow } from "./snow";
@@ -17,7 +19,7 @@ import { useSnow } from "./snow";
 // La nieve de Navidad: solo se descarga en temporada y después de pintar la página.
 const Snowfall = dynamic(() => import("./Snowfall"), { ssr: false });
 
-// La página va al grano, en este orden: qué resuelve (el titular y la conversación de la noche),
+// La página va al grano, en este orden: qué resuelve (el titular y, en un celular, la conversación de la noche),
 // cómo se ve resuelto (una escena del panel, dibujada y animada, por problema), el recorrido completo en cuatro
 // frases, el Copiloto respondiendo con los datos de la cuenta, con qué se conecta, cuánto tarda en
 // arrancar, cuánto cuesta y las dudas de siempre. Qué es ARM queda en el rótulo del titular y en las
@@ -54,6 +56,7 @@ const SOLUTIONS: FeatureTab[] = [
     label: "Qué anuncio vende",
     icon: "chart",
     caption: "Cuánto vendiste y qué anuncio trajo esas ventas, no solo los clics.",
+    more: { href: "/anuncios", label: "Ver cómo" },
   },
 ];
 
@@ -92,18 +95,21 @@ const TOOLS: Hookup[] = [
   { icon: "plug", name: "API y webhooks", text: "Tu sistema lee y escribe en Driony, y Driony le avisa cuando entra un mensaje o se mueve una venta. Desde el plan Pro." },
 ];
 
-const STEPS = [
+const STEPS: { icon: Art3dName; when: string; title: string; text: string }[] = [
   {
+    icon: "enchufe",
     when: "Hoy, sin tarjeta",
     title: "Conecta tu número",
     text: "Creas tu espacio y enlazas tu WhatsApp Business con la ventana oficial de Meta. Sin código y sin cambiar de número.",
   },
   {
+    icon: "robot",
     when: "En minutos",
     title: "Entrena a tu agente",
     text: "Le das tu catálogo, tu tono y tus reglas. Tú decides cuándo responde solo y cuándo pasa a una persona.",
   },
   {
+    icon: "apreton",
     when: "Desde el primer chat",
     title: "Él atiende, tú cierras",
     text: "El agente responde, califica y agenda. Tu equipo entra cuando hay que cerrar.",
@@ -157,9 +163,13 @@ export function Landing() {
       if (el) sections.observe(el);
     });
 
+    // Los bucles (el celular, la cinta, las mini escenas, el diagrama) solo corren a la vista.
+    const unwatch = watchLive(root);
+
     return () => {
       reveal?.disconnect();
       sections.disconnect();
+      unwatch();
     };
   }, []);
 
@@ -172,8 +182,9 @@ export function Landing() {
 
       <main id="contenido">
 
-        {/* ── Portada: la promesa a la izquierda y, a la derecha, la conversación de la noche con lo que
-            resuelve cada respuesta. Detrás, la estrella de la IA en grande, cortada por el borde. ── */}
+        {/* ── Portada: la promesa a la izquierda y, a la derecha, un celular con la conversación de la noche
+            y lo que resuelve cada respuesta; alrededor, los canales por donde escriben. Detrás, la
+            estrella de la IA en grande, cortada por el borde. ── */}
         <section className="lp-hh lp-petrol" data-snow-drift="">
           <div className="lp-hh__copy">
             {/* El rótulo tacha CRM y sella ARM: la categoría en un vistazo. */}
@@ -216,9 +227,12 @@ export function Landing() {
             <svg className="lp-hh__star" viewBox="127.5 372.9 46.5 46.5" aria-hidden="true">
               <path d={MARK_STAR} fill="currentColor" />
             </svg>
-            <HeroThread />
+            <HomeHeroPhone />
           </div>
         </section>
+
+        {/* ── Lo que te escriben, sin parar: dos filas que pasan ── */}
+        <AskMarquee />
 
         {/* ── Soluciones: una pestaña por problema, cada una con su escena del panel ── */}
         <section className="lp-section lp-band" id="soluciones">
@@ -244,9 +258,10 @@ export function Landing() {
             <div className="lp-head lp-reveal">
               <h2>Del primer mensaje a la venta, en un solo lugar.</h2>
             </div>
-            <ol className="lp-path">
-              {JOURNEY.map(([title, text]) => (
+            <ol className="lp-path lp-path--live">
+              {JOURNEY.map(([title, text], i) => (
                 <li className="lp-path__step lp-reveal" key={title}>
+                  <JourneyMini n={i} />
                   <h3>{title}</h3>
                   <p>{text}</p>
                 </li>
@@ -284,6 +299,9 @@ export function Landing() {
           <div className="lp-wrap">
             <div className="lp-head lp-reveal">
               <h2>Se conecta con lo que ya usas.</h2>
+            </div>
+            <div className="lp-reveal">
+              <ConnectFlow />
             </div>
             <div className="lp-links lp-reveal">
               {(
@@ -327,8 +345,11 @@ export function Landing() {
             <ol className="lp-steps" style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {STEPS.map((s, i) => (
                 <li className="lp-step lp-reveal" key={s.title}>
-                  <div className="lp-step__n" aria-hidden="true">
-                    {i + 1}
+                  <div className="lp-step__top" data-live="">
+                    <div className="lp-step__n" aria-hidden="true">
+                      {i + 1}
+                    </div>
+                    <Art3d name={s.icon} />
                   </div>
                   <span className="lp-step__when">{s.when}</span>
                   <h3>{s.title}</h3>

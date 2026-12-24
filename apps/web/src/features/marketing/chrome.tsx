@@ -134,6 +134,7 @@ export function MarketingFooter({ home = false }: { home?: boolean }) {
         <nav className="lp-foot__links" aria-label="Pie de página">
           <a href={sectionHref("soluciones", home)}>Soluciones</a>
           <Link href="/precios">Precios</Link>
+          <Link href="/anuncios">Anuncios</Link>
           <Link href="/blog">Blog</Link>
           <Link href="/docs">Documentación</Link>
           <a href={GITHUB} target="_blank" rel="noopener noreferrer">

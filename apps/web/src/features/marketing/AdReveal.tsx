@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { watchLive } from "./live";
 
 /**
  * Las entradas suaves de la landing de anuncios, como en la portada: el
@@ -12,7 +13,9 @@ export function AdReveal() {
     const root = document.getElementById("lp-root");
     if (!root) return;
     root.classList.add("lp-js");
-    if (typeof CSS !== "undefined" && CSS.supports("animation-timeline: view()")) return;
+    // Los bucles (el celular del hero) solo corren a la vista.
+    const unwatch = watchLive(root);
+    if (typeof CSS !== "undefined" && CSS.supports("animation-timeline: view()")) return unwatch;
     const io = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
@@ -25,7 +28,10 @@ export function AdReveal() {
       { rootMargin: "0px 0px -10% 0px", threshold: 0.12 },
     );
     root.querySelectorAll(".lp-reveal").forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    return () => {
+      io.disconnect();
+      unwatch();
+    };
   }, []);
   return null;
 }

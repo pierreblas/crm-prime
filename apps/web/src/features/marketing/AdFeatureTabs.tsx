@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import Link from "next/link";
 import { NavIcon } from "@/components/NavIcons";
-import { Pause, Play } from "./chrome";
+import { Arrow, Pause, Play } from "./chrome";
 import { FeatureScene, type SceneName } from "./FeatureScenes";
 
 /**
@@ -22,8 +23,10 @@ export type FeatureTab = {
   /** La escena que se dibuja (ver FeatureScenes). */
   key: SceneName;
   label: string;
-  icon: "inbox" | "bot" | "pipeline" | "flow" | "chart" | "sparkles";
+  icon: "inbox" | "bot" | "pipeline" | "flow" | "chart" | "sparkles" | "megaphone";
   caption: string;
+  /** Un enlace al final del texto, para quien quiera el detalle (la página de anuncios, por ejemplo). */
+  more?: { href: string; label: string };
 };
 
 /** Lo que pasa en cada escena, para quien no la ve. */
@@ -34,6 +37,10 @@ const ALT: Record<SceneName, string> = {
   flujos: "El editor de flujos de Driony: un seguimiento de propuestas con espera, botones y acciones, probado en el simulador",
   panel: "El panel de Driony: conversaciones, ventas ganadas, respuestas de la IA y las ventas que trajo cada anuncio",
   copiloto: "El Copiloto de Driony: se le pregunta a quién hay que escribirle hoy y responde con cuatro clientes, cuánto llevan esperando, lo que vale cada oportunidad y el enlace a su chat",
+  anuncios:
+    "Ventas por anuncio en el panel de Driony: de 47 chats que llegaron de anuncios, 14 son potenciales y 4 compraron. El anuncio con más chats vendió una vez; otro, con menos chats, vendió dos y es el que mejor convierte. Abajo, los clientes que llegaron sin anuncio. Catorce clientes se avisaron a Meta como lead o venta",
+  anunciochat:
+    "La bandeja de Driony: un chat llega con la tarjeta del anuncio de Meta que lo trajo, el cliente escribe solo «Info por favor» y el agente de IA responde con los precios del proyecto de ese anuncio",
 };
 
 const TABS: FeatureTab[] = [
@@ -175,7 +182,17 @@ export function AdFeatureTabs({ tabs: list = TABS, label = "Lo que hace Driony" 
               {held ? <Play /> : <Pause />}
             </button>
           )}
-          <p className="ft-caption">{tab.caption}</p>
+          <p className="ft-caption">
+            {tab.caption}
+            {tab.more && (
+              <>
+                {" "}
+                <Link href={tab.more.href} className="ft-more">
+                  {tab.more.label} <Arrow />
+                </Link>
+              </>
+            )}
+          </p>
         </div>
         <p className="ft-note">Animación del panel de Driony, con datos de demostración.</p>
       </div>
