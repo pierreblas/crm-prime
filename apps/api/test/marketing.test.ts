@@ -173,6 +173,17 @@ test("con empresa propia, entra como lead a su CRM y abre la oportunidad «Imple
   assert.equal(reunion.deals[0]!.title, "Reunión · Sol SAC");
 });
 
+test("el diagnóstico de /diagnostico se guarda aparte: su etiqueta y la oportunidad «Diagnóstico · Sol SAC»", async () => {
+  assert.equal(marketingRequestSchema.safeParse(solicitud({ interest: "diagnosis" })).success, true);
+  const { svc, rows, leads, deals } = servicio();
+  await svc.createRequest(pedido({ interest: "diagnosis" }));
+  assert.equal(rows[0]!.interest, "diagnosis");
+  assert.deepEqual(leads[0]!.input.tags, ["landing", "diagnóstico"]);
+  assert.equal(leads[0]!.input.source, "Página de diagnóstico");
+  assert.equal(leads[0]!.opts.formName, "Página de diagnóstico");
+  assert.equal(deals[0]!.title, "Diagnóstico · Sol SAC");
+});
+
 test("sin empresa propia, o si el CRM falla, la solicitud se guarda igual sin enlace", async () => {
   for (const caso of [{ own: null }, { leadFails: true }, { dealFails: true }]) {
     const { svc, rows } = servicio(caso);

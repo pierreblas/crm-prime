@@ -1,15 +1,13 @@
 import { useSyncExternalStore } from "react";
+import { isSnowSeason } from "./season";
 
 /**
  * La nieve de Navidad de la portada: cuándo se ve, quién la apagó y cómo se amontona. El dibujo está
  * en Snowfall.tsx; aquí queda lo que se puede probar sin navegador.
  */
 
-/** Del 1 de diciembre al 6 de enero (Reyes), con la fecha del visitante. Después se apaga sola. */
-export function isSnowSeason(d: Date): boolean {
-  const month = d.getMonth();
-  return month === 11 || (month === 0 && d.getDate() <= 6);
-}
+/** Del 1 de diciembre al 6 de enero (Reyes), con la fecha del visitante. La regla vive en season.ts. */
+export { isSnowSeason };
 
 /** Copos según el tamaño de la ventana: en el celular, pocos. */
 export function flakeCount(width: number, height: number): number {

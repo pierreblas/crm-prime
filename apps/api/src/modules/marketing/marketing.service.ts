@@ -38,12 +38,14 @@ const REQUESTS_PER_MINUTE = 20;
 const SAME_PHONE_MS = 10 * 60_000;
 export const TOO_MANY_REQUESTS = "Hay muchas solicitudes en este momento. Inténtalo en unos minutos.";
 
-const INTEREST: Record<MarketingInterest, { tag: string; title: string }> = {
-  implementation: { tag: "implementación", title: "Implementación" },
-  meeting: { tag: "reunión", title: "Reunión" },
+/** Cada pedido: su etiqueta y su título en el CRM propio, y la página pública de la que sale. */
+const LANDING = { source: "Landing de anuncios", path: "/empieza" };
+const INTEREST: Record<MarketingInterest, { tag: string; title: string; source: string; path: string }> = {
+  implementation: { tag: "implementación", title: "Implementación", ...LANDING },
+  meeting: { tag: "reunión", title: "Reunión", ...LANDING },
+  diagnosis: { tag: "diagnóstico", title: "Diagnóstico", source: "Página de diagnóstico", path: "/diagnostico" },
 };
 const SLOT: Record<MarketingSlot, string> = { morning: "mañana", afternoon: "tarde" };
-const SOURCE = "Landing de anuncios";
 
 /** Cuántas conversiones trae la lista de la pestaña. */
 const REPORT_LIST = 500;
@@ -79,7 +81,7 @@ function adColumns(a: AdAttribution | null | undefined) {
 
 /**
  * La publicidad de Driony: las solicitudes de la landing de anuncios (/empieza)
- * y la tabla que guarda de qué anuncio llegó cada cuenta y cada solicitud.
+ * y de la página de diagnóstico (/diagnostico), y la tabla que guarda de qué anuncio llegó cada cuenta y cada solicitud.
  */
 @Injectable()
 export class MarketingService {
@@ -168,13 +170,13 @@ export class MarketingService {
         },
         select: { id: true, createdAt: true, eventId: true },
       });
-      this.log.log(`Solicitud de la landing: ${input.company} (${input.interest})${crm.dealId ? " · en el CRM propio" : ""}`);
+      this.log.log(`Solicitud de ${INTEREST[input.interest].path}: ${input.company} (${input.interest})${crm.dealId ? " · en el CRM propio" : ""}`);
       this.toMeta(row.id, {
         name: "Lead",
         // El id del píxel del navegador: Meta se queda con uno de los dos.
         eventId: row.eventId ?? `request-${row.id}`,
         at: row.createdAt,
-        fallbackPath: "/empieza",
+        fallbackPath: INTEREST[input.interest].path,
         person: { email: input.email, phone: input.phone, name: input.name },
         browser: input.browser,
         attribution: input.attribution,
@@ -323,13 +325,13 @@ export class MarketingService {
           {
             phone: input.phone,
             name: input.name,
-            source: SOURCE,
+            source: interest.source,
             tags: ["landing", interest.tag],
             fields: Object.fromEntries(Object.entries(fields).filter((e): e is [string, string] => !!e[1])),
-            integration: SOURCE,
+            integration: interest.source,
           },
           null,
-          { via: "webhook", formName: SOURCE },
+          { via: "webhook", formName: interest.source },
         ),
       );
       contactId = lead.id;

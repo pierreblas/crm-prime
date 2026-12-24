@@ -71,7 +71,7 @@ const CONSOLA_PERMITIDAS = ["/login", "/platform", "/api/", "/auth/"];
  * Rutas del dominio raíz que existen aunque tengas sesión: el alta, el pase y
  * las de Auth.js. Todo lo demás, con sesión, pertenece a tu subdominio.
  */
-const RAIZ_PERMITIDAS = ["/empieza", "/signup", "/handoff", "/api/", "/connect/", "/docs", "/blog", "/precios", "/anuncios", "/privacy", "/terms", "/data-deletion", "/sitemap.xml"];
+const RAIZ_PERMITIDAS = ["/empieza", "/signup", "/handoff", "/api/", "/connect/", "/docs", "/blog", "/precios", "/anuncios", "/links", "/diagnostico", "/privacy", "/terms", "/data-deletion", "/sitemap.xml"];
 
 /**
  * Con sesión y en el dominio raíz, al subdominio de tu empresa.

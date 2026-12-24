@@ -234,6 +234,20 @@ test("la solicitud de /empieza avisa «Lead» con el id del píxel y anota que l
   assert.equal(updates[0]!.data.metaError, null);
 });
 
+test("el diagnóstico avisa «Lead» como «Diagnóstico» y, sin página del navegador, con la suya", async () => {
+  conEnv({ ...CONFIG, SAAS_BASE_DOMAIN: "driony.com" });
+  const meta = metaFalsa([{ body: { events_received: 1 } }]);
+  const { svc } = servicio(meta.capi);
+  await svc.createRequest(
+    marketingRequestSchema.parse({ name: "Rosa Quispe", phone: "+51 987 654 321", company: "Sol SAC", interest: "diagnosis", browser: { ...NAVEGADOR, url: null } }),
+  );
+  await svc.metaSettled();
+  const e = meta.llamadas[0]!.body.data[0];
+  assert.equal(e.event_name, "Lead");
+  assert.deepEqual(e.custom_data, { content_name: "Diagnóstico" });
+  assert.equal(e.event_source_url, "https://driony.com/diagnostico");
+});
+
 test("el alta avisa «CompleteRegistration» con quien la creó; sin id del píxel, uno propio", async () => {
   conEnv(CONFIG);
   const meta = metaFalsa([{ status: 400, body: { error: { message: "Invalid OAuth access token", code: 190 } } }]);

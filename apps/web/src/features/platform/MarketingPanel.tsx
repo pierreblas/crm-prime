@@ -11,6 +11,7 @@ const KIND: Record<string, { label: string; icon: IconName }> = {
   signup: { label: "Cuenta creada", icon: "user" },
   implementation: { label: "Pide implementación", icon: "wrench" },
   meeting: { label: "Pide reunión", icon: "calendar" },
+  diagnosis: { label: "Pide diagnóstico", icon: "search" },
 };
 const kindOf = (c: MarketingConversionDto) => KIND[c.kind === "signup" ? "signup" : (c.interest ?? "implementation")]!;
 const SLOT: Record<string, string> = { morning: "mañana", afternoon: "tarde" };

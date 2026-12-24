@@ -3,8 +3,11 @@ import { adAttributionSchema, metaBrowserSchema } from "./ad-attribution.schema.
 import { businessTypeSchema } from "./business-setup.schema.js";
 import { signupPhoneSchema } from "./organization.schema.js";
 
-/** Qué pide quien deja sus datos en la landing de anuncios. */
-export const marketingInterests = ["implementation", "meeting"] as const;
+/**
+ * Qué pide quien deja sus datos: en la landing de anuncios (/empieza), que se lo
+ * implementen o una reunión; en /diagnostico, la sesión de diagnóstico sin costo.
+ */
+export const marketingInterests = ["implementation", "meeting", "diagnosis"] as const;
 export type MarketingInterest = (typeof marketingInterests)[number];
 /** Cuándo prefiere que le escriban. */
 export const marketingSlots = ["morning", "afternoon"] as const;
@@ -24,7 +27,7 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v ? v : undefined));
 
-/** El formulario de la landing: implementación o reunión. */
+/** El formulario de /empieza (implementación o reunión) y el de /diagnostico. */
 export const marketingRequestSchema = z.object({
   name: z.string().trim().min(2, "Escribe tu nombre").max(120),
   phone: signupPhoneSchema,

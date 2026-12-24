@@ -9,12 +9,15 @@ import {
   limaToday,
   marketingRequestSchema,
   phoneWithDefaultCountry,
+  TRIAL_DAYS,
   type MarketingInterest,
 } from "@crm/shared";
 import { sendAdRequest } from "@/app/empieza/actions";
 import { paisProbable } from "@/lib/country-guess";
+import { NavIcon } from "@/components/NavIcons";
 import { newEventId, trackMeta } from "@/lib/meta-pixel";
 import { Check } from "./chrome";
+import { requestedWhen } from "./request-when";
 
 type Errors = Partial<Record<"name" | "phone" | "company" | "email" | "interest" | "preferredDate", string>>;
 
@@ -23,13 +26,18 @@ const INTERESTS: { value: MarketingInterest; title: string; text: string }[] = [
   { value: "meeting", title: "Una reunión para conocer Driony", text: "Te lo mostramos con tu caso y resolvemos tus dudas." },
 ];
 
-/** El formulario de «Te lo dejamos funcionando»: implementación o reunión. */
-export function AdRequestForm() {
-  const [interest, setInterest] = useState<MarketingInterest>("implementation");
+/**
+ * El formulario de «Te lo dejamos funcionando» (/empieza): implementación o reunión. Con
+ * `variant="diagnosis"` es el de la página de diagnóstico (/diagnostico): no pregunta qué
+ * necesitas, pide el día, y la solicitud entra como «Diagnóstico».
+ */
+export function AdRequestForm({ variant = "ads" }: { variant?: "ads" | "diagnosis" }) {
+  const diagnosis = variant === "diagnosis";
+  const [interest, setInterest] = useState<MarketingInterest>(diagnosis ? "diagnosis" : "implementation");
   const [pais, setPais] = useState("PE");
   const [errors, setErrors] = useState<Errors>({});
   const [general, setGeneral] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ name: string; when: string | null } | null>(null);
   const [pending, startTransition] = useTransition();
   const eventId = useRef<string | null>(null);
   const paisElegido = useRef(false);
@@ -41,13 +49,14 @@ export function AdRequestForm() {
 
   // «Agenda una demo» trae #demo: deja marcada la reunión.
   useEffect(() => {
+    if (diagnosis) return;
     const pick = () => {
       if (window.location.hash === "#demo") setInterest("meeting");
     };
     pick();
     window.addEventListener("hashchange", pick);
     return () => window.removeEventListener("hashchange", pick);
-  }, []);
+  }, [diagnosis]);
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -86,7 +95,7 @@ export function AdRequestForm() {
       const r = await sendAdRequest(data);
       if (r.ok) {
         trackMeta("Lead", eventId.current!);
-        setDone(data.name.split(" ")[0] ?? data.name);
+        setDone({ name: data.name.split(" ")[0] ?? data.name, when: requestedWhen(data.preferredDate, data.preferredSlot) });
         return;
       }
       if (r.field && r.field in { name: 1, phone: 1, company: 1, email: 1, interest: 1, preferredDate: 1 }) setErrors({ [r.field]: r.error });
@@ -100,8 +109,26 @@ export function AdRequestForm() {
         <span className="lp-ad-done__mark" aria-hidden="true">
           <Check />
         </span>
-        <h3>Listo, {done}. Te escribimos por WhatsApp para coordinar.</h3>
-        <p>Mientras tanto, si quieres ir viéndolo, puedes crear tu cuenta gratis: no hace falta tarjeta.</p>
+        {diagnosis ? (
+          <>
+            <h3>Listo, {done.name}. Recibimos tu pedido de diagnóstico.</h3>
+            {done.when && (
+              <p className="lp-ad-done__when" data-ad-request-when>
+                <NavIcon name="calendar" size={17} />
+                {done.when.charAt(0).toUpperCase() + done.when.slice(1)}
+              </p>
+            )}
+            <p>
+              Te escribimos por WhatsApp para confirmar la hora. Mientras tanto, puedes ir viendo Driony por dentro: {TRIAL_DAYS} días de Pro
+              gratis, sin tarjeta.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3>Listo, {done.name}. Te escribimos por WhatsApp para coordinar.</h3>
+            <p>Mientras tanto, si quieres ir viéndolo, puedes crear tu cuenta gratis: no hace falta tarjeta.</p>
+          </>
+        )}
         <a href="/signup" className="lp-btn lp-btn--ghost">
           Crear mi cuenta gratis
         </a>
@@ -116,9 +143,25 @@ export function AdRequestForm() {
       </span>
     ) : null;
   const aria = (k: keyof Errors) => (errors[k] ? { "aria-invalid": true, "aria-describedby": `ad-${k}-error` } : {});
+  const rubro = (
+    <label className="lp-ad-field">
+      <span>
+        Rubro <em>opcional</em>
+      </span>
+      <select name="businessType" defaultValue="">
+        <option value="">Elige tu rubro</option>
+        {BUSINESS_TYPE_KEYS.map((k) => (
+          <option key={k} value={k}>
+            {BUSINESS_TYPES[k].label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   return (
-    <form className="lp-ad-form" onSubmit={submit} noValidate data-ad-request-form>
+    <form className="lp-ad-form" onSubmit={submit} noValidate data-ad-request-form data-variant={variant}>
+      {!diagnosis && (
       <fieldset className="lp-ad-choice" aria-describedby={errors.interest ? "ad-interest-error" : undefined}>
         <legend>¿Qué necesitas?</legend>
         <div className="lp-ad-choice__opts">
@@ -132,6 +175,7 @@ export function AdRequestForm() {
         </div>
         {err("interest")}
       </fieldset>
+      )}
 
       <div className="lp-ad-grid">
         <label className="lp-ad-field">
@@ -168,6 +212,8 @@ export function AdRequestForm() {
         {err("phone")}
       </div>
 
+      {/* En el diagnóstico el día va antes y el rubro después, a todo el ancho; el correo no se pide. */}
+      {!diagnosis && (
       <div className="lp-ad-grid">
         <label className="lp-ad-field">
           <span>
@@ -176,25 +222,14 @@ export function AdRequestForm() {
           <input id="ad-email" name="email" type="email" autoComplete="email" maxLength={200} {...aria("email")} />
           {err("email")}
         </label>
-        <label className="lp-ad-field">
-          <span>
-            Rubro <em>opcional</em>
-          </span>
-          <select name="businessType" defaultValue="">
-            <option value="">Elige tu rubro</option>
-            {BUSINESS_TYPE_KEYS.map((k) => (
-              <option key={k} value={k}>
-                {BUSINESS_TYPES[k].label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {rubro}
       </div>
+      )}
 
       <div className="lp-ad-grid">
         <label className="lp-ad-field">
           <span>
-            ¿Qué día te escribimos? <em>opcional</em>
+            {diagnosis ? "¿Qué día te viene bien?" : "¿Qué día te escribimos?"} <em>opcional</em>
           </span>
           <input id="ad-preferredDate" name="preferredDate" type="date" min={today} {...aria("preferredDate")} />
           {err("preferredDate")}
@@ -216,11 +251,22 @@ export function AdRequestForm() {
         </fieldset>
       </div>
 
+      {diagnosis && rubro}
+
       <label className="lp-ad-field">
         <span>
-          Cuéntanos de tu negocio <em>opcional</em>
+          {diagnosis ? "¿Qué te gustaría resolver?" : "Cuéntanos de tu negocio"} <em>opcional</em>
         </span>
-        <textarea name="message" rows={3} maxLength={500} placeholder="Qué vendes, cuántas personas atienden el WhatsApp, qué te gustaría resolver" />
+        <textarea
+          name="message"
+          rows={3}
+          maxLength={500}
+          placeholder={
+            diagnosis
+              ? "Por ejemplo: tardamos en responder, se nos enfrían los leads de los anuncios, no sabemos en qué etapa va cada venta"
+              : "Qué vendes, cuántas personas atienden el WhatsApp, qué te gustaría resolver"
+          }
+        />
       </label>
 
       {/* Trampa para robots: fuera de la vista, sin tabulación ni autocompletar. */}
@@ -237,10 +283,11 @@ export function AdRequestForm() {
         </p>
       )}
       <button type="submit" className="lp-btn lp-btn--primary lp-btn--lg" disabled={pending} data-ad-request-submit>
-        {pending ? "Enviando…" : interest === "meeting" ? "Quiero la reunión" : "Quiero que me lo implementen"}
+        {pending ? "Enviando…" : diagnosis ? "Agendar mi diagnóstico" : interest === "meeting" ? "Quiero la reunión" : "Quiero que me lo implementen"}
       </button>
       <p className="lp-ad-note">
-        Te escribimos por WhatsApp para coordinar. Usamos tus datos solo para responderte (<a href="/privacy">privacidad</a>).
+        {diagnosis ? "Te escribimos por WhatsApp para confirmar la hora." : "Te escribimos por WhatsApp para coordinar."} Usamos tus datos solo para
+        responderte (<a href="/privacy">privacidad</a>).
       </p>
     </form>
   );

@@ -10,12 +10,13 @@ export class MarketingController {
   constructor(private readonly marketing: MarketingService) {}
 
   /**
-   * El formulario de la landing de anuncios (driony.com/empieza). Público, como
-   * el alta: lo llama la web desde su servidor, con el anuncio de la cookie.
+   * El formulario de la landing de anuncios (driony.com/empieza) y el de la
+   * página de diagnóstico (driony.com/diagnostico). Público, como el alta: lo
+   * llama la web desde su servidor, con el anuncio de la cookie.
    */
   @Post("marketing/requests")
   @HttpCode(200)
-  @ApiOperation({ summary: "Solicitud de implementación o de reunión desde la landing de anuncios" })
+  @ApiOperation({ summary: "Solicitud de implementación, de reunión o de diagnóstico desde la web pública" })
   async request(@Body(new ZodValidationPipe(marketingRequestSchema)) body: MarketingRequestInput): Promise<{ id: string }> {
     const r = await this.marketing.createRequest(body);
     return { id: r.id };

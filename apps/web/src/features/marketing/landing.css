@@ -6040,3 +6040,214 @@
 .lp-menu__cta {
   margin-top: 14px;
 }
+/* ── Página de diagnóstico (/diagnostico, 24-12-2026: «una página solo para agendar diagnóstico»).
+   Sirve para una sola cosa, así que el formulario va arriba, al lado del titular; en el celular,
+   justo debajo. Sin menú, como /empieza, y con sus mismas piezas: el formulario, la foto del equipo,
+   las preguntas y el globo del cierre. Los iconos en 3D (calendario y lupa) son de Magnific. ── */
+.lp-dx-hero {
+  position: relative;
+  padding-block: clamp(28px, 4.5vw, 60px) clamp(52px, 6vw, 92px);
+  /* La luz sale de detrás del formulario y la esquina de abajo se hunde. */
+  background:
+    radial-gradient(46% 58% at 84% 36%, rgb(var(--glow-aqua) / 0.2) 0%, rgb(var(--glow-teal) / 0.46) 38%, rgb(var(--glow-teal) / 0) 100%),
+    radial-gradient(56% 64% at 0% 106%, rgb(var(--glow-deep) / 0.95) 0%, rgb(var(--glow-deep) / 0) 72%),
+    #0b3a45;
+}
+.lp-dx-hero__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "copy" "form" "takes";
+  gap: 30px;
+}
+.lp-dx-hero__copy {
+  grid-area: copy;
+}
+.lp-dx-hero__icon {
+  width: clamp(84px, 8.5vw, 124px);
+  margin: 0 0 12px -8px;
+}
+.lp .lp-dx-hero h1 {
+  max-width: 11ch;
+  font-size: clamp(2.5rem, 1.2rem + 4.2vw, 4.6rem);
+  line-height: 0.99;
+  letter-spacing: -0.03em;
+}
+.lp-dx-hero__sub {
+  max-width: 44ch;
+  margin-top: 20px;
+  color: var(--ink-dim);
+  font-size: clamp(1.05rem, 1rem + 0.35vw, 1.18rem);
+  line-height: 1.6;
+}
+.lp-dx-hero__form {
+  grid-area: form;
+  scroll-margin-top: calc(var(--nav-h) + 16px);
+  /* El formulario va sobre petróleo en los dos temas: los campos, el icono de la fecha y los textos
+     de ejemplo se pintan como en oscuro, también cuando el visitante eligió el tema claro. */
+  color-scheme: dark;
+  --field-border: #2d6774;
+  --placeholder: #8fb4b8;
+}
+.lp-dx-hero__form ::placeholder {
+  color: var(--placeholder);
+  opacity: 1;
+}
+.lp-dx-hero__alt {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 14.5px;
+  text-align: center;
+}
+.lp-dx-hero__alt a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Lo que te llevas: tres renglones con su icono. */
+.lp-dx-takes {
+  grid-area: takes;
+  padding-top: clamp(22px, 2.6vw, 32px);
+  border-top: 1px solid var(--border);
+}
+.lp .lp-dx-takes h2 {
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.5rem);
+  line-height: 1.2;
+  letter-spacing: -0.012em;
+}
+.lp-dx-takes ul {
+  display: grid;
+  gap: 16px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-dx-takes li {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+/* Sobre una loseta un tono más clara: el aro de la lupa es petróleo, como el fondo. */
+.lp-dx-takes .lp-art3d {
+  padding: 7px;
+  border-radius: var(--r-md);
+  background: rgb(var(--smoke-rgb) / 0.1);
+}
+.lp .lp-dx-takes h3 {
+  font-size: 1.08rem;
+}
+.lp-dx-takes p {
+  max-width: 46ch;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+/* Al enviar: el día y la franja que pidió, repetidos. */
+.lp-ad-done .lp-ad-done__when {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border: 1px solid var(--border-strong);
+  /* Cabe en dos renglones en el celular: esquina de ficha, no de píldora. */
+  border-radius: var(--r-sm);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.lp-ad-done__when svg {
+  flex-shrink: 0;
+  color: var(--cyan);
+}
+/* Cómo se agenda: la foto del equipo y los tres pasos, numerados porque van en orden. */
+.lp-dx-how__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 76px);
+}
+.lp-dx-how__photo {
+  margin: 0;
+}
+.lp-dx-steps {
+  display: grid;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: dx;
+}
+.lp-dx-steps li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 16px;
+  counter-increment: dx;
+}
+.lp-dx-steps li::before {
+  content: counter(dx);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  color: var(--ink);
+  font: 600 1.15rem/1 var(--font-display);
+}
+.lp-dx-steps p {
+  max-width: 44ch;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 15.5px;
+  line-height: 1.55;
+}
+.lp-dx-faq .lp-faq {
+  margin-top: 0;
+}
+.lp-dx-faq .lp-faq p a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Lo que se mueve: el titular y el formulario entran al abrir, y el calendario flota apenas. */
+.lp-js .lp-dx-hero .lp-anim {
+  animation: lp-rise 0.7s var(--ease) backwards;
+}
+.lp-js .lp-dx-hero__icon .lp-art3d,
+.lp-js .lp-dx-takes .lp-art3d {
+  animation: lp-float 6.5s ease-in-out infinite;
+}
+.lp-js .lp-dx-takes li:nth-child(2) .lp-art3d {
+  animation-delay: -2.2s;
+}
+.lp-js .lp-dx-takes li:nth-child(3) .lp-art3d {
+  animation-delay: -4.1s;
+}
+@media (min-width: 960px) {
+  .lp-dx-hero__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 524px);
+    grid-template-areas:
+      "copy form"
+      "takes form";
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    column-gap: clamp(40px, 6vw, 96px);
+    row-gap: clamp(26px, 3vw, 40px);
+  }
+}
+@media (max-width: 900px) {
+  .lp-dx-how__grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* En celulares angostos el botón de arriba dice solo «WhatsApp». */
+@media (max-width: 400px) {
+  .lp-dx-top__long {
+    display: none;
+  }
+}

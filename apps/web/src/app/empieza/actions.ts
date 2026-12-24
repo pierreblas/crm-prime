@@ -12,8 +12,9 @@ const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contacto@driony.com";
 export type AdRequestResult = { ok: true } | { ok: false; error: string; field?: string };
 
 /**
- * El formulario de la landing de anuncios: implementación o reunión. El anuncio
- * del que llegó sale de la cookie del middleware, nunca de lo que mande el navegador.
+ * El formulario de la landing de anuncios (implementación o reunión) y el de
+ * /diagnostico (la sesión de diagnóstico). El anuncio del que llegó sale de la
+ * cookie del middleware, nunca de lo que mande el navegador.
  */
 export async function sendAdRequest(data: unknown): Promise<AdRequestResult> {
   const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;

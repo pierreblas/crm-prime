@@ -425,7 +425,7 @@ Landing», carpeta «Recursos de las landings», con una subcarpeta por tipo):
   encima: son el anuncio de un cliente.
 - **Iconos en 3D** (`public/landing/iconos`, con transparencia, componente `Art3d`; los comparte
   la portada): megáfono, diana, globo con la estrella, enchufe, celular, embudo, gráfico, robot,
-  apretón de manos y flujo. Arcilla mate, en niebla y petróleo, con **una sola pieza en
+  apretón de manos, flujo, calendario y lupa. Arcilla mate, en niebla y petróleo, con **una sola pieza en
   lima** cada uno; sirven sobre petróleo y sobre blanco. Uno por respuesta y uno por paso, al lado
   del número gigante: acompañan al texto, no lo reemplazan, y no se repiten en la página. Un icono
   nuevo se pide con el megáfono como referencia de estilo, para que sea de la misma familia.
@@ -437,6 +437,43 @@ Landing», carpeta «Recursos de las landings», con una subcarpeta por tipo):
   generado.
 - **Imagen para compartir** (`public/og-anuncios.png`): la de la portada, con el anuncio, el
   megáfono y el titular de esta página.
+
+### Enlaces (`/links`)
+`LinksPage.tsx` y `links.css`: la página que va en la biografía de Instagram en lugar de un
+Linktree (24-12-2026). De arriba abajo, centrado: el logo en un disco petróleo noche, «Driony», la
+frase del perfil, los iconos (Instagram, la web y WhatsApp) y tres botones en píldora, cada uno con
+su miniatura, un título y un renglón: la prueba gratis (el único en lima, con el robot sobre una
+loseta petróleo), el WhatsApp de Driony (su verde, que solo dice «esto es WhatsApp») y el
+diagnóstico sin costo (el calendario). Arriba a la derecha, compartir.
+
+- Va **siempre en petróleo y lima**, como la cabecera: no sigue el tema ni la paleta. Por eso tiene
+  sus propias fichas (`--lk-*`, los valores de `.lp-petrol`) y no carga `landing.css`: es lo
+  primero que abre alguien desde el celular, dentro del navegador de Instagram.
+- Los tres botones se ven **sin bajar** en un celular de 360 × 640. Un cuarto botón se gana el
+  sitio o no entra.
+- El punto aguamarina del logo es «disponible» (lo que está en marcha, nunca lima). En Navidad, la
+  misma temporada que la nieve (`season.ts`), el logo lleva gorro: es el único rojo de la marca.
+- No sale en buscadores ni en el mapa del sitio: repite lo que ya está en la web. El icono de
+  Instagram aparece cuando `INSTAGRAM_URL` (`links.ts`) tiene la dirección.
+
+### Diagnóstico (`/diagnostico`)
+`DiagnosisPage.tsx`: la página para agendar el diagnóstico sin costo. Sirve para una sola cosa,
+así que **el formulario va arriba**, al lado del titular (en el celular, justo debajo) y en un
+portátil el botón de enviar se ve sin bajar. Sin menú, como `/empieza`: arriba solo el logo y
+«Agendar por WhatsApp». Debajo, lo que se lleva quien agenda (tres renglones con icono), cómo se
+agenda en tres pasos numerados (van en orden) junto a la foto del equipo, las preguntas y el globo
+del cierre, que vuelve al formulario.
+
+- El formulario es el de `/empieza` en su variante `diagnosis` (`AdRequestForm`): no pregunta
+  qué necesitas ni pide correo; pide el día y la franja. Al enviar repite el día pedido y dice que
+  la hora se confirma por WhatsApp: **no promete una hora** que nadie ha confirmado.
+- El hero es petróleo en los dos temas; dentro, los campos se pintan como en oscuro
+  (`color-scheme: dark`) aunque el visitante use el tema claro.
+- Iconos nuevos de la familia (`Art3d`): calendario y lupa. Sobre petróleo van en una loseta un
+  tono más clara, porque el aro de la lupa es petróleo.
+- No dice cuánto dura la sesión ni por dónde es mientras no esté decidido.
+- **Imágenes para compartir** (`public/og-links.png` y `public/og-diagnostico.png`): la misma
+  composición que la de `/anuncios` (icono, pregunta en niebla y el globo lima con el titular).
 
 ## 6. Do's and Don'ts
 
