@@ -115,7 +115,7 @@ test("en la prueba del agente no se envía nada, pero se ve lo que recibiría el
 test("la acción solo existe con métodos cargados, con sus nombres y países como lista cerrada", () => {
   assert.equal(resolveTools([PAYMENT_METHODS_TOOL], EMPTY_TOOL_CONTEXT).length, 0, "sin métodos, el modelo no la ve");
   const info = availableTools(EMPTY_TOOL_CONTEXT).find((t) => t.name === PAYMENT_METHODS_TOOL)!;
-  assert.match(info.unavailableReason!, /Ajustes › Métodos de pago/);
+  assert.match(info.unavailableReason!, /Agentes IA › Cómo te pagan/);
 
   const ctx = { ...EMPTY_TOOL_CONTEXT, paymentMethods: ["Yape", "SPEI", "PayPal"], paymentCountries: ["México", "Perú"] };
   const [tool] = resolveTools([PAYMENT_METHODS_TOOL], ctx);

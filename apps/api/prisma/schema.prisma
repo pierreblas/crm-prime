@@ -2029,7 +2029,7 @@ model ConversationReview {
   @@map("conversation_reviews")
 }
 
-// Métodos de pago de la empresa (Ajustes › Métodos de pago). El agente los
+// Métodos de pago de la empresa (Agentes IA › Cómo te pagan). El agente los
 // envía con send_payment_methods: el sistema manda el texto tal cual, solo los
 // del país del cliente, y el modelo nunca escribe un número de cuenta.
 model PaymentMethod {

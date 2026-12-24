@@ -83,6 +83,7 @@ Se pasa a texto con OpenAI, igual que los audios de tus clientes: con tu clave d
 | `assign_to_seller` | Asigna un vendedor |
 | `send_product_image` | Envía la foto de un producto |
 | `send_product_file` | Envía un [archivo de un producto](#enviar-archivos-de-un-producto): su brochure, su temario, su ficha |
+| `send_payment_methods` | Envía tus [métodos de pago](#enviar-metodos-de-pago): tus cuentas y números tal como los cargaste, solo los del país del cliente |
 | `book_appointment` / `reschedule_appointment` / `cancel_appointment` | Reserva, mueve o cancela una cita del contacto en la [agenda](/docs/agenda) |
 | `handoff_to_human` | Pasa la conversación a una persona: el chat queda *Pendiente*, el equipo recibe un aviso y una nota con el motivo, y el cliente recibe la despedida que la IA redactó (o el aviso configurado en *Cuándo te pasa el chat*) |
 
@@ -100,6 +101,15 @@ El cliente lo recibe con un nombre claro, como «Brochure Power BI.pdf». La IA 
 
 - **Enlaces.** Se comprueban al enviar. Los de Google Drive, Google Docs y Dropbox se convierten solos a descarga directa, siempre que el archivo sea público. Si el enlace abre una página en vez de un archivo, pesa más de 16 MB o no responde, al cliente le llega **el enlace en un mensaje** y la IA lo sabe, para que no diga que mandó un archivo. En «¿Por qué?» ves qué pasó.
 - **Canales.** Como archivo en WhatsApp y Messenger. Instagram y TikTok no admiten documentos: ahí va el enlace, y si el archivo está subido a Driony, la IA ofrece mandarlo por otro medio.
+
+### Enviar métodos de pago
+
+Para que el cliente reciba tus cuentas **sin que la IA las escriba** (y sin que se equivoque en un dígito):
+
+1. En **Agentes IA › Cómo te pagan** (la tarjeta que está debajo de «Lo que saben»; la ve el administrador) carga cada método con **+ Nuevo**: su nombre («Yape», «Transferencia BCP», «PayPal»), los datos tal como deben llegar, una indicación opcional («Envía tu comprobante por aquí») y, si quieres, una imagen o un QR, que se envía como foto. En **Países** eliges para quién es; sin países, es para todos.
+2. En el agente, en **Qué puede hacer**, activa **Enviar métodos de pago**. Desde esa misma fila, «Ver o cambiar lo que envía» te lleva de vuelta a *Cómo te pagan*.
+
+Cuando el cliente quiere pagar, Driony le envía ese texto tal cual, solo con los métodos de su país, que sale del prefijo de su teléfono. En Instagram, Messenger o TikTok no hay prefijo: si tienes métodos por país, el agente le pregunta desde dónde paga. En *Cómo te pagan* ves **cómo lo recibe un cliente de cada país** y qué agentes los envían. Un método en pausa no se envía. Si no hay ninguno para el país del cliente, el agente le dice que una persona del equipo se los envía y pasa el chat.
 
 ### Botones en las respuestas
 

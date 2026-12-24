@@ -40,7 +40,7 @@ export const TOOL_COPY: Record<string, { title: string; desc: string; icon: Icon
   },
   send_payment_methods: {
     title: "Enviar métodos de pago",
-    desc: "Cuando el cliente quiere pagar, le llegan tus cuentas y números tal como los cargaste en Ajustes › Métodos de pago, solo los de su país. El agente nunca escribe un dato de pago por su cuenta.",
+    desc: "Cuando el cliente quiere pagar, le llegan tus cuentas y números tal como los cargaste en Agentes IA › Cómo te pagan, solo los de su país. El agente nunca escribe un dato de pago por su cuenta.",
     icon: "card",
     recommended: true,
   },

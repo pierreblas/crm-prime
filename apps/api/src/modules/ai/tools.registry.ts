@@ -125,7 +125,7 @@ export interface ToolContext {
   bookingStaff: string[];
   /** Campos de producto que ve la IA («Temario», «Fechas»…): search_products dice cuál pide el cliente. */
   productFields: string[];
-  /** Métodos de pago activos (Ajustes › Métodos de pago), por nombre. */
+  /** Métodos de pago activos (Agentes IA › Cómo te pagan), por nombre. */
   paymentMethods: string[];
   /** Países con métodos propios, por nombre: para cuando el cliente paga desde otro país. */
   paymentCountries: string[];
@@ -196,7 +196,7 @@ const ACTION_META: Record<
   },
   send_payment_methods: {
     label: "Enviar los métodos de pago",
-    needs: (c) => (c.paymentMethods.length ? null : "No hay métodos de pago activos (Ajustes › Métodos de pago)."),
+    needs: (c) => (c.paymentMethods.length ? null : "No hay métodos de pago activos (Agentes IA › Cómo te pagan)."),
   },
   send_product_image: {
     label: "Enviar la foto de un producto",

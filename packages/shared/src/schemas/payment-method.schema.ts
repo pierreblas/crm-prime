@@ -2,7 +2,7 @@ import { z } from "zod";
 import { COUNTRIES } from "../money.js";
 
 /**
- * Métodos de pago de la empresa (Ajustes › Métodos de pago).
+ * Métodos de pago de la empresa (Agentes IA › Cómo te pagan).
  *
  * El agente no escribe datos de pago: llama a send_payment_methods y el sistema
  * envía este texto tal cual, solo con los métodos del país del cliente (por el

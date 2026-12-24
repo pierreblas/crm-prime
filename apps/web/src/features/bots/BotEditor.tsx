@@ -31,6 +31,7 @@ import {
   AI_TOKENS_PER_CONVERSATION,
   formatTokens,
   REPLY_BUTTONS_TOOL,
+  PAYMENT_METHODS_TOOL,
 } from "@crm/shared";
 import type { PromptAssistantTarget } from "@crm/shared";
 import Link from "next/link";
@@ -214,6 +215,8 @@ function toForm(bot: BotDto | null): Form {
 }
 
 type Tab = "dice" | "hace" | "donde" | "cuando" | "persona" | "gasto";
+/** Las pestañas del agente, para quien lo abre en una concreta. */
+export type AgentTab = Tab;
 
 /** Límites del backend, para avisar antes de enviar. */
 const MAX_TEXT = 2000;
@@ -290,6 +293,8 @@ export function BotEditor({
   onDeleted,
   onDirtyChange,
   onWizard,
+  onOpenPayments,
+  initialTab,
 }: {
   bot: BotDto | null; // null = crear nuevo
   availableTools: AgentToolInfo[];
@@ -304,6 +309,10 @@ export function BotEditor({
   onDirtyChange?: (dirty: boolean) => void;
   /** Abre el asistente paso a paso para configurar este agente. */
   onWizard?: () => void;
+  /** Abre «Cómo te pagan», donde se cargan los datos que envía «Enviar métodos de pago». Solo si la persona puede verlo. */
+  onOpenPayments?: () => void;
+  /** La pestaña con la que se abre; sin ella, «Qué dice». */
+  initialTab?: AgentTab;
 }) {
   const queryClient = useQueryClient();
   // Lo que el agente puede consultar (catálogo) e insertar (contacto): para la ayuda de «Cómo debe atender».
@@ -353,7 +362,7 @@ export function BotEditor({
   }, [dirty]);
   const [assist, setAssist] = useState<AssistTarget | null>(null);
   const [promptBig, setPromptBig] = useState(false);
-  const [tab, setTab] = useState<Tab>("dice");
+  const [tab, setTab] = useState<Tab>(initialTab ?? "dice");
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   // «Cómo debe atender» lleva su propio deshacer: lo comparten el cuadro y la
@@ -696,7 +705,13 @@ export function BotEditor({
             >
               <div className="agent-tools">
                 {actionTools.map((t) => (
-                  <ToolRow key={t.name} tool={t} checked={form.enabledTools.includes(t.name)} onToggle={() => toggleTool(t.name)} />
+                  <ToolRow
+                    key={t.name}
+                    tool={t}
+                    checked={form.enabledTools.includes(t.name)}
+                    onToggle={() => toggleTool(t.name)}
+                    onOpenPayments={t.name === PAYMENT_METHODS_TOOL ? onOpenPayments : undefined}
+                  />
                 ))}
               </div>
             </Card>
@@ -1218,8 +1233,34 @@ function ToolNamesHelp({
   );
 }
 
-function ToolRow({ tool, checked, onToggle }: { tool: AgentToolInfo; checked: boolean; onToggle: () => void }) {
+function ToolRow({
+  tool,
+  checked,
+  onToggle,
+  onOpenPayments,
+}: {
+  tool: AgentToolInfo;
+  checked: boolean;
+  onToggle: () => void;
+  /** Solo en «Enviar métodos de pago»: lleva a donde se cargan y se cambian esos datos. */
+  onOpenPayments?: () => void;
+}) {
   const copy = TOOL_COPY[tool.name];
+  // Dentro de la fila todo clic cambia el interruptor: el enlace lo evita.
+  const paymentsLink = (label: string) => (
+    <button
+      type="button"
+      className="improve-link"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpenPayments?.();
+      }}
+      data-agent-payments-link
+    >
+      {label}
+    </button>
+  );
   return (
     <label className={`agent-tool${checked ? " is-on" : ""}`} title={tool.name}>
       <input type="checkbox" checked={checked} onChange={onToggle} className="agent-tool__check" />
@@ -1252,9 +1293,11 @@ function ToolRow({ tool, checked, onToggle }: { tool: AgentToolInfo; checked: bo
         {tool.unavailableReason && (
           <span className="agent-tool__warn">
             <NavIcon name="alert" size={13} />
-            {tool.unavailableReason}
+            {/* Quien puede cargarlos va directo; a los demás, el motivo tal cual lo da la API. */}
+            {onOpenPayments ? <>No hay métodos de pago activos. {paymentsLink("Cargarlos en «Cómo te pagan»")}</> : tool.unavailableReason}
           </span>
         )}
+        {!tool.unavailableReason && onOpenPayments && <span className="agent-tool__more">{paymentsLink("Ver o cambiar lo que envía")}</span>}
       </span>
       <span className="agent-switch__track" aria-hidden="true">
         <span />

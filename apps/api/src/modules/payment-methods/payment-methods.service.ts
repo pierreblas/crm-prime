@@ -24,7 +24,7 @@ export function toPaymentMethodDto(m: PaymentMethod): PaymentMethodDto {
   };
 }
 
-/** Métodos de pago de la empresa (Ajustes › Métodos de pago). */
+/** Métodos de pago de la empresa (Agentes IA › Cómo te pagan). */
 @Injectable()
 export class PaymentMethodsService {
   constructor(

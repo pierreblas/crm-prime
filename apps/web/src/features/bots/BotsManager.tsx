@@ -5,11 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { confirmDialog } from "@/lib/confirm";
-import { formatTokens, aiQuotaLevel, type BotDto, type BotTargets } from "@crm/shared";
+import { formatTokens, aiQuotaLevel, type BotDto, type BotTargets, type PaymentMethodDto } from "@crm/shared";
 import { ownSummary } from "./attends";
-import { deleteBot, fetchBots, fetchChatReviews, fetchKnowledge, fetchMe } from "@/lib/bff";
+import { deleteBot, fetchBots, fetchChatReviews, fetchKnowledge, fetchMe, fetchPaymentMethods } from "@/lib/bff";
 import { KnowledgeManager } from "@/features/knowledge/KnowledgeManager";
-import { BotEditor } from "./BotEditor";
+import { BotEditor, type AgentTab } from "./BotEditor";
+import { PaymentMethodsManager } from "./PaymentMethodsManager";
 import { AgentPlayground } from "./AgentPlayground";
 import { AgentImprove } from "./AgentImprove";
 import { AgentSetupWizard } from "./AgentSetupWizard";
@@ -21,7 +22,14 @@ import { NavIcon } from "@/components/NavIcons";
 import Link from "next/link";
 import { resetLabel, useAiStatus } from "@/features/copilot/useAiStatus";
 
-type Selection = { kind: "none" } | { kind: "new" } | { kind: "edit"; id: string } | { kind: "reviews" } | { kind: "knowledge" };
+type Selection =
+  | { kind: "none" }
+  | { kind: "new" }
+  /** `tab`: la pestaña con la que se abre (desde «Cómo te pagan», la del interruptor). */
+  | { kind: "edit"; id: string; tab?: AgentTab }
+  | { kind: "reviews" }
+  | { kind: "knowledge" }
+  | { kind: "payments" };
 
 export function BotsManager() {
   const queryClient = useQueryClient();
@@ -77,6 +85,10 @@ export function BotsManager() {
       // Lo que saben los agentes (antes, el menú «Conocimiento»).
       setSel({ kind: "knowledge" });
       params.delete("ver");
+    } else if (params.get("ver") === "pagos") {
+      // Cómo te pagan (antes, Ajustes › Métodos de pago).
+      setSel({ kind: "payments" });
+      params.delete("ver");
     } else if (params.get("probar") === "1") {
       const main = data.bots.find((b) => b.isDefault) ?? data.bots[0];
       if (main) {
@@ -97,6 +109,10 @@ export function BotsManager() {
   const selectedBot =
     sel.kind === "edit" ? bots.find((b) => b.id === sel.id) ?? null : null;
   const { data: aiStatus } = useAiStatus();
+  // Las cuentas a las que pagan los clientes las ve y las cambia solo el administrador.
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
+  const canPay = me?.role === "ADMIN";
+  const openPayments = canPay ? () => select({ kind: "payments" }) : undefined;
 
   return (
     <>
@@ -185,11 +201,13 @@ export function BotsManager() {
         </div>
         <ReviewsCard active={sel.kind === "reviews"} onClick={() => select({ kind: "reviews" })} />
         <KnowledgeCard active={sel.kind === "knowledge"} onClick={() => select({ kind: "knowledge" })} />
+        {canPay && <PaymentsCard active={sel.kind === "payments"} onClick={() => select({ kind: "payments" })} />}
       </aside>
 
       {/* Detalle */}
       <section style={detailCol} className="agents-detail" data-tour="agents-editor">
-        {sel.kind === "none" && (
+        {/* Quien llega a «Cómo te pagan» por un enlace sin ser administrador ve lo de siempre. */}
+        {(sel.kind === "none" || (sel.kind === "payments" && !!me && !canPay)) && (
           <div style={empty}>
             <div style={{ color: "var(--muted)", opacity: 0.7 }}>
               <NavIcon name="bot" size={44} />
@@ -224,6 +242,10 @@ export function BotsManager() {
 
         {sel.kind === "knowledge" && <KnowledgeManager />}
 
+        {sel.kind === "payments" && canPay && (
+          <PaymentMethodsManager bots={bots} onOpenAgent={(id) => setSel({ kind: "edit", id, tab: "hace" })} />
+        )}
+
         {sel.kind === "new" && data && (
           <>
             <h2 style={detailTitle}>Nuevo agente</h2>
@@ -239,6 +261,7 @@ export function BotsManager() {
               onCancel={() => setSel({ kind: "none" })}
               onDirtyChange={onDirtyChange}
               onWizard={() => setWizard({ bot: null })}
+              onOpenPayments={openPayments}
             />
           </>
         )}
@@ -287,6 +310,8 @@ export function BotsManager() {
               onCancel={() => setSel({ kind: "none" })}
               onDirtyChange={onDirtyChange}
               onWizard={() => setWizard({ bot: selectedBot })}
+              onOpenPayments={openPayments}
+              initialTab={sel.kind === "edit" ? sel.tab : undefined}
               onDeleted={() => {
                 void confirmDialog({
                   message: `¿Eliminar el agente "${selectedBot.name}"?`,
@@ -381,6 +406,37 @@ function KnowledgeCard({ active, onClick }: { active: boolean; onClick: () => vo
       <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>Precios, envíos, tu web: lo que consultan antes de responder</div>
     </button>
   );
+}
+
+/**
+ * Cómo te pagan: las cuentas y números que los agentes envían cuando el
+ * cliente quiere pagar (antes, Ajustes › Métodos de pago). Solo administradores.
+ */
+function PaymentsCard({ active, onClick }: { active: boolean; onClick: () => void }) {
+  const { data: methods } = useQuery({ queryKey: ["payment-methods"], queryFn: fetchPaymentMethods });
+  return (
+    <button onClick={onClick} style={{ ...card(active), marginTop: 8 }} data-payments-card>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <NavIcon name="card" size={14} />
+        <strong style={{ fontSize: 14, flex: 1 }}>Cómo te pagan</strong>
+        {methods && (
+          <span style={{ fontSize: 12, color: "var(--muted)" }} data-payments-count>
+            {paymentsCount(methods)}
+          </span>
+        )}
+      </div>
+      <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>Tus cuentas y números: lo que envían cuando el cliente quiere pagar</div>
+    </button>
+  );
+}
+
+/** Cuántos se envían de verdad: los pausados no cuentan. */
+function paymentsCount(methods: PaymentMethodDto[]): string {
+  const active = methods.filter((m) => m.isActive).length;
+  if (methods.length === 0) return "Sin métodos";
+  if (active === 0) return "En pausa";
+  if (active < methods.length) return `${active} de ${methods.length} activos`;
+  return active === 1 ? "1 método" : `${active} métodos`;
 }
 
 function BotCard({

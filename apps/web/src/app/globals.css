@@ -4687,9 +4687,15 @@ code {
 .fup__warn svg { flex: none; margin-top: 2px; }
 .fup__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
 
-/* Métodos de pago (Ajustes) */
+/* Cómo te pagan: los métodos de pago (Agentes IA) */
 .pay { display: flex; flex-direction: column; gap: 14px; }
 .pay__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.pay__head .btn { flex: none; }
+/* Qué agentes los envían: el estado lo dicen el icono y la frase, no solo el color. */
+.pay__who { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.pay__who svg { flex: none; color: var(--positive); }
+.pay__who.is-none svg { color: var(--warning); }
+.pay__who .improve-link { font-size: 13px; }
 .pay__head p { margin: 0; max-width: 620px; font-size: 14px; line-height: 1.5; color: var(--muted); }
 .pay__head a { color: var(--accent-text, var(--accent-edge)); }
 .pay__empty { margin: 0; padding: 16px 4px; font-size: 13.5px; color: var(--muted); }
@@ -4942,7 +4948,10 @@ code {
 .agent-tool__body strong { font-size: 13.5px; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .agent-tool__body small { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
 .agent-tool__body em, .agent-model__title em { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: var(--r-pill); background: var(--positive-soft); color: var(--positive); }
-.agent-tool__warn { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 12px; color: var(--warning); }
+.agent-tool__warn { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; margin-top: 3px; font-size: 12px; color: var(--warning); }
+/* El enlace a «Cómo te pagan» dentro de la fila de «Enviar métodos de pago». */
+.agent-tool__more { margin-top: 3px; }
+.agent-tool__warn .improve-link, .agent-tool__more .improve-link { padding-block: 2px; font-size: 12px; }
 .agent-tool__check { position: absolute; opacity: 0; width: 1px; height: 1px; }
 
 /* Opciones (radio) */

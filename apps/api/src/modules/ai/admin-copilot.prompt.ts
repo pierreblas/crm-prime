@@ -21,6 +21,7 @@ const WORK_ROUTES = `- [Bandeja](/): conversaciones. Un chat concreto: /?c=<id d
 
 /** Pantallas de configuración: solo el administrador. */
 const ADMIN_ROUTES = `- [Agentes IA](/agentes): agentes, sus instrucciones, herramientas y pruebas.
+- [Cómo te pagan](/agentes?ver=pagos): las cuentas y números que los agentes envían cuando el cliente quiere pagar, por país (dentro de Agentes IA; antes, Ajustes › Métodos de pago). Cada agente los envía con «Enviar métodos de pago» activado en Qué puede hacer.
 - [Flujos](/flows): constructor visual.
 - [Vendedores](/sellers): equipo, permisos y fuentes de cada persona.
 - [WhatsApp](/whatsapp): conectar números.

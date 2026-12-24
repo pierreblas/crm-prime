@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import Link from "next/link";
+import { Fragment, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   COUNTRIES,
   PAYMENT_METHODS_MAX,
+  PAYMENT_METHODS_TOOL,
   paymentMethodsFor,
   paymentMethodsText,
+  type BotDto,
   type CreatePaymentMethodInput,
   type PaymentMethodDto,
 } from "@crm/shared";
@@ -28,16 +29,30 @@ const COUNTRY_NAME = new Map(COUNTRIES.map((c) => [c.code, c.name]));
 const countriesLabel = (codes: string[]) => (codes.length ? codes.map((c) => COUNTRY_NAME.get(c) ?? c).join(" · ") : "Todos los países");
 
 /**
- * Métodos de pago: las cuentas y números a los que pagan los clientes. El
- * agente no los escribe: con «Enviar métodos de pago» el sistema manda este
- * texto tal cual, solo con los del país del cliente (por el prefijo de su
- * teléfono). Abajo, cómo lo recibe un cliente de cada país.
+ * Cómo te pagan: las cuentas y números a los que pagan los clientes (hasta el
+ * 2026-12-23, Ajustes › Métodos de pago; solo los usan los agentes, así que
+ * viven en Agentes IA, junto a «Lo que saben»). El agente no los escribe: con
+ * «Enviar métodos de pago» el sistema manda este texto tal cual, solo con los
+ * del país del cliente (por el prefijo de su teléfono). Abajo, cómo lo recibe
+ * un cliente de cada país.
  */
-export function PaymentMethodsSettings() {
+export function PaymentMethodsManager({
+  bots,
+  onOpenAgent,
+}: {
+  /** Los agentes de la empresa: para decir cuáles envían estos datos. */
+  bots: BotDto[];
+  /** Abre un agente en «Qué puede hacer», donde está el interruptor. */
+  onOpenAgent: (id: string) => void;
+}) {
   const qc = useQueryClient();
   const { data: methods, isPending, isError, error } = useQuery({ queryKey: ["payment-methods"], queryFn: fetchPaymentMethods });
   const [editing, setEditing] = useState<PaymentMethodDto | "new" | null>(null);
-  const refresh = () => qc.invalidateQueries({ queryKey: ["payment-methods"] });
+  // Con o sin métodos activos cambia el aviso de «Enviar métodos de pago» en cada agente: viene con los agentes.
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["bots"] });
+    return qc.invalidateQueries({ queryKey: ["payment-methods"] });
+  };
   const fail = (e: unknown) => toast.error((e as Error).message);
 
   const remove = useMutation({ mutationFn: deletePaymentMethod, onSuccess: refresh, onError: fail });
@@ -63,16 +78,27 @@ export function PaymentMethodsSettings() {
   const full = (methods?.length ?? 0) >= PAYMENT_METHODS_MAX;
   return (
     <div className="pay" data-pay>
-      <div className="pay__head">
-        <p>
-          Las cuentas y números a los que te pagan. Tu agente <strong>no los escribe</strong>: cuando un cliente quiere pagar, el sistema le
-          envía estos datos tal cual, solo los de su país. Actívalo en <Link href="/agentes">Agentes IA</Link> › Qué puede hacer ›{" "}
-          <em>Enviar métodos de pago</em>.
-        </p>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing("new")} disabled={full} data-pay-new>
+      <header className="chat-review__head pay__head">
+        <div>
+          <h2>Cómo te pagan</h2>
+          <p>
+            Las cuentas y números a los que te pagan. Tus agentes <strong>no los escriben</strong>: cuando un cliente quiere pagar, Driony le
+            envía estos datos tal cual, solo los de su país.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => setEditing("new")}
+          disabled={full}
+          title={full ? `Llegaste al máximo de ${PAYMENT_METHODS_MAX} métodos` : undefined}
+          data-pay-new
+        >
           + Nuevo
         </button>
-      </div>
+      </header>
+
+      <WhoSends bots={bots} hasMethods={!!methods?.length} onOpenAgent={onOpenAgent} />
 
       {editing && (
         <MethodForm
@@ -142,6 +168,45 @@ export function PaymentMethodsSettings() {
 
       {methods && methods.length > 0 && <Preview methods={methods} />}
     </div>
+  );
+}
+
+/**
+ * Qué agentes envían estos datos. Cargarlos aquí no basta: cada agente los
+ * envía solo con «Enviar métodos de pago» activado, así que se dice quién lo
+ * tiene y se lleva al interruptor de quien no.
+ */
+function WhoSends({ bots, hasMethods, onOpenAgent }: { bots: BotDto[]; hasMethods: boolean; onOpenAgent: (id: string) => void }) {
+  const sending = bots.filter((b) => b.enabledTools.includes(PAYMENT_METHODS_TOOL));
+  // Sin nada cargado ni nadie que lo envíe, lo primero es cargar: el interruptor viene después.
+  if (bots.length === 0 || (!sending.length && !hasMethods)) return null;
+  const list = sending.length ? sending : bots;
+  return (
+    <p className={`pay__who${sending.length ? "" : " is-none"}`} data-pay-who={sending.length ? "some" : "none"}>
+      <NavIcon name={sending.length ? "check" : "alert"} size={14} />
+      <span>
+        {sending.length
+          ? sending.length === 1
+            ? "Los envía"
+            : "Los envían"
+          : `${bots.length === 1 ? "Tu agente todavía no los envía" : "Ningún agente los envía todavía"}. Activa «Enviar métodos de pago» en`}
+      </span>
+      {/* El espacio no se ve (la fila separa con su hueco): es para quien lee o copia el texto. */}
+      {list.map((b) => (
+        <Fragment key={b.id}>
+          {" "}
+          <button
+            type="button"
+            className="improve-link"
+            onClick={() => onOpenAgent(b.id)}
+            title={`Abrir «Qué puede hacer» de ${b.name}`}
+            data-pay-agent={b.id}
+          >
+            {b.name}
+          </button>
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
