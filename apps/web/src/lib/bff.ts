@@ -2887,11 +2887,14 @@ export async function undoCopilotAction(token: string): Promise<void> {
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo deshacer"));
 }
 
-/** Hablarle al Copiloto: el audio del micrófono, pasado a texto. */
-export async function transcribeCopilotAudio(audio: Blob, fileName: string): Promise<string> {
+/**
+ * Hablarle al Copiloto: el audio del micrófono, pasado a texto. `aloud`: va a
+ * responder hablando, así que el servidor aprovecha para ir conectando la voz.
+ */
+export async function transcribeCopilotAudio(audio: Blob, fileName: string, aloud = false): Promise<string> {
   const form = new FormData();
   form.append("file", audio, fileName);
-  const res = await bffFetch("/api/bff/ai/admin-copilot/transcribe", { method: "POST", body: form });
+  const res = await bffFetch(`/api/bff/ai/admin-copilot/transcribe${aloud ? "?aloud=1" : ""}`, { method: "POST", body: form });
   if (!res.ok) throw new Error(await errorMessage(res, "No pudimos entender el audio. Inténtalo de nuevo o escríbelo."));
   return ((await res.json()) as CopilotTranscript).text;
 }

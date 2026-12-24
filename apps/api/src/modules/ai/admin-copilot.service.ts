@@ -82,9 +82,9 @@ export class AdminCopilotService {
    * Lo que alguien le pide hablando, pasado a texto para preguntarlo como
    * siempre. Gasta la IA de la empresa, así que pide lo mismo que preguntar.
    */
-  async transcribe(file: ReadFile, userId: string): Promise<CopilotTranscript> {
+  async transcribe(file: ReadFile, userId: string, opts: { aloud?: boolean } = {}): Promise<CopilotTranscript> {
     await this.assertReady();
-    return this.voice.transcribe(file, await this.viewerOf(userId, undefined));
+    return this.voice.transcribe(file, await this.viewerOf(userId, undefined), opts);
   }
 
   /** La respuesta, dicha en voz alta (solo lo corto que ya venía en `speech`). */

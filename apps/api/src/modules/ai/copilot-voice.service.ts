@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, type OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import { voiceCostTokens, type CopilotSpeech, type CopilotTranscript } from "@crm/shared";
 import { env } from "../../common/utils/env";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import type { ReadFile } from "../../infra/storage/storage.provider";
 import { AiSettingsService } from "./ai-settings.service";
 import { AiUsageService } from "./ai-usage.service";
-import { VOICE_RATE, realtimeSpeech, type SpeechRequest, type SpokenAudio } from "./copilot-realtime";
+import { VOICE_RATE, VoiceLines, type SpeechRequest, type SpokenAudio } from "./copilot-realtime";
 import { sameSpeech, wavOf } from "./copilot-speech";
 import type { CopilotViewer } from "./copilot-viewer";
 import { MediaUnderstandingService } from "./media-understanding.service";
@@ -23,16 +23,22 @@ const NO_VOICE = "La voz no está disponible ahora mismo.";
  *    la cuenta como pista) y se pregunta como siempre. El audio no se guarda.
  *  - RESPONDE en voz alta un resumen corto de lo que ya escribió. Lo que
  *    propone hacer se sigue confirmando con el botón, nunca con la voz.
+ *  - Para que no tarde, la conexión con la voz se abre en cuanto termina de
+ *    hablar (mientras se pasa a texto y se piensa) y se queda abierta entre
+ *    respuesta y respuesta de esa conversación.
  *
  * Todo sale de los tokens del plan (decisión del dueño, 21-12-2026): el
  * dictado como el resto de audios, y la voz convertida a tokens por lo que
  * costó de verdad, porque un token de audio cuesta 80 veces uno del plan.
  */
 @Injectable()
-export class CopilotVoiceService {
+export class CopilotVoiceService implements OnModuleDestroy {
   private readonly logger = new Logger("CopilotVoice");
+  private readonly lines = new VoiceLines();
   /** Quien de verdad habla; las pruebas ponen aquí una voz de mentira. */
-  synth: (req: SpeechRequest) => Promise<SpokenAudio> = realtimeSpeech;
+  synth: (req: SpeechRequest) => Promise<SpokenAudio> = (req) => this.lines.say(req);
+  /** Abrir por adelantado la línea por la que hablará; las pruebas ponen aquí un apunte. */
+  prepare: (req: SpeechRequest) => void = (req) => this.lines.warm(req);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -41,9 +47,15 @@ export class CopilotVoiceService {
     private readonly media: MediaUnderstandingService,
   ) {}
 
+  onModuleDestroy(): void {
+    this.lines.closeAll();
+  }
+
   // ── Hablarle ────────────────────────────────────────────────
 
-  async transcribe(file: ReadFile, viewer: CopilotViewer): Promise<CopilotTranscript> {
+  /** `aloud`: la respuesta se va a decir en voz alta, así que la voz se va conectando ya. */
+  async transcribe(file: ReadFile, viewer: CopilotViewer, opts: { aloud?: boolean } = {}): Promise<CopilotTranscript> {
+    if (opts.aloud) void this.warm(viewer.userId);
     let result: Awaited<ReturnType<MediaUnderstandingService["transcribeForCopilot"]>>;
     try {
       result = await this.media.transcribeForCopilot(file, await this.keywords(viewer));
@@ -96,17 +108,9 @@ export class CopilotVoiceService {
    */
   async speak(text: string, userId: string): Promise<CopilotSpeech> {
     const creds = await this.settings.resolveFor("openai");
-    // Una API compatible (Groq, etc.) no tiene esta voz.
-    if (!creds.apiKey || creds.baseUrl) throw new ServiceUnavailableException(NO_VOICE);
-    const model = env("AI_VOICE_MODEL") ?? "gpt-realtime-2.1-mini";
-    const req: SpeechRequest = {
-      apiKey: creds.apiKey,
-      model,
-      voice: env("AI_VOICE") ?? "marin",
-      text,
-      timeoutMs: VOICE_TIMEOUT_MS,
-      safetyId: createHash("sha256").update(`driony:${userId}`).digest("hex").slice(0, 32),
-    };
+    const req = this.request(creds, text, userId);
+    if (!req) throw new ServiceUnavailableException(NO_VOICE);
+    const model = req.model;
     for (let attempt = 1; attempt <= 2; attempt++) {
       let spoken: SpokenAudio;
       try {
@@ -130,5 +134,31 @@ export class CopilotVoiceService {
       this.logger.warn(`La voz no dijo lo que tenía que decir (intento ${attempt})`);
     }
     throw new ServiceUnavailableException(NO_VOICE);
+  }
+
+  /** Lo que se le pide a la voz, o null si esta cuenta no la tiene. */
+  private request(creds: { apiKey?: string | null; baseUrl?: string | null }, text: string, userId: string): SpeechRequest | null {
+    // Una API compatible (Groq, etc.) no tiene esta voz.
+    if (!creds.apiKey || creds.baseUrl) return null;
+    return {
+      apiKey: creds.apiKey,
+      model: env("AI_VOICE_MODEL") ?? "gpt-realtime-2.1-mini",
+      voice: env("AI_VOICE") ?? "marin",
+      text,
+      timeoutMs: VOICE_TIMEOUT_MS,
+      safetyId: createHash("sha256").update(`driony:${userId}`).digest("hex").slice(0, 32),
+      // Su línea se queda abierta para la siguiente respuesta de la conversación.
+      keep: userId,
+    };
+  }
+
+  /** Abre la línea de voz de esta persona sin esperar a tener qué decir. Si no se puede, conectará al pedirla. */
+  private async warm(userId: string): Promise<void> {
+    try {
+      const req = this.request(await this.settings.resolveFor("openai"), "", userId);
+      if (req) this.prepare(req);
+    } catch {
+      /* la voz conectará cuando haya que decir algo */
+    }
   }
 }

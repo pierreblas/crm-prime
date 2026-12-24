@@ -28,6 +28,12 @@ export function newCard(count: number): CardState {
   return { picked: Array<boolean>(count).fill(true), rows: Array<RowState | null>(count).fill(null) };
 }
 
+/** ¿La tarjeta ya no espera nada de la persona? Cancelada, o con todo lo que dejó marcado ya hecho (bien o mal). */
+export function cardSettled(card: CardState): boolean {
+  if (card.cancelled) return true;
+  return card.rows.some((r) => r !== null) && card.rows.every((r, i) => r !== null || card.picked[i] === false);
+}
+
 /** Lo que pasó con la tarjeta, dicho al modelo en la siguiente pregunta: que no vuelva a proponer lo ya hecho. */
 export function cardNote(card: CardState | undefined): string {
   if (!card) return "";

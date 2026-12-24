@@ -52,11 +52,17 @@ También en lote: **«déjales un borrador de respuesta a los 3 que más esperan
 
 ## Háblale
 
-Junto al botón de enviar hay un **micrófono**. Tócalo, di lo que quieres («mueve a Carlos Ruiz a Propuesta enviada y asígnaselo a Ana») y vuelve a tocarlo para enviarlo. Tu pedido aparece escrito en la conversación y el Copiloto responde como siempre. **Cancelar** no envía nada, y la grabación se corta sola al minuto.
+Junto al botón de enviar hay un **micrófono**. Tócalo una vez y habla con normalidad («mueve a Carlos Ruiz a Propuesta enviada y asígnaselo a Ana»): cuando terminas de hablar lo envía solo y te responde. Después vuelve a escucharte, así que sigues la conversación sin tocar nada más. Tu pedido y la respuesta quedan escritos en el panel, como siempre.
 
-Para oír bien los nombres, el dictado conoce los de tu equipo, tus etapas, tus etiquetas y los clientes con los que hablaste hace poco. Aun así puede equivocarse: por eso lo que te pida hacer **sale en la tarjeta y lo confirmas tú con el botón**, nunca con la voz. Si entendió «Carlos» y hay dos, te pregunta cuál.
+Mientras conversan, la voz vive en una **cápsula** arriba de la pantalla. No tapa Driony: lo sigues viendo y usando, y la cápsula te acompaña si cambias de pantalla o cierras el panel. En ella ves si te escucha, si está pensando y lo que va diciendo, y tienes **Enviar ya** (para no esperar a que note el silencio), **Interrumpir** (lo calla y te escucha) y la **X**, que termina la conversación. Con **Agrandar** la voz toma toda la pantalla.
 
-**Te responde en voz alta** cuando le hablas (si le escribes, responde por escrito). No lee toda la respuesta: dice lo importante en una o dos frases, y las listas, los enlaces y las tarjetas se quedan en la pantalla. El botón del altavoz, arriba, lo silencia; mientras habla, **Detener** lo calla.
+Para oír bien los nombres, el dictado conoce los de tu equipo, tus etapas, tus etiquetas y los clientes con los que hablaste hace poco. Aun así puede equivocarse: por eso lo que te pida hacer **sale en la tarjeta y lo confirmas tú con el botón**, nunca con la voz. Mientras la tarjeta espera, el micrófono descansa; al confirmarla o cancelarla, vuelve a escucharte. Si entendió «Carlos» y hay dos, te pregunta cuál y lo eliges con un toque.
+
+**Te responde en voz alta** mientras la conversación por voz está prendida (si solo le escribes, responde por escrito). No lee toda la respuesta: dice lo importante en una o dos frases, y las listas, los enlaces y las tarjetas se quedan en la pantalla. El botón del altavoz, arriba, lo silencia.
+
+Si pasan diez segundos sin que nadie hable, o tras diez respuestas seguidas, queda en pausa («Sigo aquí») con el micrófono cerrado: toca **Hablar** para seguir. Cada vez que hablas tienes hasta un minuto.
+
+Como el micrófono queda abierto, también le llegan los ruidos: un golpe en la mesa, un celular que vibra, alguien hablando al fondo. Si lo que oye no es un pedido claro, no lo adivina: te dice que no te oyó y sigue escuchando, y a la segunda vez seguida queda en pausa. Si te pasa hablándole a él, acércate al micrófono y repítelo.
 
 El audio no se guarda. Hace falta la IA de Driony o una clave de OpenAI; sin ella, el micrófono no aparece.
 

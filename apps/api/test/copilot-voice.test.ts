@@ -4,17 +4,20 @@
  * Lo que no puede fallar: que diga en voz alta algo distinto de lo escrito,
  * que lea lo que no se lee (un mensaje para el cliente, una tabla), que la voz
  * salga gratis del cupo, y que el dictado «oiga» nombres que esa persona no ve.
+ * Y que dejar la conexión de voz abierta (para que responda antes) no mezcle
+ * lo que se dice ni la deje abierta para siempre.
  *
  *   npm run test:copilotvoice --workspace=apps/api
  */
 import "reflect-metadata";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { COPILOT_SPEECH_MAX_CHARS, DEFAULT_AGENT_PERMISSIONS, FULL_PERMISSIONS, estimateAiCost, voiceCostTokens } from "@crm/shared";
 import { AdminCopilotService } from "../src/modules/ai/admin-copilot.service";
 import { AdminCopilotTools } from "../src/modules/ai/admin-copilot.tools";
 import { CopilotActionsService } from "../src/modules/ai/copilot-actions.service";
-import { VOICE_RATE, type SpeechRequest, type SpokenAudio } from "../src/modules/ai/copilot-realtime";
+import { VOICE_RATE, VoiceLines, realtimeSpeech, type SpeechRequest, type SpokenAudio, type VoiceDial } from "../src/modules/ai/copilot-realtime";
 import { CopilotSalesTools } from "../src/modules/ai/copilot-sales.tools";
 import { sameSpeech, speechOf, wavOf } from "../src/modules/ai/copilot-speech";
 import type { CopilotViewer } from "../src/modules/ai/copilot-viewer";
@@ -133,6 +136,7 @@ test("decir una respuesta: devuelve el audio, comprueba lo dicho y lo descuenta 
   assert.equal(wav.readUInt32LE(24), VOICE_RATE);
   assert.equal(seen.length, 1);
   assert.equal(seen[0]!.model, "gpt-realtime-2.1-mini");
+  assert.equal(seen[0]!.keep, "u1", "por la línea de esa persona, que se queda abierta");
   assert.ok(seen[0]!.safetyId && !seen[0]!.safetyId.includes("u1"), "a OpenAI va un identificador que no es el id de la persona");
   assert.equal(events.length, 1);
   assert.equal(events[0].feature, "admin_copilot");
@@ -351,4 +355,192 @@ test("el WAV que sale es el que un navegador sabe reproducir", () => {
   assert.equal(w.readUInt16LE(22), 1, "mono");
   assert.equal(w.readUInt16LE(34), 16, "16 bits");
   assert.equal(w.readUInt32LE(40), 480);
+});
+
+// ── La línea de voz que se queda abierta ───────────────────────
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type FakeSocket = { key: string; created: any[]; closed: boolean; overlap: boolean; silent: boolean };
+
+/**
+ * Un OpenAI de mentira: cada conexión tarda `openMs` en abrir y `sayMs` en leer
+ * lo que se le pide; el «audio» que devuelve son las letras del texto.
+ */
+function fakeOpenAI(opts: { openMs?: number; sayMs?: number; hangUpOn?: (socket: number) => boolean; mute?: boolean } = {}) {
+  const sockets: FakeSocket[] = [];
+  const dial: VoiceDial = (req) => {
+    const ee = new EventEmitter();
+    const sock: FakeSocket = { key: req.apiKey, created: [], closed: false, overlap: false, silent: false };
+    const n = sockets.push(sock);
+    let busy = false;
+    const emit = (ev: object) => !sock.closed && ee.emit("message", JSON.stringify(ev));
+    const close = () => {
+      if (sock.closed) return;
+      sock.closed = true;
+      setTimeout(() => ee.emit("close"), 0);
+    };
+    setTimeout(() => emit({ type: "session.created" }), opts.openMs ?? 10);
+    return {
+      on: (ev: string, cb: (...a: any[]) => void) => ee.on(ev, cb),
+      send: (data: string) => {
+        const msg = JSON.parse(data);
+        if (msg.type !== "response.create") return;
+        sock.created.push(msg.response);
+        if (busy) sock.overlap = true;
+        busy = true;
+        if (opts.hangUpOn?.(n)) return close();
+        if (opts.mute) return;
+        const text = String(msg.response.instructions).split("\n\n").slice(1).join("\n\n");
+        setTimeout(() => {
+          emit({ type: "response.output_audio.delta", delta: Buffer.from(text).toString("base64") });
+          emit({ type: "response.output_audio_transcript.done", transcript: text });
+          busy = false;
+          emit({ type: "response.done", response: { status: "completed", usage: { input_tokens: 70, output_tokens: 120, output_token_details: { audio_tokens: 80 } } } });
+        }, opts.sayMs ?? 5);
+      },
+      close,
+    };
+  };
+  return { dial, sockets };
+}
+const ask = (text: string, over: Partial<SpeechRequest> = {}): SpeechRequest => ({ apiKey: "sk-prueba", model: "gpt-realtime-2.1-mini", voice: "marin", text, timeoutMs: 2000, keep: "u1", ...over });
+
+test("la línea de voz se queda abierta: dos respuestas de la misma persona conectan una sola vez y no arrastran contexto", async () => {
+  const { dial, sockets } = fakeOpenAI();
+  const lines = new VoiceLines(dial);
+  const a = await lines.say(ask("Tienes 3 chats esperando."));
+  const b = await lines.say(ask("La más alta es de 1,890 soles."));
+  assert.equal(sockets.length, 1, "una sola conexión");
+  assert.equal(a.pcm.toString(), "Tienes 3 chats esperando.");
+  assert.equal(b.pcm.toString(), "La más alta es de 1,890 soles.", "el audio de la segunda es solo el suyo");
+  assert.equal(b.transcript, "La más alta es de 1,890 soles.");
+  assert.deepEqual(b.usage, { textIn: 70, textOut: 40, audioOut: 80 });
+  for (const r of sockets[0]!.created) {
+    assert.equal(r.conversation, "none", "cada lectura va suelta");
+    assert.deepEqual(r.input, []);
+  }
+  assert.equal(lines.size, 1);
+  lines.closeAll();
+  assert.equal(lines.size, 0);
+  assert.equal(sockets[0]!.closed, true);
+});
+
+test("dos partes pedidas a la vez se dicen de una en una, en orden, y cada una vuelve con su audio", async () => {
+  const { dial, sockets } = fakeOpenAI({ sayMs: 20 });
+  const lines = new VoiceLines(dial);
+  const [first, rest] = await Promise.all([lines.say(ask("Primera frase.")), lines.say(ask("Y el resto de la respuesta."))]);
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0]!.overlap, false, "nunca dos lecturas a la vez en la misma sesión");
+  assert.deepEqual(sockets[0]!.created.map((r) => String(r.instructions).split("\n\n").pop()), ["Primera frase.", "Y el resto de la respuesta."]);
+  assert.equal(first.pcm.toString(), "Primera frase.");
+  assert.equal(rest.pcm.toString(), "Y el resto de la respuesta.");
+  lines.closeAll();
+});
+
+test("abierta por adelantado, cuando llega qué decir ya no espera a conectar", async () => {
+  const { dial, sockets } = fakeOpenAI({ openMs: 150, sayMs: 5 });
+  const lines = new VoiceLines(dial);
+  lines.warm(ask(""));
+  assert.equal(sockets.length, 1, "conecta sin tener aún qué decir");
+  assert.equal(sockets[0]!.created.length, 0, "y sin pedirle que diga nada");
+  await wait(200);
+  const t = performance.now();
+  await lines.say(ask("Hola."));
+  assert.ok(performance.now() - t < 100, `tardó ${Math.round(performance.now() - t)} ms`);
+  assert.equal(sockets.length, 1);
+
+  // Si se le pide antes de que termine de abrir, espera a esa misma conexión: no abre otra.
+  const slow = fakeOpenAI({ openMs: 80 });
+  const other = new VoiceLines(slow.dial);
+  other.warm(ask(""));
+  assert.equal((await other.say(ask("Hola."))).pcm.toString(), "Hola.");
+  assert.equal(slow.sockets.length, 1);
+  lines.closeAll();
+  other.closeAll();
+});
+
+test("si la línea se cae a media respuesta, se conecta de nuevo y se dice igual", async () => {
+  const { dial, sockets } = fakeOpenAI({ hangUpOn: (n) => n === 1 });
+  const lines = new VoiceLines(dial);
+  const out = await lines.say(ask("Tienes 3 chats esperando."));
+  assert.equal(out.pcm.toString(), "Tienes 3 chats esperando.");
+  assert.equal(sockets.length, 2, "la caída y la conexión nueva");
+  assert.equal(sockets[1]!.closed, true, "la de repuesto conecta y cierra");
+  assert.equal(lines.size, 0, "la caída ya no se guarda");
+  // La siguiente abre una línea nueva y esa sí se queda.
+  await lines.say(ask("Otra."));
+  assert.equal(sockets.length, 3);
+  assert.equal(lines.size, 1);
+  lines.closeAll();
+});
+
+test("si la voz no contesta, se rinde al plazo y no vuelve a intentarlo otro tanto", async () => {
+  const { dial, sockets } = fakeOpenAI({ mute: true });
+  const lines = new VoiceLines(dial);
+  const t = performance.now();
+  await assert.rejects(lines.say(ask("Hola.", { timeoutMs: 60 })), /La voz tardó demasiado/);
+  assert.ok(performance.now() - t < 500);
+  assert.equal(sockets.length, 1, "sin segunda conexión");
+  assert.equal(sockets[0]!.closed, true);
+  assert.equal(lines.size, 0);
+});
+
+test("la línea se cierra sola si no se usa, es de cada persona y no sirve para otra clave", async () => {
+  const idle = fakeOpenAI();
+  const brief = new VoiceLines(idle.dial, 40);
+  await brief.say(ask("Hola."));
+  assert.equal(brief.size, 1);
+  await wait(120);
+  assert.equal(brief.size, 0, "sin usarse, fuera");
+  assert.equal(idle.sockets[0]!.closed, true);
+
+  const { dial, sockets } = fakeOpenAI();
+  const lines = new VoiceLines(dial);
+  await lines.say(ask("Hola.", { keep: "u1" }));
+  await lines.say(ask("Hola.", { keep: "u2" }));
+  assert.equal(sockets.length, 2, "una por persona");
+  await lines.say(ask("Hola.", { keep: "u1", apiKey: "sk-otra" }));
+  assert.equal(sockets.length, 3, "con otra clave, otra conexión");
+  assert.equal(sockets[0]!.closed, true, "y la de la clave anterior se cierra");
+  assert.equal(sockets[2]!.key, "sk-otra");
+  assert.equal(lines.size, 2);
+
+  // Sin `keep`: conecta, dice y cierra, como antes.
+  const once = fakeOpenAI();
+  const out = await realtimeSpeech(ask("Suelta.", { keep: undefined }), once.dial);
+  assert.equal(out.pcm.toString(), "Suelta.");
+  await wait(5);
+  assert.equal(once.sockets[0]!.closed, true);
+  assert.equal((await lines.say(ask("Sin línea.", { keep: undefined }))).pcm.toString(), "Sin línea.");
+  assert.equal(lines.size, 2, "no se guarda");
+  lines.closeAll();
+});
+
+test("al pasar a texto algo que se va a responder hablando, la voz se va conectando; si no, no", async () => {
+  const media = { transcribeForCopilot: async () => ({ text: "¿Qué tengo parado?" }) } as any;
+  const file = { buffer: Buffer.from("x"), mimeType: "audio/webm", size: 1, fileName: "a.webm" };
+  const make = (creds: Record<string, unknown> = {}) => {
+    const voice = new CopilotVoiceService(db().prisma, openai(creds), usageSpy().usage, media);
+    const opened: SpeechRequest[] = [];
+    voice.prepare = (req) => void opened.push(req);
+    return { voice, opened };
+  };
+  const loud = make();
+  await loud.voice.transcribe(file, ADMIN, { aloud: true });
+  await wait(5);
+  assert.equal(loud.opened.length, 1);
+  assert.equal(loud.opened[0]!.keep, "u1", "la línea de quien habla");
+  assert.equal(loud.opened[0]!.text, "", "aún sin nada que decir");
+
+  const quiet = make();
+  await quiet.voice.transcribe(file, ADMIN);
+  await wait(5);
+  assert.equal(quiet.opened.length, 0, "con la voz apagada no se conecta nada");
+
+  for (const creds of [{ apiKey: null }, { baseUrl: "https://api.groq.com/openai/v1" }]) {
+    const none = make(creds);
+    assert.equal((await none.voice.transcribe(file, ADMIN, { aloud: true })).text, "¿Qué tengo parado?");
+    await wait(5);
+    assert.equal(none.opened.length, 0, "sin la voz de OpenAI no hay línea que abrir");
+  }
 });

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import {
   adminCopilotRequestSchema,
@@ -87,16 +87,22 @@ export class CopilotController {
   /**
    * Hablarle al copiloto: el audio del micrófono se pasa a texto y vuelve para
    * preguntarlo como siempre. Para todo el equipo. El audio no se guarda.
+   * `?aloud=1`: la respuesta se dirá en voz alta, y la voz se va conectando ya.
    */
   @Post("admin-copilot/transcribe")
   @HttpCode(200)
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: COPILOT_VOICE_MAX_BYTES } }))
-  transcribe(@CurrentUser() user: AccessTokenClaims, @UploadedFile() file?: Express.Multer.File): Promise<CopilotTranscript> {
+  transcribe(
+    @CurrentUser() user: AccessTokenClaims,
+    @UploadedFile() file?: Express.Multer.File,
+    @Query("aloud") aloud?: string,
+  ): Promise<CopilotTranscript> {
     if (!file?.size) throw new BadRequestException("No llegó ningún audio. Prueba otra vez.");
     if (!/^(audio|video)\//.test(file.mimetype)) throw new BadRequestException("Eso no es un audio.");
     return this.adminCopilot.transcribe(
       { buffer: file.buffer, mimeType: file.mimetype, size: file.size, fileName: file.originalname },
       user.sub,
+      { aloud: aloud === "1" },
     );
   }
 

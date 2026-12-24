@@ -37,7 +37,8 @@
     "test:realtime": "tsx --test test/realtime-retry.test.ts",
     "test:composer": "tsx --test test/composer-menu.test.ts",
     "test:snow": "tsx --test test/snow.test.ts",
-    "test:botattends": "tsx --test test/bot-attends.test.ts"
+    "test:botattends": "tsx --test test/bot-attends.test.ts",
+    "test:speechparts": "tsx --test test/speech-parts.test.ts"
   },
   "dependencies": {
     "@crm/shared": "*",

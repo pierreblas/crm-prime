@@ -102,7 +102,8 @@ export type IconName =
   // Voz del Copiloto
   | "volume"
   | "volume-off"
-  | "stop";
+  | "stop"
+  | "shrink";
 
 export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) {
   const p = {
@@ -776,6 +777,15 @@ export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) 
         <svg {...p}>
           <path d="M11 5 6.5 9H3.5v6h3L11 19V5Z" />
           <path d="m16 9.5 5 5M21 9.5l-5 5" />
+        </svg>
+      );
+    case "shrink":
+      return (
+        <svg {...p}>
+          <path d="M14 4v6h6" />
+          <path d="M10 20v-6H4" />
+          <path d="M21 3l-7 7" />
+          <path d="M3 21l7-7" />
         </svg>
       );
     case "stop":

@@ -8787,28 +8787,223 @@ button.pc-market__row:hover {
   cursor: pointer;
 }
 .admin-copilot__rec-cancel:hover { color: var(--text); background: rgb(var(--smoke-rgb) / 0.06); }
-.admin-copilot__speaking {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0 14px 8px;
-  padding: 5px 11px;
-  border-radius: var(--r-pill);
-  border: 1px solid rgb(var(--cyan-rgb) / 0.5);
-  background: rgb(var(--cyan-rgb) / 0.1);
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.admin-copilot__speaking svg { color: var(--cyan); }
-.admin-copilot__speaking-stop { padding-left: 8px; border-left: 1px solid var(--border-strong); font-weight: 600; }
 .admin-copilot__mic-error { margin: 0 14px 8px; font-size: 12.5px; line-height: 1.4; color: var(--warning); }
 @media (prefers-reduced-motion: reduce) {
   .admin-copilot__rec-dot { animation: none; }
 }
 .admin-copilot__hint { margin: 0; padding: 0 14px 12px; font-size: 11.5px; color: var(--muted); }
+
+/* La voz del Copiloto en pantalla, mientras la conversación está prendida.
+   Lo normal es la cápsula (data-view="dock"): flota arriba, bajo la cabecera,
+   sin tapar la app, que se sigue viendo y usando, y lo que haya que confirmar
+   o elegir sale debajo de ella. Con «Agrandar» toma toda la pantalla
+   (data-view="full"). Siempre en
+   oscuro, con los colores de la paleta: el núcleo lo dibuja VoiceStage en un
+   lienzo. Va sobre el panel del Copiloto y bajo diálogos y avisos. */
+.voice-stage {
+  --orb-glow: var(--lemon);
+  --orb-mid: var(--cyan-fill);
+  --orb-deep: var(--noir);
+  --vs-text: #f2f8f7;
+  --vs-muted: color-mix(in oklab, var(--orb-mid) 42%, #e6eeed);
+  position: fixed;
+  z-index: 998;
+  color: var(--vs-text);
+  transition: opacity 0.22s ease;
+}
+.voice-stage[data-leaving] { opacity: 0; pointer-events: none; }
+.voice-stage__status,
+.voice-stage__hint,
+.voice-stage__heard,
+.voice-stage__said { margin: 0; }
+.voice-stage__status { font-family: var(--font-display); font-weight: 700; }
+.voice-stage__hint,
+.voice-stage__heard { color: var(--vs-muted); }
+.voice-stage__heard { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; }
+/* Los subtítulos: cada palabra se enciende cuando la dice (--p lo pone VoiceStage). */
+.voice-stage__said { font-weight: 500; text-wrap: pretty; }
+.voice-stage__said span { opacity: clamp(0.3, calc((var(--p, -1) - var(--i)) * 1.6 + 1), 1); }
+.voice-stage__tools { display: flex; align-items: center; }
+.voice-stage__tool {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--vs-text);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.voice-stage__tool:focus-visible,
+.voice-btn:focus-visible { outline: 2px solid var(--orb-glow); outline-offset: 3px; }
+.voice-stage__time { min-width: 3.2ch; text-align: center; font-size: 0.94rem; font-variant-numeric: tabular-nums; color: var(--vs-muted); }
+.voice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgb(255 255 255 / 0.24);
+  background: rgb(255 255 255 / 0.06);
+  color: var(--vs-text);
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.voice-btn:hover { background: rgb(255 255 255 / 0.14); border-color: rgb(255 255 255 / 0.38); }
+.voice-btn--go { border-color: transparent; background: var(--orb-glow); color: var(--orb-deep); }
+.voice-btn--go:hover { border-color: transparent; background: color-mix(in oklab, var(--orb-glow) 84%, white); }
+.voice-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* La cápsula: arriba, como los avisos de la app (abajo taparía las barras de
+   guardar y los cuadros de mensaje), centrada en el ancho de la cabecera.
+   VoiceStage pone --dock-from (donde acaba la barra lateral) y --dock-top
+   (donde acaba la cabecera). Lo transparente de alrededor no estorba: los
+   toques pasan a la app. */
+.voice-stage[data-view="dock"] {
+  --from: var(--dock-from, 0px);
+  --to: 100vw;
+  --wide: min(560px, calc(var(--to) - var(--from) - 24px));
+  --enter: -18px;
+  top: var(--dock-top, 64px);
+  left: calc((var(--from) + var(--to) - var(--wide)) / 2);
+  width: var(--wide);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  container: voice-dock / inline-size;
+  pointer-events: none;
+  animation: voice-dock-in 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.22s ease, translate 0.22s ease, left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.voice-stage[data-view="dock"] > * { pointer-events: auto; }
+.voice-stage[data-view="dock"][data-leaving] { translate: 0 calc(var(--enter) * 0.7); }
+.voice-stage[data-view="dock"][data-settled] { animation: none; }
+@keyframes voice-dock-in { from { opacity: 0; translate: 0 var(--enter); scale: 0.96; } }
+/* Con el panel del Copiloto abierto al lado, se centra en lo que queda libre. Si
+   la pantalla no da para los dos (un celular, una ventana estrecha), va al pie
+   del panel, que le guarda el sitio. */
+@media (min-width: 1024px) {
+  .voice-stage[data-view="dock"][data-beside] { --to: calc(100vw - 420px); }
+}
+@media (max-width: 1023px) {
+  .voice-stage[data-view="dock"][data-beside] {
+    --enter: 18px;
+    top: auto;
+    right: 10px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: auto;
+    width: min(400px, calc(100vw - 20px));
+  }
+  .admin-copilot[data-voice="dock"] { padding-bottom: 150px; }
+}
+.voice-stage[data-view="dock"] .voice-stage__inner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "core text actions tools";
+  align-items: center;
+  column-gap: 10px;
+  padding: 6px 10px 6px 2px;
+  border-radius: 38px;
+  background: color-mix(in oklab, color-mix(in oklab, var(--orb-deep) 52%, black) 93%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+  /* Flota sobre lo que haya: un filo para el tema oscuro y una sombra para el claro. */
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 36px -14px rgb(0 0 0 / 0.65), 0 4px 10px -4px rgb(0 0 0 / 0.35);
+}
+.voice-stage[data-view="dock"] .voice-stage__core { grid-area: core; width: 76px; aspect-ratio: 1; margin: -6px -2px -6px 0; }
+.voice-stage[data-view="dock"] .voice-stage__text { grid-area: text; display: grid; align-content: center; gap: 2px; min-width: 0; }
+.voice-stage[data-view="dock"] .voice-stage__status { overflow: hidden; font-size: 0.95rem; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.voice-stage[data-view="dock"] .voice-stage__hint,
+.voice-stage[data-view="dock"] .voice-stage__heard { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 0.8125rem; line-height: 1.35; }
+/* Dos renglones de subtítulos: VoiceStage los va subiendo para que se vea el que dice. */
+.voice-stage[data-view="dock"] .voice-stage__said { position: relative; max-height: 2.8em; overflow: hidden; font-size: 0.92rem; line-height: 1.4; scroll-behavior: smooth; }
+.voice-stage[data-view="dock"] .voice-stage__actions { grid-area: actions; display: flex; align-items: center; gap: 6px; }
+.voice-stage[data-view="dock"] .voice-stage__actions:empty { display: none; }
+.voice-stage[data-view="dock"] .voice-btn { height: 38px; padding: 0 14px; gap: 7px; font-size: 0.84rem; }
+.voice-stage[data-view="dock"] .voice-stage__tools { grid-area: tools; gap: 2px; }
+.voice-stage[data-view="dock"] .voice-stage__tool { width: 34px; height: 34px; color: var(--vs-muted); }
+.voice-stage[data-view="dock"] .voice-stage__tool:hover { background: rgb(255 255 255 / 0.12); color: var(--vs-text); }
+@media (pointer: coarse) {
+  .voice-stage[data-view="dock"] .voice-btn { height: 42px; }
+  .voice-stage[data-view="dock"] .voice-stage__tool { width: 40px; height: 40px; }
+}
+/* Sin ancho para una sola fila (un celular, o poco sitio junto al panel): los botones pasan debajo. */
+@container voice-dock (max-width: 500px) {
+  .voice-stage[data-view="dock"] .voice-stage__inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "core text tools" "actions actions actions";
+    row-gap: 4px;
+    padding-right: 8px;
+    border-radius: 30px;
+  }
+  .voice-stage[data-view="dock"] .voice-stage__actions { padding: 0 4px 6px 10px; }
+  .voice-stage[data-view="dock"] .voice-btn { flex: 1; justify-content: center; }
+}
+/* Debajo de la cápsula, con el panel cerrado: la tarjeta que confirmar o las opciones que elegir. */
+.voice-stage__card {
+  max-height: min(56vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--r-md);
+  background: var(--panel-2);
+  box-shadow: 0 18px 40px -22px rgb(var(--shadow-rgb) / 0.9);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  animation: voice-card-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes voice-card-in { from { opacity: 0; translate: 0 -10px; } }
+.voice-stage__card .copilot-card { margin: 0; }
+.voice-stage__card .copilot-choices { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.voice-stage__card a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+
+/* A toda pantalla: por encima de la app, con el núcleo en el centro. */
+.voice-stage[data-view="full"] {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(20px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(
+    95% 75% at 50% 42%,
+    color-mix(in oklab, color-mix(in oklab, var(--orb-deep) 70%, black) 86%, transparent),
+    color-mix(in oklab, color-mix(in oklab, var(--orb-deep) 22%, black) 95%, transparent)
+  );
+  backdrop-filter: blur(16px) saturate(115%);
+  -webkit-backdrop-filter: blur(16px) saturate(115%);
+  animation: voice-stage-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes voice-stage-in { from { opacity: 0; } }
+.voice-stage[data-view="full"] .voice-stage__tools { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; gap: 8px; }
+.voice-stage[data-view="full"] .voice-stage__tool { width: 42px; height: 42px; border-color: rgb(255 255 255 / 0.2); background: rgb(255 255 255 / 0.06); }
+.voice-stage[data-view="full"] .voice-stage__tool:hover { background: rgb(255 255 255 / 0.14); border-color: rgb(255 255 255 / 0.36); }
+.voice-stage[data-view="full"] .voice-stage__inner { margin: auto; display: flex; flex-direction: column; align-items: center; gap: clamp(10px, 2vh, 22px); width: 100%; max-width: 580px; }
+.voice-stage[data-view="full"] .voice-stage__core { flex-shrink: 0; width: min(86vw, 56vh, 520px); aspect-ratio: 1; }
+/* El texto y los botones guardan su sitio: al cambiar de estado, el núcleo no se mueve. */
+.voice-stage[data-view="full"] .voice-stage__text { display: grid; justify-items: center; align-content: start; gap: 8px; min-height: 9.5rem; max-width: 34rem; text-align: center; }
+.voice-stage[data-view="full"] .voice-stage__status { font-size: clamp(1.25rem, 1.05rem + 0.9vw, 1.75rem); }
+.voice-stage[data-view="full"] .voice-stage__hint { font-size: 0.94rem; line-height: 1.45; }
+.voice-stage[data-view="full"] .voice-stage__heard { margin-top: 2px; max-width: 30rem; font-size: 1rem; line-height: 1.5; -webkit-line-clamp: 3; }
+.voice-stage[data-view="full"] .voice-stage__said { max-width: 32rem; font-size: clamp(1.1rem, 0.98rem + 0.55vw, 1.4rem); line-height: 1.5; }
+.voice-stage[data-view="full"] .voice-stage__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; min-height: 46px; }
+@media (max-height: 620px) {
+  .voice-stage[data-view="full"] .voice-stage__core { width: min(70vw, 44vh, 300px); }
+  .voice-stage[data-view="full"] .voice-stage__text { min-height: 7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-stage[data-view="dock"],
+  .voice-stage__card { animation: none; }
+  .voice-stage[data-view="dock"] { transition: opacity 0.22s ease; }
+  .voice-stage[data-view="dock"][data-leaving] { translate: none; }
+  .voice-stage[data-view="dock"] .voice-stage__said { scroll-behavior: auto; }
+}
 
 /* Un mensaje que el copiloto propone para el cliente: se ve como saldrá (el
    color de lo que envía el equipo) y debajo, qué hacer con él. Nunca se envía solo. */
@@ -8841,7 +9036,8 @@ button.pc-market__row:hover {
   from { transform: translateY(8px); }
   to { transform: none; }
 }
-.admin-copilot__a .copilot-card__title {
+.admin-copilot__a .copilot-card__title,
+.voice-stage__card .copilot-card__title {
   margin: 0;
   padding: 10px 12px 9px;
   font-size: 12.5px;
@@ -8849,7 +9045,8 @@ button.pc-market__row:hover {
   line-height: 1.3;
   color: var(--muted);
 }
-.admin-copilot__a .copilot-card__list { display: block; margin: 0; padding: 0; list-style: none; }
+.admin-copilot__a .copilot-card__list,
+.voice-stage__card .copilot-card__list { display: block; margin: 0; padding: 0; list-style: none; }
 .copilot-card__row {
   display: grid;
   grid-template-columns: 22px minmax(0, 1fr);
@@ -8922,7 +9119,8 @@ button.pc-market__row:hover {
 }
 .copilot-card__warning svg { flex-shrink: 0; margin-top: 2px; }
 .copilot-card__error { font-size: 12.5px; line-height: 1.4; color: var(--danger); }
-.admin-copilot__a .copilot-card__link { font-size: 12px; }
+.admin-copilot__a .copilot-card__link,
+.voice-stage__card .copilot-card__link { font-size: 12px; }
 .copilot-card__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); }
 .copilot-card__foot .btn { gap: 6px; }
 .copilot-card__enter { font-size: 11.5px; color: var(--muted); }
