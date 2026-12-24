@@ -1,4 +1,3 @@
-import { Wordmark } from "@/components/BrandMark";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -8,6 +7,7 @@ import { PasswordField } from "@/components/PasswordField";
 import { getTranslator } from "@/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeButton } from "@/components/ThemeSwitcher";
+import { AuthShell } from "@/components/AuthShell";
 
 const API_URL = process.env.API_URL ?? "http://localhost:3001";
 
@@ -63,18 +63,17 @@ export default async function RegisterPage({
   }
 
   return (
-    <main style={{ display: "grid", placeItems: "center", minHeight: "100vh", padding: 24 }}>
-      <div style={{ position: "absolute", top: 20, right: 20 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+    // La misma marca que en la landing (el logo del marco vuelve a ella): el visitante sabe que sigue en Driony.
+    <AuthShell
+      side="signup"
+      home
+      tools={
+        <>
           <ThemeButton />
           <LanguageSwitcher />
-        </span>
-      </div>
-      <div style={{ width: 360, maxWidth: "100%" }}>
-        {/* La misma marca que en la landing: el visitante sabe que sigue en Driony. */}
-        <Link href="/" style={brandLink} aria-label="Driony, inicio">
-          <Wordmark size={20} />
-        </Link>
+        </>
+      }
+    >
         <form action={register} style={card}>
         <h1 style={{ marginTop: 0 }}>{t("auth.signUpTitle")}</h1>
         <p style={{ color: "var(--muted)", marginTop: -8 }}>
@@ -118,28 +117,12 @@ export default async function RegisterPage({
           </Link>
         </p>
         </form>
-      </div>
-    </main>
+    </AuthShell>
   );
 }
 
-const brandLink: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 10,
-  marginBottom: 18,
-  fontSize: 17,
-  fontWeight: 700,
-  color: "var(--text)",
-  textDecoration: "none",
-};
-
 const card: React.CSSProperties = {
   width: "100%",
-  padding: 28,
-  background: "var(--panel)",
-  border: "1px solid var(--border)",
-  borderRadius: "var(--r-lg)",
   display: "flex",
   flexDirection: "column",
 };

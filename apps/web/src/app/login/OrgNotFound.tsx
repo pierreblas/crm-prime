@@ -32,11 +32,6 @@ export function OrgNotFound({ slug, baseDomain }: { slug: string; baseDomain: st
 
 const caja: React.CSSProperties = {
   width: "100%",
-  maxWidth: 420,
-  padding: 28,
-  borderRadius: "var(--r-lg)",
-  background: "var(--panel, #16181d)",
-  border: "1px solid var(--border, #262a31)",
 };
 const boton: React.CSSProperties = {
   display: "block",

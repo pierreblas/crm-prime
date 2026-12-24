@@ -887,20 +887,18 @@ const notaAgente: React.CSSProperties = {
   lineHeight: 1.5,
 };
 
+// Sin caja: el formulario vive en el lado izquierdo del marco de acceso (AuthShell).
 const caja: React.CSSProperties = {
   width: "100%",
-  maxWidth: 400,
-  padding: 28,
-  borderRadius: "var(--r-lg)",
-  background: "var(--panel)",
-  border: "1px solid var(--border)",
-  boxShadow: "var(--shadow-card)",
 };
+// El titular de cada paso, con la letra de la marca (como el resto de pantallas de acceso).
 const titulo: React.CSSProperties = {
   margin: 0,
-  fontSize: 20,
-  fontWeight: 700,
-  letterSpacing: "-0.01em",
+  fontFamily: "var(--font-display)",
+  fontSize: 28,
+  fontWeight: 600,
+  lineHeight: 1.1,
+  letterSpacing: "-0.022em",
 };
 const subtitulo: React.CSSProperties = {
   color: "var(--muted)",

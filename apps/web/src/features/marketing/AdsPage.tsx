@@ -138,7 +138,7 @@ export function AdsPage() {
       <a href="#contenido" className="lp-skip">
         Saltar al contenido
       </a>
-      <MarketingHeader />
+      <MarketingHeader active="anuncios" />
 
       <main id="contenido">
         {/* ── Portada: la pregunta que el costo por mensaje no responde y, al lado, el anuncio y el chat que trajo ── */}

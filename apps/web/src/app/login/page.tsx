@@ -10,6 +10,7 @@ import { safeCallbackUrl } from "@/lib/session-token";
 import { getTranslator } from "@/i18n/server";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { ThemeButton } from "@/components/ThemeSwitcher";
+import { AuthShell } from "@/components/AuthShell";
 import { authBtn as btn, authCard as card, authFoot as pieTexto, authInput as input, authLabel as label } from "./styles";
 
 export default async function LoginPage({
@@ -86,61 +87,44 @@ export default async function LoginPage({
   // Dominio raíz en SaaS: aquí no se inicia sesión, se elige empresa.
   if (esSaaS && ctx.kind === "none") {
     return (
-      <main
-        style={{
-          display: "grid",
-          placeItems: "center",
-          minHeight: "100vh",
-          padding: 24,
-        }}
-      >
-        <div style={{ position: "absolute", top: 20, right: 20 }}>
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+      <AuthShell
+        home
+        tools={
+          <>
             <ThemeButton />
             <LanguageSwitcher />
-          </span>
-        </div>
+          </>
+        }
+      >
         <FindCompany baseDomain={baseDomain} error={error} slug={slug} />
-      </main>
+      </AuthShell>
     );
   }
 
   if (ctx.kind === "unknown") {
     return (
-      <main
-        style={{
-          display: "grid",
-          placeItems: "center",
-          minHeight: "100vh",
-          padding: 24,
-        }}
-      >
+      <AuthShell>
         <OrgNotFound slug={ctx.slug} baseDomain={baseDomain} />
-      </main>
+      </AuthShell>
     );
   }
 
   return (
-    <main
-      style={{
-        display: "grid",
-        placeItems: "center",
-        minHeight: "100vh",
-        padding: 24,
-      }}
-    >
-      <div style={{ position: "absolute", top: 20, right: 20 }}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+    <AuthShell
+      home={!org}
+      tools={
+        <>
           <ThemeButton />
           <LanguageSwitcher />
-        </span>
-      </div>
+        </>
+      }
+    >
       <form action={login} style={card}>
-        <h1 style={{ marginTop: 0 }}>{org?.name ?? t("auth.signInTitle")}</h1>
+        <h1 style={{ marginTop: 0 }}>{org?.name ?? t("auth.signInHeading")}</h1>
         <p style={{ color: "var(--muted)", marginTop: -8 }}>
           {org
             ? t("auth.orgAccess", { org: org.name })
-            : t("auth.signInSubtitle")}
+            : t("auth.signInLead")}
         </p>
 
         {error ? (
@@ -206,7 +190,7 @@ export default async function LoginPage({
           </p>
         )}
       </form>
-    </main>
+    </AuthShell>
   );
 }
 

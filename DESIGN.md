@@ -289,6 +289,33 @@ trazados vienen del archivo original recortados a su caja (432 × 122; la D sola
 una loseta petróleo redondeada para verse en pestañas claras. Se lee como «Driony»
 (`role="img"`). El producto se sigue escribiendo «Driony» en el texto corrido.
 
+### Menú del sitio público
+`chrome.tsx`. Tres entradas, no más: **Producto** (desplegable: Soluciones, Copiloto, Integraciones
+y Cómo funciona, que son secciones de la portada, y la página de anuncios destacada en una ficha
+con su megáfono), **Precios** (directo) y **Recursos** (desplegable: Blog, Documentación y
+Preguntas frecuentes). A la derecha, tema, «Iniciar sesión» y «Empezar gratis». Antes eran ocho
+enlaces sueltos, con «Planes» y «Precios» a la vez. Una página nueva entra en uno de los dos
+desplegables; no se añade una cuarta entrada sin quitar otra.
+
+Cada fila de un desplegable lleva icono, nombre y una línea de qué hay detrás. El panel es de la
+cabecera (petróleo en los dos temas) y tiene la esquina chica del globo. Se abre al pasar el ratón
+o al pulsar; se cierra al salir, con Esc (el foco vuelve al botón), al pulsar fuera o cuando el
+foco se va; la flecha abajo entra al primer enlace. La entrada del grupo queda marcada cuando se
+está en una de sus páginas o, en la portada, en una de sus secciones. En el celular, los mismos
+grupos con su rótulo y todos los enlaces a la vista, sin acordeones.
+
+### Pantallas de acceso
+`components/AuthShell.tsx`. Entrar, buscar empresa, crear cuenta, crear empresa y recuperar la
+contraseña comparten un marco: a la izquierda el formulario, sin caja, con el logo arriba y el
+tema y el idioma en la esquina; a la derecha un panel de marca con la conversación de la portada
+(un cliente pregunta de noche, el agente responde en lima), el robot en 3D, la estrella de la IA
+en grande y una frase («Mientras no estabas, tu agente siguió respondiendo.» al entrar; «Tu agente
+puede atender su primer chat hoy.» al crear cuenta, con lo que se obtiene). El panel va en
+petróleo y lima en los dos temas y en las dos paletas, y se esconde por debajo de 900 px: en el
+celular manda el formulario. El lado del formulario usa las fichas de la app. Los días de prueba
+solo se dicen en el alta de empresa (SaaS), donde existen. La consola del operador no lleva este
+marco.
+
 ### Portada
 La portada va al grano: qué resuelve, cómo se ve resuelto, cuánto tarda en arrancar, cuánto
 cuesta y las dudas de siempre. Nada de explicar el producto por dentro: eso vive en `/precios`,

@@ -53,11 +53,7 @@ export async function FindCompany({
 }
 
 const caja: React.CSSProperties = {
-  width: 360,
-  padding: 28,
-  background: "var(--panel)",
-  border: "1px solid var(--border)",
-  borderRadius: "var(--r-lg)",
+  width: "100%",
   display: "flex",
   flexDirection: "column",
 };

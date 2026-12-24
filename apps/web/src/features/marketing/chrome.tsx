@@ -1,10 +1,13 @@
 "use client";
 
 import { Wordmark } from "@/components/BrandMark";
+import { NavIcon, type IconName } from "@/components/NavIcons";
 import { ThemeButton, ThemeSwitcher } from "@/components/ThemeSwitcher";
+import type React from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { Art3d } from "./Art3d";
 import { MetaPixel } from "./MetaPixel";
 import { ReferralRibbon } from "./ReferralRibbon";
 import { setSnow, useSnow } from "./snow";
@@ -17,27 +20,90 @@ import { setSnow, useSnow } from "./snow";
 export const GITHUB = "https://github.com/jusiho/crm-prime";
 export const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "contacto@driony.com";
 
-// Secciones de la landing: la etiqueta coincide con el título al que lleva.
-export const NAV = [
-  { id: "soluciones", label: "Soluciones" },
-  { id: "copiloto", label: "Copiloto" },
-  { id: "como", label: "Cómo funciona" },
-  { id: "planes", label: "Planes" },
-  { id: "preguntas", label: "Preguntas" },
+/**
+ * El menú de arriba, en tres entradas: «Producto» (lo que hace Driony: secciones de la portada y la
+ * página de anuncios), «Precios» y «Recursos» (blog, documentación y preguntas). Antes eran ocho
+ * enlaces sueltos, con «Planes» y «Precios» a la vez y sin sitio para /anuncios (24-12-2026:
+ * «organicemos ahora mejor el menú»).
+ *
+ * `section` es un ancla de la portada; `href`, una página.
+ */
+type Entry = { key: string; label: string; text: string; icon: IconName; section?: string; href?: string };
+type GroupKey = "producto" | "recursos";
+
+const PRODUCT: Entry[] = [
+  { key: "soluciones", section: "soluciones", label: "Soluciones", text: "Bandeja, agentes de IA, embudo y flujos", icon: "inbox" },
+  { key: "copiloto", section: "copiloto", label: "Copiloto", text: "Pregúntale cómo van tus ventas", icon: "sparkles" },
+  { key: "conecta", section: "conecta", label: "Integraciones", text: "WhatsApp, Instagram, tu catálogo y tu API", icon: "plug" },
+  { key: "como", section: "como", label: "Cómo funciona", text: "Empiezas hoy, en tres pasos", icon: "play" },
 ];
+/** La página de anuncios: va destacada en «Producto», con su megáfono. */
+const ADS: Entry = { key: "anuncios", href: "/anuncios", label: "Anuncios de Meta", text: "Tus anuncios traen chats. ¿Cuáles traen ventas?", icon: "megaphone" };
+const RESOURCES: Entry[] = [
+  { key: "blog", href: "/blog", label: "Blog", text: "Tutoriales y artículos para vender por WhatsApp", icon: "book" },
+  { key: "docs", href: "/docs", label: "Documentación", text: "Guías paso a paso de cada función", icon: "file" },
+  { key: "preguntas", section: "preguntas", label: "Preguntas frecuentes", text: "Lo que preguntan antes de empezar", icon: "question" },
+];
+/** A qué entrada de arriba pertenece cada sección de la portada o cada página. */
+const GROUP_OF: Record<string, GroupKey | "precios"> = {
+  soluciones: "producto",
+  copiloto: "producto",
+  conecta: "producto",
+  como: "producto",
+  anuncios: "producto",
+  planes: "precios",
+  precios: "precios",
+  blog: "recursos",
+  preguntas: "recursos",
+};
+
+/** Secciones de la portada que la cabecera sigue al bajar: la que se ve queda marcada en el menú. */
+export const NAV = [{ id: "soluciones" }, { id: "copiloto" }, { id: "conecta" }, { id: "como" }, { id: "planes" }, { id: "preguntas" }];
 
 /** Desde la landing los anclajes son locales; desde otra página, vuelven a ella. */
 const sectionHref = (id: string, home: boolean) => (home ? `#${id}` : `/#${id}`);
+const entryHref = (e: Entry, home: boolean) => e.href ?? sectionHref(e.section!, home);
+
+/** Una fila de un desplegable: icono, nombre y una línea de qué hay detrás. */
+function MenuLink({ entry, home, current, onPick }: { entry: Entry; home: boolean; current: boolean; onPick: () => void }) {
+  const body = (
+    <>
+      <span className="lp-dd__ico">
+        <NavIcon name={entry.icon} size={18} />
+      </span>
+      <b>{entry.label}</b>
+      <small>{entry.text}</small>
+    </>
+  );
+  const props = { className: "lp-dd__link", "aria-current": current ? ("true" as const) : undefined, onClick: onPick };
+  return entry.href ? (
+    <Link href={entry.href} {...props}>
+      {body}
+    </Link>
+  ) : (
+    <a href={entryHref(entry, home)} {...props}>
+      {body}
+    </a>
+  );
+}
 
 /**
  * Cabecera pública. `home` = estamos en la landing (anclajes locales y sección
- * activa); `active` marca el enlace actual.
+ * activa); `active` marca la sección o la página actual.
  */
 export function MarketingHeader({ active, home = false }: { active?: string | null; home?: boolean }) {
   const burgerRef = useRef<HTMLButtonElement | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  // El desplegable abierto. Se abre al pasar el ratón o al pulsar; se cierra al salir, con Esc, al
+  // pulsar fuera o cuando el foco se va.
+  const [open, setOpen] = useState<GroupKey | null>(null);
+  const openedBy = useRef<"hover" | "press">("press");
+  const closeTimer = useRef<number | null>(null);
+  const focusFirst = useRef(false);
+  const group = active ? GROUP_OF[active] : undefined;
 
   useEffect(() => setMounted(true), []);
 
@@ -47,6 +113,35 @@ export function MarketingHeader({ active, home = false }: { active?: string | nu
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  const cancelClose = () => {
+    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+  };
+  useEffect(() => cancelClose, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const nav = navRef.current;
+    if (focusFirst.current) {
+      focusFirst.current = false;
+      nav?.querySelector<HTMLElement>(`#lp-dd-${open} a`)?.focus();
+    }
+    const onDown = (e: PointerEvent) => {
+      if (!nav?.contains(e.target as Node)) setOpen(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(null);
+      nav?.querySelector<HTMLElement>(`[aria-controls="lp-dd-${open}"]`)?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   // Menú móvil: bloquea el scroll, deja la página inerte (así el Tab no se
   // escapa del diálogo), cierra con Esc y devuelve el foco al botón.
@@ -66,6 +161,53 @@ export function MarketingHeader({ active, home = false }: { active?: string | nu
     };
   }, [menuOpen]);
 
+  const close = () => setOpen(null);
+  /** Lo que hace abrir y cerrar un desplegable, puesto en su <li>. */
+  const groupProps = (k: GroupKey) => ({
+    className: "lp-nav__item",
+    onPointerEnter: (e: React.PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      cancelClose();
+      if (open !== k) openedBy.current = "hover";
+      setOpen(k);
+    },
+    onPointerLeave: (e: React.PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      cancelClose();
+      closeTimer.current = window.setTimeout(() => setOpen((o) => (o === k ? null : o)), 160);
+    },
+    onBlur: (e: React.FocusEvent<HTMLLIElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen((o) => (o === k ? null : o));
+    },
+  });
+  const trigger = (k: GroupKey, label: string) => (
+    <button
+      type="button"
+      className="lp-nav__trigger"
+      aria-expanded={open === k}
+      aria-controls={`lp-dd-${k}`}
+      data-current={group === k ? "true" : undefined}
+      onClick={() => {
+        // Si lo abrió el ratón al pasar, el primer clic lo deja abierto en vez de cerrarlo.
+        if (open === k && openedBy.current === "hover") openedBy.current = "press";
+        else {
+          openedBy.current = "press";
+          setOpen(open === k ? null : k);
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "ArrowDown") return;
+        e.preventDefault();
+        focusFirst.current = true;
+        if (open === k) navRef.current?.querySelector<HTMLElement>(`#lp-dd-${k} a`)?.focus();
+        else setOpen(k);
+      }}
+    >
+      {label}
+      <NavIcon name="chevron-down" size={14} />
+    </button>
+  );
+
   return (
     <>
       <ReferralRibbon />
@@ -76,19 +218,50 @@ export function MarketingHeader({ active, home = false }: { active?: string | nu
           <Link href="/" className="lp-brand" aria-label="Driony, inicio">
             <Wordmark size={19} />
           </Link>
-          <nav className="lp-nav__links" aria-label="Secciones">
-            {NAV.map((n) => (
-              <a key={n.id} href={sectionHref(n.id, home)} aria-current={home && active === n.id ? "true" : undefined}>
-                {n.label}
-              </a>
-            ))}
-            <Link href="/precios" aria-current={active === "precios" ? "true" : undefined}>
-              Precios
-            </Link>
-            <Link href="/blog" aria-current={active === "blog" ? "true" : undefined}>
-              Blog
-            </Link>
-            <Link href="/docs">Docs</Link>
+          <nav ref={navRef} aria-label="Principal">
+            <ul className="lp-nav__links">
+              <li {...groupProps("producto")}>
+                {trigger("producto", "Producto")}
+                <div className="lp-dd lp-dd--product" id="lp-dd-producto" hidden={open !== "producto"}>
+                  <ul className="lp-dd__list">
+                    {PRODUCT.map((e) => (
+                      <li key={e.key}>
+                        <MenuLink entry={e} home={home} current={active === e.key} onPick={close} />
+                      </li>
+                    ))}
+                  </ul>
+                  <Link href={ADS.href!} className="lp-dd__feature" aria-current={active === ADS.key ? "true" : undefined} onClick={close}>
+                    <Art3d name="megafono" />
+                    <em>Nuevo</em>
+                    <b>{ADS.label}</b>
+                    <small>{ADS.text}</small>
+                  </Link>
+                  <p className="lp-dd__foot">
+                    ¿Prefieres verlo con alguien?
+                    <Link href="/empieza#demo" onClick={close}>
+                      Agenda una demo <Arrow />
+                    </Link>
+                  </p>
+                </div>
+              </li>
+              <li className="lp-nav__item">
+                <Link href="/precios" aria-current={group === "precios" ? "true" : undefined}>
+                  Precios
+                </Link>
+              </li>
+              <li {...groupProps("recursos")}>
+                {trigger("recursos", "Recursos")}
+                <div className="lp-dd" id="lp-dd-recursos" hidden={open !== "recursos"}>
+                  <ul className="lp-dd__list">
+                    {RESOURCES.map((e) => (
+                      <li key={e.key}>
+                        <MenuLink entry={e} home={home} current={active === e.key} onPick={close} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </li>
+            </ul>
           </nav>
           <div className="lp-nav__cta">
             <ThemeButton className="lp-theme" />
@@ -113,7 +286,7 @@ export function MarketingHeader({ active, home = false }: { active?: string | nu
         </div>
       </header>
 
-      {menuOpen && mounted && createPortal(<MobileMenu home={home} onClose={() => setMenuOpen(false)} />, document.body)}
+      {menuOpen && mounted && createPortal(<MobileMenu home={home} active={active} onClose={() => setMenuOpen(false)} />, document.body)}
     </>
   );
 }
@@ -164,7 +337,7 @@ export function MarketingFooter({ home = false }: { home?: boolean }) {
 }
 
 /* ── Menú móvil: <dialog> modal (trampa de foco y Esc nativos), por portal ── */
-function MobileMenu({ home, onClose }: { home: boolean; onClose: () => void }) {
+function MobileMenu({ home, active, onClose }: { home: boolean; active?: string | null; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const firstRef = useRef<HTMLAnchorElement | null>(null);
   useEffect(() => {
@@ -193,20 +366,26 @@ function MobileMenu({ home, onClose }: { home: boolean; onClose: () => void }) {
           <Close />
         </button>
       </div>
-      <nav className="lp-menu__links" aria-label="Secciones">
-        {NAV.map((n, i) => (
-          <a key={n.id} href={sectionHref(n.id, home)} onClick={onClose} ref={i === 0 ? firstRef : undefined}>
-            {n.label}
+      <nav className="lp-menu__links" aria-label="Principal">
+        <p className="lp-menu__group">Producto</p>
+        {[...PRODUCT.slice(0, 2), ADS, ...PRODUCT.slice(2)].map((e, i) => (
+          <a key={e.key} href={entryHref(e, home)} onClick={onClose} ref={i === 0 ? firstRef : undefined} aria-current={active === e.key ? "true" : undefined}>
+            <NavIcon name={e.icon} size={18} />
+            {e.label}
           </a>
         ))}
-        <Link href="/precios" onClick={onClose}>
+        <Link href="/precios" className="lp-menu__solo" onClick={onClose} aria-current={active === "precios" ? "true" : undefined}>
           Precios
         </Link>
-        <Link href="/blog" onClick={onClose}>
-          Blog
-        </Link>
-        <Link href="/docs" onClick={onClose}>
-          Docs
+        <p className="lp-menu__group">Recursos</p>
+        {RESOURCES.map((e) => (
+          <a key={e.key} href={entryHref(e, home)} onClick={onClose} aria-current={active === e.key ? "true" : undefined}>
+            <NavIcon name={e.icon} size={18} />
+            {e.label}
+          </a>
+        ))}
+        <Link href="/empieza#demo" className="lp-menu__demo" onClick={onClose}>
+          ¿Prefieres verlo con alguien? <span>Agenda una demo</span>
         </Link>
       </nav>
       <div className="lp-menu__cta">

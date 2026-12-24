@@ -187,6 +187,18 @@ export const es: Messages = {
   auth: {
     signInTitle: "Driony",
     signInSubtitle: "Inicia sesión",
+    signInHeading: "Inicia sesión",
+    signInLead: "Entra a tu panel de Driony.",
+    // El panel de marca de las pantallas de acceso (AuthShell): la conversación de la portada y una frase.
+    sideLoginTitle: "Mientras no estabas, tu agente siguió respondiendo.",
+    sideSignupTitle: "Tu agente puede atender su primer chat hoy.",
+    sideWhen: "11:52 p. m.",
+    sideAsk: "Hola, ¿precio?",
+    sideSay: "¡Hola! Te paso la lista de precios. ¿Para cuántas personas sería?",
+    sideDone: "Cotiza con tu catálogo",
+    sidePerkTrial: "{days} días de Pro gratis",
+    sidePerkCard: "Sin tarjeta",
+    sidePerkNumber: "En tu propio número de WhatsApp",
     email: "Email",
     emailPlaceholder: "tucorreo@empresa.com",
     password: "Contraseña",

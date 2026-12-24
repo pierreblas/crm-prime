@@ -372,9 +372,12 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-left: 14px;
+  margin: 0 0 0 14px;
+  padding: 0;
+  list-style: none;
 }
-.lp-nav__links a {
+.lp-nav__item > a,
+.lp-nav__trigger {
   display: inline-flex;
   align-items: center;
   min-height: 38px;
@@ -385,10 +388,13 @@
   white-space: nowrap;
   transition: color 0.14s ease, background-color 0.14s ease;
 }
-.lp-nav__links a:hover {
+.lp-nav__item > a:hover,
+.lp-nav__trigger:hover,
+.lp-nav__trigger[aria-expanded="true"] {
   color: var(--ink);
 }
-.lp-nav__links a[aria-current="true"] {
+.lp-nav__item > a[aria-current="true"],
+.lp-nav__trigger[data-current="true"] {
   color: var(--ink);
   background: rgb(var(--smoke-rgb) / 0.1);
 }
@@ -1384,23 +1390,11 @@
   .lp-nav__links {
     margin-left: 4px;
   }
-  .lp-nav__links a,
+  .lp-nav__item > a,
+  .lp-nav__trigger,
   .lp-nav__login {
     font-size: 13.5px;
     padding: 0 8px;
-  }
-}
-/* Justo por encima del menú plegado no caben todos los enlaces: «Docs» sigue
-   en el pie y en el menú del celular. */
-/* Con «Blog» en el menú, en anchos justos ceden primero Docs y luego «Planes» (ya está Precios). */
-@media (min-width: 901px) and (max-width: 1090px) {
-  .lp-nav__links a[href="/docs"] {
-    display: none;
-  }
-}
-@media (min-width: 901px) and (max-width: 1010px) {
-  .lp-nav__links a[href$="#planes"] {
-    display: none;
   }
 }
 @media (max-width: 1180px) {
@@ -1512,7 +1506,8 @@
 .lp-burger,
 .lp-menu__close,
 .lp-nav__login,
-.lp-nav__links a {
+.lp-nav__item > a,
+.lp-nav__trigger {
   border-radius: var(--r-sm);
 }
 .lp-ai__ways {
@@ -5830,4 +5825,218 @@
 .lp-ad-impl__head .lp-art3d {
   width: clamp(88px, 9vw, 120px);
   margin-bottom: 12px;
+}
+
+/* ── El menú de arriba, ordenado (24-12-2026: «organicemos ahora mejor el menú»). Tres entradas:
+   «Producto» y «Recursos» despliegan un panel; «Precios» va directo. El panel vive dentro de la
+   cabecera (petróleo en los dos temas), con la esquina chica del globo y, en «Producto», la página
+   de anuncios destacada con su megáfono. Se abre al pasar el ratón o al pulsar. ── */
+.lp-nav__item {
+  position: relative;
+}
+.lp-nav__trigger {
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.lp-nav__trigger svg {
+  transition: rotate 0.18s var(--ease);
+}
+.lp-nav__trigger[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+.lp-dd {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: -10px;
+  z-index: 60;
+  width: 344px;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px 24px 24px 24px;
+  background: var(--surface);
+  box-shadow: 0 24px 34px -22px rgba(0, 0, 0, 0.7);
+  animation: lp-dd-in 0.16s var(--ease);
+}
+/* El hueco entre el botón y el panel no corta el paso del ratón. */
+.lp-dd::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -12px;
+  height: 12px;
+}
+.lp-dd[hidden] {
+  display: none;
+}
+.lp-dd--product {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 214px;
+  gap: 8px;
+  width: 590px;
+}
+.lp-dd__list {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lp-dd__link {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  padding: 9px 12px 9px 9px;
+  border-radius: 14px;
+  color: var(--ink);
+  transition: background-color 0.14s ease;
+}
+.lp-dd__link:hover,
+.lp-dd__link[aria-current="true"] {
+  background: rgb(var(--smoke-rgb) / 0.1);
+}
+.lp-dd__ico {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgb(var(--smoke-rgb) / 0.12);
+  color: var(--accent-text);
+}
+.lp-dd__link b {
+  font: 600 15px/1.3 var(--font-sans);
+}
+.lp-dd__link small {
+  color: var(--muted);
+  font: 500 13px/1.35 var(--font-sans);
+}
+/* La página de anuncios, destacada: petróleo encendido, con su megáfono. */
+.lp-dd__feature {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px 14px 14px;
+  border-radius: 6px 18px 18px 18px;
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgb(var(--glow-teal, 30 124 138) / 0.75) 0%, rgb(var(--glow-teal, 30 124 138) / 0) 78%),
+    #07303a;
+  color: #fff;
+  transition: background-color 0.14s ease;
+}
+.lp-dd__feature:hover,
+.lp-dd__feature[aria-current="true"] {
+  background-color: #0a3f4b;
+}
+.lp-dd__feature .lp-art3d {
+  width: 84px;
+  margin: 0 0 6px -4px;
+}
+.lp-dd__feature em {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #e2f80d;
+  color: #0b3a45;
+  font: 600 11.5px/1.3 var(--font-sans);
+}
+.lp-dd__feature b {
+  margin-top: 5px;
+  font: 600 17px/1.2 var(--font-display);
+}
+.lp-dd__feature small {
+  color: #c9dcdb;
+  font: 500 13px/1.4 var(--font-sans);
+}
+.lp-dd__foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 11px 12px 5px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font: 500 13.5px/1.3 var(--font-sans);
+}
+.lp-dd__foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.lp-dd__foot a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp-dd__link:focus-visible,
+.lp-dd__feature:focus-visible,
+.lp-nav__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@keyframes lp-dd-in {
+  from {
+    opacity: 0;
+    translate: 0 -5px;
+  }
+}
+/* El menú del celular, con los mismos grupos: rótulo chico y sus enlaces debajo. */
+.lp-menu__links {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lp-menu__group {
+  margin: 18px 6px 4px;
+  color: var(--muted);
+  font: 600 13px/1.3 var(--font-sans);
+}
+.lp-menu__group:first-child {
+  margin-top: 6px;
+}
+.lp-menu__links a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 6px;
+  font-size: 19px;
+}
+.lp-menu__links a svg {
+  flex: none;
+  color: var(--accent-text);
+}
+.lp-menu__links a[aria-current="true"] {
+  color: var(--accent-text);
+}
+.lp-menu__links .lp-menu__solo {
+  margin-top: 10px;
+  padding-block: 13px;
+  font-size: 21px;
+}
+.lp-menu__links .lp-menu__demo {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 6px;
+  border-bottom: 0;
+  color: var(--muted);
+  font: 500 15px/1.4 var(--font-sans);
+  letter-spacing: 0;
+}
+.lp-menu__demo span {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.lp-menu__cta {
+  margin-top: 14px;
 }
