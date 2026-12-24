@@ -162,6 +162,9 @@ export const es: Messages = {
     loadingSdk: "Cargando…",
     subtitleApi:
       "Se abrirá la ventana oficial de Meta. Elige tu cuenta de empresa y un número que no esté en WhatsApp: con tu plan, Meta no acepta los que ya se usan en un celular.",
+    // Registro normal por elección: en el panel se eligió «un número nuevo».
+    subtitleNew:
+      "Se abrirá la ventana oficial de Meta. Elige tu cuenta de empresa y un número que no esté en WhatsApp: Meta te enviará un código por SMS o llamada para confirmarlo.",
     continueWithMeta: "Continuar con Meta",
     waiting: "Esperando a Meta…",
     waitingHint:
@@ -176,13 +179,16 @@ export const es: Messages = {
     // Meta #3441070: el número ya está en WhatsApp y el plan no tiene coexistencia.
     numberInUse:
       "Ese número ya está en WhatsApp, y con tu plan Meta solo acepta números que no lo estén. Usa otro número, o pasa al plan {plan} desde tu panel (Ajustes › Plan) para conectar el que usas en el celular y seguir usándolo ahí.",
+    // Meta #3441070 con un plan que sí tiene coexistencia: se eligió «un número nuevo».
+    numberInUseSwitch:
+      "Ese número ya está en WhatsApp. Cierra esta ventana y, en tu panel, elige «El número que ya uso en mi celular» para conectarlo y seguir usándolo ahí. O usa un número que no tenga WhatsApp.",
     // Meta #3441069: el número está en el WhatsApp normal, no en WhatsApp Business.
     personalWhatsapp:
       "Ese número está en el WhatsApp normal. Para conectarlo, pásalo primero a la app WhatsApp Business (desde la propia app, sin perder los chats) y vuelve a intentarlo, o usa otro número.",
     missingConfig: "La conexión de WhatsApp aún no está configurada en esta plataforma.",
-    backHint: "Si no pasa nada, cierra esta ventana y pulsa \"Conectar WhatsApp\" otra vez desde tu panel.",
+    backHint: "Si no pasa nada, cierra esta ventana y vuelve a elegir tu número desde tu panel.",
     expired: "Este enlace ha caducado",
-    expiredHint: "Vuelve a tu panel y pulsa \"Conectar WhatsApp\" otra vez: un enlace nuevo dura 15 minutos.",
+    expiredHint: "Vuelve a tu panel y elige otra vez qué número conectar: un enlace nuevo dura 15 minutos.",
   },
   auth: {
     signInTitle: "Driony",

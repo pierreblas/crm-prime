@@ -216,8 +216,9 @@ export const TOURS: TourDef[] = [
       {
         target: "[data-tour=wa-connect]",
         title: "Conectar un número",
-        body: "Meta abre su ventana: eliges la cuenta de empresa y el número. Puedes conectar varios; cada uno con su agente y su embudo.",
-        placement: "bottom",
+        body: "Dos caminos: el número que ya usas en el celular, o uno nuevo solo para Driony. Después Meta abre su ventana y eliges la cuenta de empresa. Puedes conectar varios; cada uno con su agente y su embudo.",
+        // Arriba: el globo no tapa las dos tarjetas que está presentando.
+        placement: "top",
       },
       {
         target: "[data-tour=wa-manual]",

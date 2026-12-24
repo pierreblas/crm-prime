@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { readableInk } from "@/lib/readable-ink";
 import { NavIcon } from "@/components/NavIcons";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/lib/toast";
 import { confirmDialog } from "@/lib/confirm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { formatPlanPrice, planWithFeature, type WhatsappChannel } from "@crm/shared";
+import { planWithFeature, type WhatsappChannel } from "@crm/shared";
 import { ChannelConfigDialog, useChannelRouting } from "./ChannelConfigDialog";
+import { WhatsAppOptions, type WaMode } from "./WhatsAppOptions";
 import {
   connectWhatsapp,
   disconnectWhatsapp,
@@ -19,7 +19,7 @@ import {
   requestWhatsappConnectTicket,
   testWhatsappChannel,
 } from "@/lib/bff";
-import { PlanGate, useMyPlan } from "@/features/plans/usePlan";
+import { useMyPlan } from "@/features/plans/usePlan";
 
 const APP_ID = process.env.NEXT_PUBLIC_WHATSAPP_APP_ID ?? "";
 const CONFIG_ID = process.env.NEXT_PUBLIC_WHATSAPP_CONFIG_ID ?? "";
@@ -63,11 +63,16 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
   const manualRef = useRef<HTMLDivElement | null>(null);
   const signupRef = useRef<{ phoneNumberId?: string; wabaId?: string }>({});
   // Plan sin coexistencia (Gratis): Meta rechaza los números que ya están en
-  // WhatsApp (#3441070) y la persona no sabe por qué. Antes de abrir Meta se le
-  // pregunta, y si es su número del celular se le explica qué plan le sirve.
+  // WhatsApp (#3441070) y la persona no sabe por qué. La tarjeta del número del
+  // celular se lo dice antes de abrir Meta, con el plan que le sirve.
   const { data: myPlan } = useMyPlan();
   const apiOnly = !!myPlan?.saas && !myPlan.plan.features.coexistence;
-  const [inUse, setInUse] = useState<null | "pregunta" | "plan">(null);
+  // Con números ya conectados, las tarjetas de «qué número conectar» se abren
+  // con «Añadir número». Sin ninguno están siempre a la vista.
+  const [picking, setPicking] = useState(false);
+  // La tarjeta que se pulsó, para decir «Conectando…» en ella.
+  const [pickedMode, setPickedMode] = useState<WaMode | null>(null);
+  const pickerRef = useRef<HTMLDivElement | null>(null);
 
   const { data: channels, isPending } = useQuery({
     queryKey: ["wa-channels"],
@@ -78,6 +83,7 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
     mutationFn: connectWhatsapp,
     onSuccess: () => {
       toast.success("Número conectado");
+      setPicking(false);
       queryClient.invalidateQueries({ queryKey: ["wa-channels"] });
     },
   });
@@ -112,6 +118,7 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
     const params = new URLSearchParams(window.location.search);
     if (params.get("connected") === "1") {
       setJustConnected(true);
+      setPicking(false);
       queryClient.invalidateQueries({ queryKey: ["wa-channels"] });
       params.delete("connected");
       const limpia = `${window.location.pathname}${params.size ? `?${params}` : ""}`;
@@ -128,6 +135,7 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
       setHubUrl(null);
       setHubPending(false);
       setJustConnected(true);
+      setPicking(false);
       queryClient.invalidateQueries({ queryKey: ["wa-channels"] });
     }
     window.addEventListener("message", onMessage);
@@ -215,25 +223,26 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
     return () => window.removeEventListener("message", onMessage);
   }, []);
 
-  /** El clic en «Conectar WhatsApp» / «Añadir número». */
-  function start() {
-    if (apiOnly) {
-      setInUse("pregunta");
-      return;
-    }
-    void launch();
-  }
-
   /**
-   * Desde la pregunta: número nuevo u «otro número». Se llama dentro del clic,
-   * así la ventana del conector se abre sin que la frene el bloqueador.
+   * El clic en una de las dos tarjetas. Se lanza dentro del clic, así la
+   * ventana del conector se abre sin que la frene el bloqueador.
    */
-  function launchFromQuestion() {
-    setInUse(null);
-    void launch();
+  function start(mode: WaMode) {
+    setPickedMode(mode);
+    setJustConnected(false);
+    void launch(mode);
   }
 
-  async function launch() {
+  /** «Añadir número»: abre las tarjetas y lleva el foco a ellas. */
+  function openPicker() {
+    setPicking(true);
+    requestAnimationFrame(() => {
+      pickerRef.current?.focus({ preventScroll: true });
+      pickerRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }
+
+  async function launch(mode: WaMode) {
     if (hub) {
       // Al conector en el dominio raíz, con un pase de un solo uso, dentro de
       // un modal: el panel se queda aquí y se refresca al terminar. La ventana
@@ -250,7 +259,7 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
       const w = window.open("about:blank", "driony-connect-whatsapp", "width=760,height=820");
       hubWindowRef.current = w;
       try {
-        const t = await requestWhatsappConnectTicket();
+        const t = await requestWhatsappConnectTicket(mode);
         if (!t.connectUrl) throw new Error("El conector no está disponible");
         const url = new URL(t.connectUrl);
         hubOriginRef.current = url.origin;
@@ -276,8 +285,8 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
         const code = response?.authResponse?.code;
         const { phoneNumberId, wabaId } = signupRef.current;
         if (code && (phoneNumberId || wabaId)) {
-          // Se pide coexistencia; si Meta no la dejó, la API lo guarda como API.
-          connect.mutate({ code, phoneNumberId, wabaId, mode: "coexistence" });
+          // Con coexistencia pedida, si Meta no la dejó la API lo guarda como API.
+          connect.mutate({ code, phoneNumberId, wabaId, mode });
         }
       },
       {
@@ -286,9 +295,10 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
         override_default_response_type: true,
         // Embedded Signup v4: los productos van en la configuración de
         // Facebook Login for Business; `featureType` abre la rama de coexistencia.
+        // Sin él, el registro normal: un número que no está en WhatsApp (modo API).
         extras: {
           setup: {},
-          featureType: "whatsapp_business_app_onboarding",
+          ...(mode === "coexistence" ? { featureType: "whatsapp_business_app_onboarding" } : {}),
         },
       },
     );
@@ -300,12 +310,16 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
   // En SaaS el botón no depende del SDK: no hay SDK en esta página.
   const ready = hub || sdkReady;
   const connecting = connect.isPending || hubPending;
+  // Las tarjetas: siempre que no haya números; con números, al pedir otro.
+  const showPicker = !missingConfig && !isPending && (list.length === 0 || picking);
   // Alta con la app propia de la empresa: abre el formulario y lo deja a la vista.
+  // Con números ya conectados las tarjetas se recogen: ya se eligió.
   const abrirManual = () => {
+    setPicking(false);
     setEditing(null);
     setTechOpen(true);
     setManualOpen(true);
-    requestAnimationFrame(() => manualRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    requestAnimationFrame(() => manualRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
   };
 
   return (
@@ -315,37 +329,13 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
           <h4>Números de WhatsApp</h4>
           <p>Conecta uno o varios. Cada conversación se responde por el número por el que entró.</p>
         </div>
-        {!missingConfig && list.length > 0 && (
-          <button onClick={start} disabled={!ready || connecting} className="btn btn-primary btn-sm ch-add" data-tour="wa-connect">
+        {!missingConfig && list.length > 0 && !picking && (
+          <button onClick={openPicker} disabled={connecting} className="btn btn-primary btn-sm ch-add" data-tour="wa-connect" data-wa-add>
             <WaIcon />
             {connecting ? "Conectando…" : "Añadir número"}
           </button>
         )}
       </div>
-
-      <details className="ch-details" data-wa-modes>
-        <summary>
-          ¿Modo API o Coexistencia? <small>· en qué se diferencian</small>
-        </summary>
-        <div className="ch-details__body">
-          <div className="ch-modes">
-            <div className="ch-mode">
-              <strong>Coexistencia</strong>
-              Sigues usando el número también en la app de WhatsApp Business del celular, y los mensajes se ven en los dos lados. Solo la activa Meta con el botón «Conectar WhatsApp».
-            </div>
-            <div className="ch-mode">
-              <strong>API</strong>
-              El número se atiende solo desde Driony. Es el modo de los números añadidos a mano con un token de Meta.
-            </div>
-          </div>
-        </div>
-      </details>
-
-      {/* Plan Gratis: Meta solo acepta números que no estén en WhatsApp. */}
-      <PlanGate feature="coexistence">
-        Con tu plan solo puedes conectar un número que no esté en WhatsApp. Para conectar el que
-        ya usas en el celular, y seguir usándolo ahí, necesitas ese plan.
-      </PlanGate>
 
       {connectError && (
         <p style={{ color: "var(--danger)", fontSize: 13 }}>{connectError}</p>
@@ -357,16 +347,28 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
         </p>
       )}
 
+      {showPicker && (
+        <div ref={pickerRef} tabIndex={-1} className="wa-pick-wrap">
+          <WhatsAppOptions
+            ready={ready}
+            pending={connecting ? pickedMode : null}
+            locked={apiOnly && myPlan ? { current: myPlan.plan.name, needed: planWithFeature("coexistence") } : null}
+            hub={hub}
+            onPick={start}
+            onOwnApp={abrirManual}
+            onClose={list.length > 0 ? () => setPicking(false) : undefined}
+          />
+        </div>
+      )}
+
       {isPending ? (
         <div className="skeleton" style={{ height: 76, borderRadius: "var(--r-lg)" }} />
       ) : list.length === 0 ? (
-        <div style={card}>
-          {missingConfig ? (
+        missingConfig && (
+          <div style={card}>
             <PendingConfig hasAppId={!!APP_ID} />
-          ) : (
-            <Empty ready={ready} connecting={connecting} onConnect={start} />
-          )}
-        </div>
+          </div>
+        )
       ) : (
           <div className="ch-list" data-wa-list>
             {list.map((ch) => (
@@ -423,8 +425,8 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
         onToggle={(e) => setTechOpen((e.currentTarget as HTMLDetailsElement).open)}
         data-wa-advanced
       >
-        <summary data-tour="wa-manual">
-          Configuración avanzada <small>· número a mano con token, webhook y sincronización</small>
+        <summary data-tour={showPicker ? undefined : "wa-manual"}>
+          Configuración avanzada <small>· número a mano con token y webhook</small>
         </summary>
         <div className="ch-details__body">
           {/* Alta manual: para pruebas y para entornos sin Embedded Signup
@@ -507,121 +509,6 @@ export function WhatsAppConnect({ hub = false, embedded = false }: { hub?: boole
         </div>
       )}
 
-      {inUse && myPlan && (
-        <NumberInUseDialog
-          step={inUse}
-          currentPlan={myPlan.plan.name}
-          onInUse={() => setInUse("plan")}
-          onNewNumber={launchFromQuestion}
-          onClose={() => setInUse(null)}
-        />
-      )}
-    </div>
-  );
-}
-
-/**
- * Plan sin coexistencia: antes de abrir Meta, ¿el número ya está en WhatsApp?
- * Si lo está, Meta lo rechazaría (#3441070) con un mensaje que no dice qué
- * hacer; aquí se explica y se ofrece el plan más barato que lo resuelve.
- */
-function NumberInUseDialog({
-  step,
-  currentPlan,
-  onInUse,
-  onNewNumber,
-  onClose,
-}: {
-  step: "pregunta" | "plan";
-  currentPlan: string;
-  onInUse: () => void;
-  onNewNumber: () => void;
-  onClose: () => void;
-}) {
-  const needed = planWithFeature("coexistence");
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div className="confirm-backdrop confirm-backdrop--top" onClick={onClose}>
-      <div
-        className="confirm-dialog wa-inuse"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="wa-inuse-title"
-        onClick={(e) => e.stopPropagation()}
-        data-wa-in-use={step}
-      >
-        {step === "pregunta" ? (
-          <>
-            <h3 className="confirm-title" id="wa-inuse-title">
-              ¿Este número ya lo usas en WhatsApp?
-            </h3>
-            <p className="confirm-msg">En la app de WhatsApp o de WhatsApp Business de un celular.</p>
-            <div className="wa-inuse__choices">
-              <button className="wa-inuse__choice" onClick={onInUse} data-wa-in-use-yes autoFocus>
-                <strong>Sí, lo uso en el celular</strong>
-                <span>Es el número con el que ya atiendes a tus clientes.</span>
-              </button>
-              <button className="wa-inuse__choice" onClick={onNewNumber} data-wa-in-use-no>
-                <strong>No, es un número nuevo</strong>
-                <span>Todavía no tiene WhatsApp.</span>
-              </button>
-            </div>
-            <div className="confirm-actions">
-              <button className="confirm-cancel" onClick={onClose}>
-                Cancelar
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <h3 className="confirm-title" id="wa-inuse-title">
-              {needed ? `Para ese número necesitas el plan ${needed.name}` : "Tu plan no admite ese número"}
-            </h3>
-            <p className="confirm-msg">
-              Con el plan {currentPlan}, Meta solo acepta números que no estén en WhatsApp.
-              {needed && (
-                <>
-                  {" "}
-                  Con <strong>{needed.name}</strong>
-                  {formatPlanPrice(needed) ? ` (${formatPlanPrice(needed)})` : ""} conectas el que ya
-                  usas y lo sigues usando en el celular: los mensajes se ven en Driony y en el
-                  teléfono.
-                </>
-              )}
-            </p>
-            <p className="wa-inuse__note">
-              Si el número está en el WhatsApp normal y no en WhatsApp Business, primero pásalo a
-              WhatsApp Business: se hace desde la app y no pierdes los chats.
-            </p>
-            <div className="wa-inuse__actions">
-              <Link href="/settings?tab=plan" className="wa-inuse__plans" onClick={onClose}>
-                Ver todos los planes
-              </Link>
-              <button className="confirm-cancel" onClick={onNewNumber} data-wa-in-use-other>
-                Usaré otro número
-              </button>
-              {needed && (
-                <Link
-                  href={`/settings?tab=plan&elegir=${needed.key}`}
-                  className="confirm-ok"
-                  onClick={onClose}
-                  data-wa-in-use-upgrade
-                  autoFocus
-                >
-                  Pasar a {needed.name}
-                </Link>
-              )}
-            </div>
-          </>
-        )}
-      </div>
     </div>
   );
 }
@@ -820,7 +707,8 @@ function ManualConnect({
             usando el número en la app de WhatsApp Business del celular) no se
             puede activar por cuenta propia: Meta solo la habilita a través del
             registro integrado de un <strong>proveedor tecnológico aprobado</strong>,
-            con acceso avanzado. En Driony la da el botón «Conectar WhatsApp».
+            con acceso avanzado. En Driony se activa con la opción «El número que
+            ya uso en mi celular».
           </span>
         </p>
       )}
@@ -876,8 +764,8 @@ function WebhookInfo({ hub }: { hub: boolean }) {
           URL del webhook (solo si usas tu propia app de Meta)
         </strong>
         <p style={{ margin: "6px 0 0" }}>
-          Con el botón «Conectar WhatsApp» no hace falta nada de esto: la
-          plataforma ya recibe tus mensajes. Si añadiste un número a mano con tu
+          Si conectaste el número con una de las dos opciones de arriba, no hace
+          falta nada de esto: la plataforma ya recibe tus mensajes. Si añadiste un número a mano con tu
           propia app, en tu app → WhatsApp → Configuración → Webhooks pon como{" "}
           <strong>Callback URL</strong>:
         </p>
@@ -1051,7 +939,7 @@ function ChannelRow({
             {broken ? "Token caducado" : online ? "Conectado" : "Inactivo"}
           </span>
           <span className="ch-badge" title={channel.mode === "coexistence" ? "También se usa en la app del celular" : "Se atiende solo desde Driony"}>
-            {channel.mode === "coexistence" ? "Coexistencia" : "API"}
+            {channel.mode === "coexistence" ? "Coexistencia · con celular" : "API · solo Driony"}
             {channel.source === "env" ? " · .env" : ""}
           </span>
           {channel.source !== "env" && (
@@ -1198,50 +1086,6 @@ const errorNote: React.CSSProperties = {
   lineHeight: 1.45,
 };
 
-function Empty({
-  ready,
-  connecting,
-  onConnect,
-}: {
-  ready: boolean;
-  connecting: boolean;
-  onConnect: () => void;
-}) {
-  // Plan sin coexistencia: el conector deja el número en modo API.
-  const { data: myPlan } = useMyPlan();
-  const apiOnly = !!myPlan?.saas && !myPlan.plan.features.coexistence;
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span style={dot("var(--muted)")} />
-        <strong style={{ fontSize: 16 }}>Sin números conectados</strong>
-      </div>
-      <p style={{ color: "var(--muted)", fontSize: 14, margin: 0 }}>
-        {apiOnly ? (
-          <>
-            Pulsa el botón y se abrirá la ventana oficial de Meta. Elige tu cuenta de
-            empresa y <strong>un número que no esté en WhatsApp</strong>: lo atenderás desde
-            Driony. Repite el proceso por cada número que quieras añadir.
-          </>
-        ) : (
-          <>
-            Pulsa el botón y se abrirá la ventana oficial de Meta. Elige tu cuenta y
-            número; si ese número ya lo usas en la app del celular,{" "}
-            <strong>escanea el QR con tu WhatsApp Business</strong> para activar la
-            Coexistencia. Repite el proceso por cada número que quieras añadir.
-          </>
-        )}
-      </p>
-      <div>
-        <button onClick={onConnect} disabled={!ready || connecting} style={waBtn}>
-          <WaIcon />
-          {connecting ? "Conectando…" : ready ? "Conectar WhatsApp" : "Cargando…"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function PendingConfig({ hasAppId }: { hasAppId: boolean }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -1299,20 +1143,6 @@ const row: React.CSSProperties = {
   border: "1px solid var(--border)",
   borderRadius: "var(--r-md)",
   background: "rgb(var(--mist-rgb) / 0.02)",
-};
-
-const waBtn: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 10,
-  padding: "12px 20px",
-  borderRadius: "var(--r-md)",
-  border: "none",
-  background: "var(--accent)",
-  color: "var(--accent-ink)",
-  fontWeight: 700,
-  fontSize: 15,
-  cursor: "pointer",
 };
 
 const addBtn: React.CSSProperties = {

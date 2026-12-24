@@ -92,7 +92,7 @@ Los **adjuntos** (fotos, audios, vídeos y documentos) se guardan el tiempo que 
 
 ## Coexistencia y planes
 
-Con el plan **Gratis**, el botón «Conectar WhatsApp» conecta el número en **modo API**: se atiende solo desde Driony. A partir del plan **Inicial**, el mismo botón activa la [Coexistencia](/docs/whatsapp): sigues usando el número en la app de WhatsApp Business del celular y Driony lo atiende a la vez.
+Con el plan **Gratis** conectas **un número nuevo**, en **modo API**: se atiende solo desde Driony. A partir del plan **Inicial** puedes conectar además **el número que ya usas en el celular** ([Coexistencia](/docs/whatsapp)): lo sigues usando en la app de WhatsApp Business y Driony lo atiende a la vez.
 
 Un número ya conectado en coexistencia sigue así aunque cambies de plan.
 

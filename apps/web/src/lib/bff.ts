@@ -503,8 +503,15 @@ export async function connectWhatsapp(
  * instalación de una sola empresa devuelve `connectUrl: null`: el SDK de Meta
  * carga en la propia página, como siempre.
  */
-export async function requestWhatsappConnectTicket(): Promise<ConnectTicketResult> {
-  const res = await bffFetch("/api/bff/whatsapp/connect/ticket", { method: "POST" });
+export async function requestWhatsappConnectTicket(
+  /** Lo elegido en el panel: el número del celular (coexistencia) o uno nuevo (API). */
+  mode: "coexistence" | "api" = "coexistence",
+): Promise<ConnectTicketResult> {
+  const res = await bffFetch("/api/bff/whatsapp/connect/ticket", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode }),
+  });
   if (!res.ok) {
     const b = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(b?.message ?? "No se pudo iniciar la conexión");

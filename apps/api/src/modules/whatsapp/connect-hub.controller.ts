@@ -26,6 +26,7 @@ import { OneTimeTicketService } from "../../infra/tickets/one-time-ticket.servic
 import { runInOrg, runUnscoped } from "../../infra/tenant/tenant.context";
 import { WhatsappConnectionService } from "./whatsapp-connection.service";
 import { PlansService } from "../plans/plans.service";
+import { connectorUrl, protocolo } from "./connect-hub.rules";
 
 const PROPOSITO = "whatsapp-connect";
 
@@ -66,7 +67,12 @@ export class ConnectHubController {
   @Post("ticket")
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.ADMIN)
-  async ticket(@CurrentUser() user: AccessTokenClaims): Promise<ConnectTicketResult> {
+  async ticket(
+    @CurrentUser() user: AccessTokenClaims,
+    // `mode: "api"`: en el panel se eligió «un número nuevo, solo para Driony».
+    // Sin cuerpo (o con otro valor) manda el plan, como antes.
+    @Body() body?: { mode?: unknown },
+  ): Promise<ConnectTicketResult> {
     const base = env("SAAS_BASE_DOMAIN");
     const coexistence = (await this.plans.current()).features.coexistence;
     if (!base) return { ticket: null, connectUrl: null, coexistence };
@@ -77,11 +83,12 @@ export class ConnectHubController {
       { sub: user.sub, org: user.org },
       "15m",
     );
-    // El conector lanza el flujo con o sin coexistencia según el plan. La API
-    // vuelve a comprobarlo al guardar (connect), así que la URL no decide nada.
+    // El conector lanza el flujo con o sin coexistencia según el plan y lo que
+    // se eligió en el panel. La API vuelve a comprobarlo al guardar (connect),
+    // así que la URL no decide nada.
     return {
       ticket,
-      connectUrl: `${protocolo(base)}://${base}/connect/whatsapp?ticket=${encodeURIComponent(ticket)}&coexistence=${coexistence ? 1 : 0}`,
+      connectUrl: connectorUrl(base, ticket, { planAllows: coexistence, wantsApi: body?.mode === "api" }),
       coexistence,
     };
   }
@@ -132,8 +139,4 @@ export class ConnectHubController {
       returnUrl: `${protocolo(base)}://${org.slug}.${base}/whatsapp?connected=1`,
     };
   }
-}
-
-function protocolo(base: string): "http" | "https" {
-  return base.startsWith("localhost") ? "http" : "https";
 }

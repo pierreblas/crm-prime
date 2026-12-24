@@ -38,7 +38,7 @@ export const STEPS: StepMeta[] = [
     href: "/whatsapp",
     cta: "Conectar WhatsApp",
     details: [
-      "Pulsa «Conectar WhatsApp»: Meta abre su ventana, eliges la cuenta y el número.",
+      "Elige qué número conectar: el que ya usas en el celular o uno nuevo solo para Driony. Meta abre su ventana y eliges la cuenta.",
       "Si tienes tu propia app de Meta, añade el número a mano con el token.",
       "Puedes conectar varios números; cada uno puede tener su propio agente y embudo.",
     ],

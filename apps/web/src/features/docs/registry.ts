@@ -16,7 +16,7 @@ export interface DocEntry {
 
 export const DOCS: DocEntry[] = [
   { group: "Primeros pasos", slug: "empezar", file: "empezar.md", title: "Empezar", summary: "Crear tu empresa, tu subdominio y tu equipo." },
-  { group: "Primeros pasos", slug: "whatsapp", file: "whatsapp.md", title: "Conectar WhatsApp", summary: "Con el botón de la plataforma o con tu propia app de Meta." },
+  { group: "Primeros pasos", slug: "whatsapp", file: "whatsapp.md", title: "Conectar WhatsApp", summary: "El número de tu celular, uno nuevo solo para Driony, o tu propia app de Meta." },
   { group: "Primeros pasos", slug: "messenger-instagram", file: "messenger-instagram.md", title: "Conectar Messenger e Instagram", summary: "Los mensajes de tu página de Facebook y de tu Instagram, en la misma bandeja." },
   { group: "Primeros pasos", slug: "tiktok", file: "tiktok.md", title: "Conectar TikTok", summary: "Los mensajes directos de tu cuenta de empresa de TikTok, con sus reglas de 48 h." },
   { group: "Primeros pasos", slug: "equipo", file: "equipo.md", title: "Equipo y permisos", summary: "Qué ve cada persona: fuentes, chats asignados, secciones y teléfono." },

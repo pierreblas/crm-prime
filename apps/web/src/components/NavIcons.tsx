@@ -103,7 +103,9 @@ export type IconName =
   | "volume"
   | "volume-off"
   | "stop"
-  | "shrink";
+  | "shrink"
+  // WhatsApp: el celular donde vive la app
+  | "smartphone";
 
 export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) {
   const p = {
@@ -204,6 +206,13 @@ export function NavIcon({ name, size = 18 }: { name: IconName; size?: number }) 
         <svg {...p}>
           <path d="M5 12h14" />
           <path d="m12 5 7 7-7 7" />
+        </svg>
+      );
+    case "smartphone":
+      return (
+        <svg {...p}>
+          <rect x="6.5" y="2.5" width="11" height="19" rx="2.5" />
+          <path d="M10.5 18h3" />
         </svg>
       );
     case "minus":

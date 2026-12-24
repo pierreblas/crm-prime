@@ -1172,79 +1172,6 @@ code {
   background: var(--danger);
   color: var(--danger-ink);
 }
-/* WhatsApp con plan sin coexistencia: ¿el número ya está en WhatsApp? */
-.wa-inuse {
-  /* El fondo es una rejilla: el ancho se limita con la pantalla, no con max-width. */
-  width: min(480px, calc(100vw - 48px));
-}
-.wa-inuse__choices {
-  display: grid;
-  gap: 8px;
-  margin: 0 0 16px;
-}
-.wa-inuse__choice {
-  display: grid;
-  gap: 3px;
-  padding: 12px 14px;
-  text-align: left;
-  font: inherit;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-}
-.wa-inuse__choice:hover,
-.wa-inuse__choice:focus-visible {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.wa-inuse__choice strong {
-  font-size: 14px;
-}
-.wa-inuse__choice span {
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.45;
-}
-.wa-inuse__note {
-  margin: -8px 0 18px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-.wa-inuse__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-}
-.wa-inuse__actions a {
-  text-decoration: none;
-}
-.wa-inuse__plans {
-  margin-right: auto;
-  font-size: 13px;
-  color: var(--accent-text);
-}
-.wa-inuse__plans:hover {
-  text-decoration: underline;
-}
-/* En el celular, uno debajo de otro y el principal arriba. */
-@media (max-width: 480px) {
-  .wa-inuse__actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-  .wa-inuse__actions > * {
-    text-align: center;
-  }
-  .wa-inuse__plans {
-    margin: 2px 0 0;
-  }
-}
 @keyframes confirmIn {
   from {
     opacity: 0;
@@ -7626,9 +7553,69 @@ button.pc-market__row:hover {
 .ch-details__body { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .ch-details__body p { margin: 0; }
 .ch-details__body strong { color: var(--text); }
-.ch-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
-.ch-mode { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--border); }
-.ch-mode strong { display: block; margin-bottom: 2px; }
+
+/* ── WhatsApp: qué número conectar ─────────────────────────────
+   Dos tarjetas que se comparan fila a fila: dónde se contesta, qué cambia y qué
+   hace falta. Las filas de una y otra quedan a la misma altura (subgrid), así
+   la diferencia se lee en horizontal. Debajo, punteada, la salida para quien
+   trae su propia app de Meta. */
+.wa-pick-wrap { outline: none; }
+.wa-pick { display: flex; flex-direction: column; gap: 12px; }
+.wa-pick__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.wa-pick__head h5 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.3; }
+.wa-pick__head p { margin: 3px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; max-width: 62ch; }
+.wa-pick__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.wa-opt {
+  display: flex; flex-direction: column; gap: 12px; min-width: 0;
+  padding: 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel);
+}
+@supports (grid-template-rows: subgrid) {
+  .wa-opt { display: grid; grid-row: span 6; grid-template-rows: subgrid; row-gap: 12px; }
+}
+.wa-opt__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.wa-opt__top .ch-badge { padding: 2px 9px; }
+/* Dónde se contesta: encendido o apagado, siempre con su marca además del color. */
+.wa-where { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wa-where li {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
+  border: 1px solid transparent; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 600; line-height: 1;
+}
+.wa-where li.is-on { background: var(--positive-soft); color: var(--positive); }
+.wa-where li.is-off { border: 1px dashed var(--border-strong); color: var(--muted); }
+.wa-where li.is-off > span:first-of-type { text-decoration: line-through; }
+.wa-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wa-opt h6 { margin: 2px 0 0; font-family: var(--font-display); font-size: 17px; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; text-wrap: balance; }
+.wa-opt__lead { margin: -6px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.wa-opt__points { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.45; }
+.wa-opt__points li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; align-items: start; }
+.wa-opt__points svg { margin-top: 3px; }
+.wa-opt__points li.is-ok svg { color: var(--positive); }
+.wa-opt__points li.is-no { color: var(--muted); }
+.wa-opt__needs { padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; color: var(--muted); }
+.wa-opt__needs strong { display: block; margin-bottom: 4px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.wa-opt__needs ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 0 16px; }
+.wa-opt__foot { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-top: auto; }
+.wa-opt__lock { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; margin: 0; font-size: 13px; line-height: 1.45; color: var(--warning); }
+.wa-opt__lock svg { margin-top: 2px; }
+.wa-own {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; row-gap: 10px; align-items: center;
+  padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: var(--r-md);
+}
+.wa-own__icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--muted); }
+.wa-own__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.wa-own__text strong { font-size: 13.5px; color: var(--text); }
+@media (prefers-reduced-motion: no-preference) {
+  .wa-pick { animation: waPickIn 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+@keyframes waPickIn {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@media (max-width: 680px) {
+  .wa-pick__grid { grid-template-columns: minmax(0, 1fr); }
+  .wa-opt__foot { align-items: stretch; }
+  .wa-own { grid-template-columns: auto minmax(0, 1fr); }
+  .wa-own .btn { grid-column: 1 / -1; }
+}
 
 /* Lista de números */
 .ch-list { display: flex; flex-direction: column; gap: 8px; }

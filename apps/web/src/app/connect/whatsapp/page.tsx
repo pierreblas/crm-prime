@@ -13,14 +13,18 @@ export const metadata = { title: "Conectar WhatsApp" };
 export default async function ConnectWhatsappPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ticket?: string; embed?: string; coexistence?: string }>;
+  searchParams: Promise<{ ticket?: string; embed?: string; coexistence?: string; available?: string }>;
 }) {
   const t = await getTranslator();
-  const { ticket, embed: embedParam, coexistence: coexParam } = await searchParams;
+  const { ticket, embed: embedParam, coexistence: coexParam, available } = await searchParams;
   const embed = embedParam === "1";
-  // Lo pone la API en la URL según el plan de la empresa; ella lo vuelve a
-  // comprobar al guardar, así que aquí solo decide qué ventana de Meta abrir.
+  // Lo pone la API en la URL según el plan de la empresa y lo que se eligió en
+  // el panel; ella lo vuelve a comprobar al guardar, así que aquí solo decide
+  // qué ventana de Meta abrir.
   const coexistence = coexParam !== "0";
+  // Registro normal por elección («un número nuevo»), con un plan que sí tiene
+  // la coexistencia: los textos mandan a la otra opción, no a cambiar de plan.
+  const chosenNew = !coexistence && available === "1";
 
   return (
     <main style={{ display: "grid", placeItems: "center", minHeight: "100vh", padding: embed ? 16 : 24 }}>
@@ -37,7 +41,11 @@ export default async function ConnectWhatsappPage({
             coexistence={coexistence}
             t={{
               title: t("connect.title"),
-              subtitle: coexistence ? t("connect.subtitle") : t("connect.subtitleApi"),
+              subtitle: coexistence
+                ? t("connect.subtitle")
+                : chosenNew
+                  ? t("connect.subtitleNew")
+                  : t("connect.subtitleApi"),
               loadingSdk: t("connect.loadingSdk"),
               continueWithMeta: t("connect.continueWithMeta"),
               waiting: t("connect.waiting"),
@@ -47,10 +55,12 @@ export default async function ConnectWhatsappPage({
               notCompleted: t("connect.notCompleted"),
               notApproved: t("connect.notApproved"),
               metaError: t("connect.metaError"),
-              numberInUse: t("connect.numberInUse").replace(
-                "{plan}",
-                planWithFeature("coexistence")?.name ?? "Inicial",
-              ),
+              numberInUse: chosenNew
+                ? t("connect.numberInUseSwitch")
+                : t("connect.numberInUse").replace(
+                    "{plan}",
+                    planWithFeature("coexistence")?.name ?? "Inicial",
+                  ),
               personalWhatsapp: t("connect.personalWhatsapp"),
               missingConfig: t("connect.missingConfig"),
               backHint: t("connect.backHint"),

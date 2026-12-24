@@ -1,17 +1,25 @@
 # Conectar WhatsApp
 
-Driony trabaja sobre la **WhatsApp Business Platform** de Meta (la "API de WhatsApp"). Hay dos maneras de conectar un número; la primera es la normal.
+Driony trabaja sobre la **WhatsApp Business Platform** de Meta (la "API de WhatsApp"). En **WhatsApp** (menú lateral) eliges qué número vas a conectar. Hay además una vía técnica, con tu propia app de Meta.
 
-## Con el botón «Conectar WhatsApp»
+## Elige qué número vas a conectar
 
-En **WhatsApp** (menú lateral) pulsa **Conectar WhatsApp**. Se abre la ventana oficial de Meta dentro de tu panel:
+| | El número que ya uso en mi celular | Un número nuevo, solo para Driony |
+|---|---|---|
+| Cómo se llama | Coexistencia | API |
+| Dónde se contesta | En la app WhatsApp Business del celular y en Driony | Solo en Driony |
+| Para quién | Ya atiendes clientes con ese número y quieres seguir usando el celular | Una línea para el equipo, que no dependa de un celular |
+| Qué necesitas | La app WhatsApp Business (no el WhatsApp normal) y el celular a la mano para escanear un QR | Un número que hoy no tenga WhatsApp y que pueda recibir un SMS o una llamada |
+| Plan (en la nube de Driony) | Desde Inicial | Todos |
+
+Cada opción tiene su botón. Al pulsarlo se abre la ventana oficial de Meta:
 
 1. Inicia sesión en Facebook con la cuenta que administra tu negocio.
 2. Elige (o crea) el **portafolio de negocio** y la **cuenta de WhatsApp Business**.
-3. Elige el número. Si ya lo usas en la app de **WhatsApp Business** del celular, activa la **Coexistencia**: escanea el QR con el celular (o pega el código que te muestre Meta) y **termina los pasos en el celular**: toca «Conectar» y luego «Confirmar» para compartir el historial. Deja la app abierta y no cierres la ventana de Meta: puede tardar unos minutos.
-4. La ventana se cierra sola y el número aparece en tu lista.
+3. Elige el número. Con **«El número que ya uso en mi celular»**, escanea el QR con el celular (o pega el código que te muestre Meta) y **termina los pasos en el celular**: toca «Conectar» y luego «Confirmar» para compartir el historial. Deja la app abierta y no cierres la ventana de Meta: puede tardar unos minutos. Con **«Un número nuevo, solo para Driony»**, Meta te envía un código por SMS o llamada para confirmarlo.
+4. La ventana se cierra sola y el número aparece en tu lista con su etiqueta: «Coexistencia · con celular» o «API · solo Driony».
 
-Si en la app del celular ves **«Finaliza la configuración en Driony»**, es que el celular quedó enlazado pero no terminaste esos pasos: tócalo y complétalos con la ventana de Meta todavía abierta. Si la ventana ya se cerró o caducó, en la app toca **«Toca para desconectar»** y vuelve a empezar desde **Conectar WhatsApp**.
+Si en la app del celular ves **«Finaliza la configuración en Driony»**, es que el celular quedó enlazado pero no terminaste esos pasos: tócalo y complétalos con la ventana de Meta todavía abierta. Si la ventana ya se cerró o caducó, en la app toca **«Toca para desconectar»** y vuelve a empezar desde **«El número que ya uso en mi celular»**.
 
 No hay que copiar tokens ni configurar webhooks: la plataforma se encarga.
 
@@ -29,10 +37,10 @@ Al conectar, Driony importa los contactos y el historial reciente del celular (M
 
 La Coexistencia **no la activa cada empresa por su cuenta**. Meta solo la habilita a través del registro integrado (*Embedded Signup*) de un **proveedor tecnológico aprobado** (Tech Provider o Solution Partner con acceso avanzado a la API de WhatsApp). Driony lo es. En la práctica:
 
-- Se activa únicamente con el botón **Conectar WhatsApp** de Driony.
+- Se activa únicamente con la opción **«El número que ya uso en mi celular»** de Driony.
 - **No** se consigue con un token pegado a mano ni con tu propia app de desarrollador: por esa vía el número queda en modo API (solo desde el CRM).
 - Si al terminar el registro de Meta el número no quedó también en la app del celular, Driony lo guarda en modo API y te lo muestra así, en vez de prometer una coexistencia que no existe.
-- En la nube de Driony está incluida **a partir del plan Inicial** ([Planes y límites](/docs/planes)). Con el plan Gratis, el mismo botón conecta el número en modo API.
+- En la nube de Driony está incluida **a partir del plan Inicial** ([Planes y límites](/docs/planes)). Con el plan Gratis puedes conectar un número nuevo, en modo API.
 
 ### Varios números
 
@@ -76,4 +84,5 @@ Meta comparte el número si le escribiste o te escribió en los últimos 30 día
 | El número aparece con **«Token caducado»** | Pegaste un token temporal (caduca en 24 h). Genera uno permanente de usuario del sistema y pulsa **Actualizar token**. |
 | Envías pero **no recibes** | Pulsa **Probar** en el número: el diagnóstico dice qué falla (token, número fuera de la API, cuenta sin suscribir a la app, webhook de la app sin URL o sin campos, o que Meta nunca ha enviado nada). En coexistencia la app de Meta necesita los campos `messages`, `smb_message_echoes`, `smb_app_state_sync` e `history`. Con app propia, además la URL y el verify token tienen que coincidir. |
 | Con la app propia, **la cuenta de WhatsApp no está suscrita** a tu app | Compruébalo con `GET /{waba-id}/subscribed_apps`; Driony lo hace al añadir el número, pero Meta a veces lo exige de nuevo. |
+| Meta dice que **el número ya está en uso** (#3441070) | Elegiste «Un número nuevo, solo para Driony» con un número que ya está en WhatsApp. Vuelve y elige «El número que ya uso en mi celular» (desde el plan Inicial), o usa un número que no tenga WhatsApp. |
 | Quiero **Coexistencia** con mi propia app o con un token a mano | No es posible: Meta solo la activa a través de un proveedor tecnológico aprobado (Embedded Signup). Con app propia el número trabaja en modo API. |
