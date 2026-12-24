@@ -13,6 +13,7 @@ import { AiSettingsService } from "./ai-settings.service";
 import { outputLimit } from "./providers/openai-llm.provider";
 import { AI_INCLUDED_MODEL, TRANSCRIBE_TOKENS_PER_SECOND, successorOfModel } from "@crm/shared";
 import { AiUsageService } from "./ai-usage.service";
+import { sameSaying } from "./dictation-check";
 
 /** Tipos de mensaje que la IA puede «leer» además del texto. */
 const MEDIA_TYPES = ["AUDIO", "IMAGE", "STICKER"] as const;
@@ -175,20 +176,39 @@ export class MediaUnderstandingService {
    * Cuenta como «Copiloto». Las palabras clave son los nombres propios de la
    * cuenta (compañeros, etapas, etiquetas, clientes recientes): ahí es donde un
    * dictado falla, y un nombre mal oído cambia a quién se le aplica el pedido.
+   *
+   * El audio se pasa a texto dos veces a la vez, tal cual y con esos nombres,
+   * y manda la primera: si tal cual no se oye nada, no se oyó nada; y lo de la
+   * segunda solo vale si dice lo mismo (ver `sameSaying`). Con un audio poco
+   * claro, los nombres hacían que el modelo «oyera» pedidos que nadie dijo. Por
+   * lo mismo no lleva pista de contexto: con una, los armaba enteros.
    */
   async transcribeForCopilot(
     file: ReadFile,
     keywords: string[],
   ): Promise<{ text: string } | { error: "no_ai" | "rejected" | "silent" }> {
-    if (!(await this.settings.resolveFor("openai")).apiKey) return { error: "no_ai" };
-    const text = await this.transcribe(file, null, {
-      feature: "admin_copilot",
-      prompt: "Alguien de un equipo de ventas le pide algo a su asistente del CRM: mover una oportunidad de etapa, asignar un chat, poner una etiqueta, dejar una nota o preguntar por sus clientes.",
-      keywords,
-    });
-    if (!text) return { error: "rejected" };
-    if (text === SILENT) return { error: "silent" };
-    return { text };
+    const creds = await this.settings.resolveFor("openai");
+    if (!creds.apiKey) return { error: "no_ai" };
+    const names = keywords.length > 0 && this.transcriber(creds).hints;
+    const [plain, named] = await Promise.all([
+      this.transcribe(file, null, { feature: "admin_copilot" }),
+      // Si esta falla, queda la otra: es la que decide.
+      names ? this.transcribe(file, null, { feature: "admin_copilot", keywords }).catch(() => null) : null,
+    ]);
+    if (!plain) return { error: "rejected" };
+    if (plain === SILENT) return { error: "silent" };
+    return { text: named && named !== SILENT && sameSaying(plain, named) ? named : plain };
+  }
+
+  /**
+   * Con qué modelo se pasa un audio a texto, y si acepta palabras clave. Una API
+   * compatible (Groq, etc.) suele exponer whisper. En OpenAI, gpt-transcribe:
+   * whisper-1 y los gpt-4o-*-transcribe se apagan el 26-02-2027 y este es su relevo
+   * para archivos (mismo punto de entrada; se cobra por minuto y no reporta tokens).
+   */
+  private transcriber(creds: { baseUrl?: string | null }): { model: string; hints: boolean } {
+    const model = env("AI_TRANSCRIBE_MODEL") ?? (creds.baseUrl ? "whisper-1" : "gpt-transcribe");
+    return { model, hints: /^gpt-transcribe/i.test(model) };
   }
 
   // ── Audio → texto (OpenAI) ──────────────────────────────────
@@ -203,11 +223,7 @@ export class MediaUnderstandingService {
       return "";
     }
     const base = (creds.baseUrl ?? "https://api.openai.com/v1").replace(/\/+$/, "");
-    // Una API compatible (Groq, etc.) suele exponer whisper. En OpenAI, gpt-transcribe:
-    // whisper-1 y los gpt-4o-*-transcribe se apagan el 26-02-2027 y este es su relevo
-    // para archivos (mismo punto de entrada; se cobra por minuto y no reporta tokens).
-    const model = env("AI_TRANSCRIBE_MODEL") ?? (creds.baseUrl ? "whisper-1" : "gpt-transcribe");
-    const hints = /^gpt-transcribe/i.test(model);
+    const { model, hints } = this.transcriber(creds);
     const mime = mimeOf(file.mimeType);
     const form = new FormData();
     form.append("file", new Blob([new Uint8Array(file.buffer)], { type: mime }), fileNameFor(mime));

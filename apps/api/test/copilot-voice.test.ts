@@ -19,6 +19,7 @@ import { CopilotSalesTools } from "../src/modules/ai/copilot-sales.tools";
 import { sameSpeech, speechOf, wavOf } from "../src/modules/ai/copilot-speech";
 import type { CopilotViewer } from "../src/modules/ai/copilot-viewer";
 import { CopilotVoiceService } from "../src/modules/ai/copilot-voice.service";
+import { sameSaying } from "../src/modules/ai/dictation-check";
 import { MediaUnderstandingService } from "../src/modules/ai/media-understanding.service";
 import { PermissionsService } from "../src/modules/permissions/permissions.service";
 
@@ -207,29 +208,119 @@ test("un audio en silencio, uno ilegible o la IA sin configurar se dicen con pal
   await assert.rejects(broken.transcribe(file, ADMIN), /Inténtalo de nuevo o escríbelo/);
 });
 
-test("pasar a texto usa el modelo que no se retira, con las palabras clave, y cuenta como Copiloto", async () => {
+const HEARD = { buffer: Buffer.from("audio"), mimeType: "audio/webm;codecs=opus", size: 5, fileName: "a.webm" };
+/** OpenAI de mentira para el dictado: contesta una cosa al audio tal cual y otra al que lleva los nombres de la cuenta. */
+function dictation(plain: string | number, named: string | number | Error = plain) {
+  const real = globalThis.fetch;
+  const sent: { url: string; form: FormData }[] = [];
+  globalThis.fetch = (async (u: any, init: any) => {
+    const form = init.body as FormData;
+    sent.push({ url: String(u), form });
+    const answer = form.getAll("keywords[]").length ? named : plain;
+    if (answer instanceof Error) throw answer;
+    if (typeof answer === "number") return new Response("fallo", { status: answer });
+    return new Response(JSON.stringify({ text: answer, languages: answer.trim() ? [{ code: "es" }] : [], usage: { type: "duration", seconds: 5 } }), { status: 200 });
+  }) as any;
+  return { sent, restore: () => void (globalThis.fetch = real) };
+}
+
+test("pasar a texto usa el modelo que no se retira, sin pista, y cuenta como Copiloto las dos pasadas", async () => {
   const { usage, events } = usageSpy();
   const media = new MediaUnderstandingService(db().prisma, openai(), usage, {} as any, { emit: () => true } as any);
-  const real = globalThis.fetch;
-  let sent: FormData | null = null;
-  let url = "";
-  globalThis.fetch = (async (u: any, init: any) => {
-    url = String(u);
-    sent = init.body as FormData;
-    return new Response(JSON.stringify({ text: " Mueve a Carlos Prueba ", languages: [{ code: "es" }], usage: { type: "duration", seconds: 5 } }), { status: 200 });
-  }) as any;
+  const ai = dictation(" Mueve a Carlos prueba ", " Mueve a Carlos Prueba ");
   try {
-    const out = await media.transcribeForCopilot({ buffer: Buffer.from("audio"), mimeType: "audio/webm;codecs=opus", size: 5, fileName: "a.webm" }, ["Carlos Prueba", "Propuesta\nenviada"]);
-    assert.deepEqual(out, { text: "Mueve a Carlos Prueba" });
+    const out = await media.transcribeForCopilot(HEARD, ["Carlos Prueba", "Propuesta\nenviada"]);
+    assert.deepEqual(out, { text: "Mueve a Carlos Prueba" }, "los nombres de la cuenta corrigen cómo se escribe lo que se dijo");
   } finally {
-    globalThis.fetch = real;
+    ai.restore();
   }
-  assert.match(url, /\/audio\/transcriptions$/);
-  assert.equal(sent!.get("model"), "gpt-transcribe");
-  assert.deepEqual(sent!.getAll("keywords[]"), ["Carlos Prueba", "Propuesta enviada"]);
-  assert.equal(events[0].feature, "admin_copilot");
-  assert.equal(events[0].model, "gpt-transcribe");
-  assert.equal(events[0].inputTokens, 100, "5 segundos a 20 tokens por segundo");
+  assert.equal(ai.sent.length, 2, "una vez tal cual y otra con los nombres, a la vez");
+  const named = ai.sent.filter((r) => r.form.getAll("keywords[]").length);
+  assert.equal(named.length, 1);
+  assert.deepEqual(named[0].form.getAll("keywords[]"), ["Carlos Prueba", "Propuesta enviada"]);
+  for (const r of ai.sent) {
+    assert.match(r.url, /\/audio\/transcriptions$/);
+    assert.equal(r.form.get("model"), "gpt-transcribe");
+    assert.equal(r.form.get("prompt"), null, "sin pista: con una, el modelo arma pedidos que nadie dijo");
+  }
+  assert.equal(events.length, 2, "las dos pasadas se pagan, las dos se cuentan");
+  for (const e of events) {
+    assert.equal(e.feature, "admin_copilot");
+    assert.equal(e.model, "gpt-transcribe");
+    assert.equal(e.inputTokens, 100, "5 segundos a 20 tokens por segundo");
+  }
+});
+
+test("los nombres de la cuenta no ponen palabras en boca de nadie", async () => {
+  const KEYS = ["Paula Dueña", "Carlos Prueba", "Carlos Medina", "Propuesta enviada", "Ganado"];
+  const hear = async (plain: string | number, named: string | number | Error, keys = KEYS) => {
+    const media = new MediaUnderstandingService(db().prisma, openai(), usageSpy().usage, {} as any, { emit: () => true } as any);
+    const ai = dictation(plain, named);
+    try {
+      return { out: await media.transcribeForCopilot(HEARD, keys), calls: ai.sent.length };
+    } finally {
+      ai.restore();
+    }
+  };
+  // Lo que pasó con un audio de fondo de verdad (23-12-2026): sin nombres no se oía nada;
+  // con nombres volvía «Paula Dueña.» o un pedido entero armado con ellos.
+  assert.deepEqual((await hear("", "Paula Dueña.")).out, { error: "silent" });
+  assert.deepEqual((await hear("", "Paula, mueve la oportunidad de Carlos Prueba a la etapa Propuesta enviada.")).out, { error: "silent" });
+  // Se oyó otra cosa: vale lo que se oyó.
+  assert.deepEqual((await hear("Leño que está muy bien.", "Paula Dueña.")).out, { text: "Leño que está muy bien." });
+  assert.deepEqual((await hear("Leño que está muy bien.", "Paula, mueve esta oportunidad a Propuesta enviada.")).out, { text: "Leño que está muy bien." });
+  // Dijo «Carlos» y hay dos: el apellido no lo pone el dictado, lo pregunta el Copiloto.
+  assert.deepEqual((await hear("Mueve a Carlos a ganado.", "Mueve a Carlos Prueba a Ganado.")).out, { text: "Mueve a Carlos a ganado." });
+  // Lo que sí hacen los nombres: escribir bien lo que se dijo.
+  assert.deepEqual((await hear("Mueve a Carlos ha ganado.", "Mueve a Carlos a Ganado.")).out, { text: "Mueve a Carlos a Ganado." });
+  assert.deepEqual((await hear("Pásale el chat a Yon Mamani.", "Pásale el chat a Jhon Mamani.")).out, { text: "Pásale el chat a Jhon Mamani." });
+  // Si la pasada con nombres falla o vuelve vacía, queda la otra.
+  assert.deepEqual((await hear("¿Qué tengo parado?", 500)).out, { text: "¿Qué tengo parado?" });
+  assert.deepEqual((await hear("¿Qué tengo parado?", new Error("red"))).out, { text: "¿Qué tengo parado?" });
+  assert.deepEqual((await hear("¿Qué tengo parado?", "")).out, { text: "¿Qué tengo parado?" });
+  // Sin nombres que pasar, una sola pasada.
+  assert.deepEqual(await hear("Hola.", "no se pide", []), { out: { text: "Hola." }, calls: 1 });
+  // Un audio que el proveedor rechaza sigue saliendo como rechazado, diga lo que diga la otra pasada.
+  assert.deepEqual((await hear(400, "Paula Dueña.")).out, { error: "rejected" });
+});
+
+test("con una API compatible, que no acepta nombres, el dictado se pide una sola vez y sin pista", async () => {
+  const media = new MediaUnderstandingService(db().prisma, openai({ baseUrl: "https://api.groq.com/openai/v1" }), usageSpy().usage, {} as any, { emit: () => true } as any);
+  const ai = dictation("Mueve a Carlos Prueba.");
+  try {
+    assert.deepEqual(await media.transcribeForCopilot(HEARD, ["Carlos Prueba"]), { text: "Mueve a Carlos Prueba." });
+  } finally {
+    ai.restore();
+  }
+  assert.equal(ai.sent.length, 1);
+  assert.equal(ai.sent[0].form.get("model"), "whisper-1");
+  assert.equal(ai.sent[0].form.get("prompt"), null);
+  assert.deepEqual(ai.sent[0].form.getAll("keywords[]"), []);
+});
+
+test("dos dictados dicen lo mismo si uno solo escribe mejor las palabras del otro", () => {
+  const same: [string, string][] = [
+    ["Mueve a Carlos ha ganado.", "Mueve a Carlos a Ganado."],
+    ["mueve a jessenia quispe a propuesta enviada", "Mueve a Yessenia Quispe a Propuesta enviada."],
+    ["Pásale el chat a Yon Mamani", "Pásale el chat a Jhon Mamani."],
+    ["ponle la etiqueta bip", "Ponle la etiqueta VIP."],
+    ["propuesta en viada", "Propuesta enviada"],
+    ["Carlos.", "Carlos"],
+    ["Sí", "sí."],
+  ];
+  for (const [plain, named] of same) assert.ok(sameSaying(plain, named), `${plain} = ${named}`);
+  const different: [string, string][] = [
+    ["", "Paula Dueña."],
+    ["Mueve a Carlos a ganado.", ""],
+    ["Leño que está muy bien.", "Paula Dueña."],
+    ["Leño que está muy bien.", "Paula, mueve la oportunidad de Carlos Prueba a la etapa Propuesta enviada y ponle la etiqueta Nuevo."],
+    ["Carlos.", "Carlos Prueba."],
+    ["Mueve a Carlos a ganado.", "Mueve a Carlos Prueba a Ganado."],
+    ["Mueve la oportunidad de Carlos a la etapa Ganado y ponle la etiqueta VIP.", "Mueve la oportunidad de Carlos Medina a la etapa Ganado y ponle la etiqueta VIP."],
+    ["Ponle la etiqueta.", "Ponle la etiqueta VIP."],
+    ["Mueve a Carlos Prueba a Propuesta enviada y asígnaselo a Ana Soto.", "Carlos Prueba."],
+  ];
+  for (const [plain, named] of different) assert.ok(!sameSaying(plain, named), `${plain} ≠ ${named}`);
 });
 
 // ── En la conversación ─────────────────────────────────────────
