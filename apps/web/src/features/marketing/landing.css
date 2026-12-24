@@ -2036,8 +2036,9 @@
 .lp-js .lp-ad-hero .lp-anim {
   animation: lp-rise 0.7s var(--ease) backwards;
 }
-/* El hero se mueve: la estrella entra girando y luego respira; el chat se escribe solo una vez.
-   Lo que queda al final (o sin animación) es la pregunta, la respuesta y la estrella quieta. */
+/* El hero se mueve: la estrella entra girando y luego respira; el chat se escribe solo y turna tres
+   casos (AdHeroChat, más abajo con «Lo que se mueve en /empieza»). Sin animación quedan la pregunta,
+   la respuesta y la estrella quieta. */
 .lp-js .lp-ad-hero__star {
   animation:
     lp-star-in 1s var(--ease) 0.25s backwards,
@@ -2183,14 +2184,15 @@
     padding: 10px 14px 12px;
     font-size: 14px;
   }
+  /* Más abajo que en escritorio: la pregunta no tapa la cara y la respuesta cuelga del borde de la foto. */
   .lp-ad-bubble--ask {
     left: -10%;
-    top: 36%;
+    top: 47%;
   }
   .lp-ad-bubble--say,
   .lp-ad-bubble--typing {
     left: 18%;
-    top: 74%;
+    top: 81%;
   }
 }
 @media (max-width: 640px) {
@@ -2208,13 +2210,11 @@
   padding: 0;
   list-style: none;
 }
-.lp-ad-stages li {
-  padding-top: 18px;
-  border-top: 2px solid var(--accent);
-}
 .lp-ad-stages__step {
   display: block;
   margin-bottom: 10px;
+  padding-top: 18px;
+  border-top: 2px solid var(--accent);
   color: var(--accent);
   font: 600 14px/1 var(--font-sans);
 }
@@ -4615,7 +4615,7 @@
 
 /* ── /anuncios: los recursos (24-12-2026, «puro texto… diseña recursos con Magnific: imágenes, iconos,
    móvil»). Las fotos de los anuncios, la del equipo y los siete iconos en 3D se hicieron en Magnific
-   (proyecto «Driony · Landing», carpeta «Página de anuncios») y viven en /landing/anuncios. El celular
+   (proyecto «Driony · Landing», carpeta «Recursos de las landings») y viven en /landing/anuncios y /landing/iconos. El celular
    y la tarjeta del anuncio se dibujan aquí, con la foto adentro, para que el texto salga nítido. ── */
 .lp-art3d {
   display: block;
@@ -5772,4 +5772,62 @@
 }
 .lp-js .lp-step:nth-child(4) .lp-art3d {
   animation-delay: -1.2s;
+}
+
+/* ── Lo que se mueve en /empieza (24-12-2026: «y el /empieza también mejóralo», después de la portada).
+   El chat del hero turna tres casos; bajo el hero pasa la cinta de la portada; cada etapa lleva su
+   icono en 3D; la conversación con Claude se escribe sola al llegar a la vista; y la implementación
+   lleva el apretón de manos. Mismas reglas que la portada: CSS, data-live y quieto sin movimiento. ── */
+/* El chat del hero: una escena por caso, encima de la foto. */
+.lp-ad-chat {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.lp-js .lp-ad-chat {
+  animation: lp-hh-scene 7.6s linear both;
+}
+/* Las etapas: el icono encima del filete, flotando apenas. */
+.lp-ad-stages .lp-art3d {
+  width: clamp(84px, 8.4vw, 116px);
+  margin-bottom: 14px;
+}
+.lp-js .lp-ad-stages .lp-art3d,
+.lp-js .lp-ad-impl__head .lp-art3d {
+  animation: lp-float 6.5s ease-in-out infinite;
+}
+.lp-js .lp-ad-stages li:nth-child(2) .lp-art3d {
+  animation-delay: -2.2s;
+}
+.lp-js .lp-ad-stages li:nth-child(3) .lp-art3d {
+  animation-delay: -4.1s;
+}
+.lp-js .lp-ad-stages li:nth-child(4) .lp-art3d {
+  animation-delay: -1.2s;
+}
+@media (max-width: 560px) {
+  .lp-ad-stages li {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    column-gap: 16px;
+    align-items: start;
+  }
+  .lp-ad-stages .lp-art3d {
+    grid-row: span 3;
+    width: 76px;
+    margin: 6px 0 0;
+  }
+}
+/* Pregúntale a Claude: cada pregunta y su respuesta entran por turno; en pausa hasta que se ven. */
+.lp-js .lp-ad-qa__q {
+  animation: lp-pop 0.5s var(--ease) calc(0.5s + var(--i, 0) * 1.7s) backwards;
+}
+.lp-js .lp-ad-qa__a {
+  animation: lp-pop 0.5s var(--ease) calc(1.25s + var(--i, 0) * 1.7s) backwards;
+}
+/* La implementación: el apretón de manos encima del titular. */
+.lp-ad-impl__head .lp-art3d {
+  width: clamp(88px, 9vw, 120px);
+  margin-bottom: 12px;
 }

@@ -324,6 +324,14 @@ pieza lleva `data-live` y solo corre mientras se ve (`live.ts`); el celular del 
 de caso fuera de pantalla. Sin JS o con «reducir movimiento» queda quieta en su estado completo.
 Las piezas son adorno para lectores de pantalla (`aria-hidden`): lo que dicen está escrito al lado.
 
+### Lo que se mueve en `/empieza`
+Mismo día y mismas reglas («y el /empieza también mejóralo»). El chat del hero, encima de la foto,
+turna tres leads de empresa en lugar de escribirse una sola vez (`AdHeroChat.tsx`); en el celular
+los globos bajan para no tapar la cara. Bajo el hero pasa la misma cinta de la portada. Las cuatro
+etapas (Capta, Atiende, Automatiza, Mide) llevan su icono en 3D encima del filete lima. La
+conversación con Claude se escribe sola, pregunta y respuesta por turno, cuando llega a la vista
+(espera en pausa mientras no se ve). La implementación lleva el apretón de manos sobre su titular.
+
 ### Soluciones
 Una pestaña por problema, nombrada por lo que resuelve («Responde al instante», «Cada venta a la
 vista»), cada una con su escena del panel: las mismas de `/empieza` (`AdFeatureTabs.tsx`), con
@@ -383,14 +391,14 @@ formulario de `/empieza`). Solo promete lo que el producto hace hoy con anuncios
 Google ni TikTok, ni crear campañas, ni gasto o retorno, ni cifras de clientes.
 
 **Sus recursos** (`public/landing/anuncios`, hechos en Magnific el 24-12-2026, proyecto «Driony ·
-Landing», carpeta «Página de anuncios»):
+Landing», carpeta «Recursos de las landings», con una subcarpeta por tipo):
 - **Fotos de anuncios** (`anuncio-*.webp` y su `-mini`): cuatro proyectos inmobiliarios de
   demostración. Van donde el producto enseña la foto del anuncio: la tarjeta del hero, la tabla
   «Ventas por anuncio», la tarjeta del chat y la comparación de la frase. Sin marca de Driony
   encima: son el anuncio de un cliente.
 - **Iconos en 3D** (`public/landing/iconos`, con transparencia, componente `Art3d`; los comparte
-  la portada): megáfono, diana, globo con la estrella, enchufe, celular, embudo, gráfico, robot y
-  apretón de manos. Arcilla mate, en niebla y petróleo, con **una sola pieza en
+  la portada): megáfono, diana, globo con la estrella, enchufe, celular, embudo, gráfico, robot,
+  apretón de manos y flujo. Arcilla mate, en niebla y petróleo, con **una sola pieza en
   lima** cada uno; sirven sobre petróleo y sobre blanco. Uno por respuesta y uno por paso, al lado
   del número gigante: acompañan al texto, no lo reemplazan, y no se repiten en la página. Un icono
   nuevo se pide con el megáfono como referencia de estilo, para que sea de la misma familia.

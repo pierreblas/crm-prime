@@ -1,12 +1,16 @@
+import type React from "react";
 import Link from "next/link";
 import { CUSTOM_PLAN, PLANS, TRIAL_DAYS } from "@crm/shared";
 import { MARK_STAR, Wordmark } from "@/components/BrandMark";
 import "./landing.css";
 import { AdFeatureTabs } from "./AdFeatureTabs";
+import { AdHeroChat } from "./AdHeroChat";
 import { AdRequestForm } from "./AdRequestForm";
 import { AdReveal } from "./AdReveal";
+import { Art3d, type Art3dName } from "./Art3d";
 import { Arrow, Check, Minus } from "./chrome";
 import { FAQ } from "./faq";
+import { AskMarquee } from "./HomeMotion";
 import { MetaPixel } from "./MetaPixel";
 import { ReferralRibbon } from "./ReferralRibbon";
 
@@ -25,29 +29,33 @@ const TASKS = [
   ["Acordarse de escribir al que no respondió", "Si pasan días sin respuesta, el agente lo retoma solo"],
 ] as const;
 
-/** Lo que hace Driony, de punta a punta (lo que ya existe; nada «pronto»). */
-const STAGES = [
+/** Lo que hace Driony, de punta a punta (lo que ya existe; nada «pronto»), cada etapa con su icono. */
+const STAGES: { icon: Art3dName; step: string; title: string; text: string }[] = [
   {
+    icon: "megafono",
     step: "Capta",
     title: "Cada lead, con su origen",
     text: "WhatsApp, Instagram y Messenger en una sola bandeja. Si llegó por un anuncio de Click to WhatsApp, Driony sabe de cuál.",
   },
   {
+    icon: "robot",
     step: "Atiende",
     title: "Agentes de IA con tus datos",
     text: "Responden con tu catálogo, tus precios y tus respuestas. Lo que no saben no lo inventan: le pasan el chat a una persona.",
   },
   {
+    icon: "flujo",
     step: "Automatiza",
     title: "Asignación, flujos y seguimientos",
     text: "Reparte los leads entre tus vendedores, arma flujos arrastrando bloques y vuelve a escribir a tus clientes con plantillas aprobadas por Meta.",
   },
   {
+    icon: "grafico",
     step: "Mide",
     title: "Tu embudo y tus anuncios",
     text: "Ves en qué etapa va cada venta y quién la lleva. Y Meta se entera de quién compró, para que tus campañas busquen gente que compra.",
   },
-] as const;
+];
 
 /**
  * Preguntas a Claude conectado a Driony (el MCP: lee y redacta, nunca envía). Las respuestas son las que dio
@@ -79,15 +87,6 @@ const FAQ_HERE = [
   "¿Me cobran por conversación, por mensaje o por contacto?",
   "¿Mis anuncios de Meta se enteran de las ventas?",
 ];
-
-/** La estrella de la IA del logo, chica, para el globo con el que responde el agente. */
-function Spark() {
-  return (
-    <svg viewBox="127.5 372.9 46.5 46.5" width="18" height="18" aria-hidden="true">
-      <path d={MARK_STAR} fill="currentColor" />
-    </svg>
-  );
-}
 
 const priceOf = (usd: number | null) => (usd === null ? "A consultar" : `USD ${usd} al mes`);
 
@@ -143,9 +142,9 @@ export function AdLanding() {
             </ul>
           </div>
           {/* Una persona real y, saliendo por la esquina de su foto, la estrella de la IA de Driony en grande.
-              La estrella entra girando y luego respira; el chat se escribe solo: pregunta, «escribiendo…», respuesta. */}
+              La estrella entra girando y luego respira; el chat se escribe solo y turna tres casos (AdHeroChat). */}
           <div className="lp-ad-hero__art">
-            <figure className="lp-ad-hero__frame lp-anim" style={{ animationDelay: "0.12s" }}>
+            <figure className="lp-ad-hero__frame lp-anim" style={{ animationDelay: "0.12s" }} data-live="">
               <img
                 className="lp-ad-hero__photo"
                 src="/landing/empieza/ejecutiva.webp"
@@ -158,24 +157,13 @@ export function AdLanding() {
               <svg className="lp-ad-hero__star" viewBox="127.5 372.9 46.5 46.5" aria-hidden="true">
                 <path d={MARK_STAR} fill="currentColor" />
               </svg>
-              <p className="lp-ad-bubble lp-ad-bubble--ask">
-                <time>11:42 p. m.</time>Hola, vi su anuncio. Somos 40 personas, ¿tienen plan para empresas?
-              </p>
-              <p className="lp-ad-bubble lp-ad-bubble--typing" aria-hidden="true">
-                <Spark />
-                <span className="lp-ad-dots">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              </p>
-              <p className="lp-ad-bubble lp-ad-bubble--say">
-                <Spark />
-                <span>¡Sí! Te paso las opciones. ¿Te agendo una llamada con Carla mañana a las 10?</span>
-              </p>
+              <AdHeroChat />
             </figure>
           </div>
         </section>
+
+        {/* ── Lo que escriben los clientes, sin parar: la misma cinta de la portada ── */}
+        <AskMarquee />
 
         {/* ── Lo que hace Driony, en pestañas que se animan solas (como NetHunt), y las cuatro etapas ── */}
         <section className="lp-section lp-band" id="funciones">
@@ -186,9 +174,10 @@ export function AdLanding() {
             <div className="lp-reveal">
               <AdFeatureTabs />
             </div>
-            <ol className="lp-ad-stages lp-reveal">
+            <ol className="lp-ad-stages lp-reveal" data-live="">
               {STAGES.map((s) => (
                 <li key={s.step}>
+                  <Art3d name={s.icon} />
                   <span className="lp-ad-stages__step">{s.step}</span>
                   <h3>{s.title}</h3>
                   <p>{s.text}</p>
@@ -250,9 +239,10 @@ export function AdLanding() {
               </p>
               <p className="lp-ad-small">Desde el plan Pro. Ejemplo real con una inmobiliaria de prueba.</p>
             </div>
-            <ol className="lp-ad-qa lp-reveal" aria-label="Preguntas de ejemplo y lo que respondió Claude">
-              {ASK_CLAUDE.map(([q, a]) => (
-                <li key={q}>
+            {/* La conversación se escribe sola cuando llega a la vista: pregunta, respuesta, pregunta… */}
+            <ol className="lp-ad-qa lp-reveal" aria-label="Preguntas de ejemplo y lo que respondió Claude" data-live="">
+              {ASK_CLAUDE.map(([q, a], i) => (
+                <li key={q} style={{ "--i": i } as React.CSSProperties}>
                   <p className="lp-ad-qa__q">{q}</p>
                   <p className="lp-ad-qa__a">
                     <b>Claude</b>
@@ -293,7 +283,8 @@ export function AdLanding() {
         <section className="lp-section lp-band" id="implementacion">
           <div className="lp-wrap lp-ad-impl">
             <div className="lp-ad-impl__copy lp-reveal">
-              <div className="lp-head">
+              <div className="lp-head lp-ad-impl__head" data-live="">
+                <Art3d name="apreton" />
                 <h2>¿Prefieres que lo implementemos con tu equipo?</h2>
                 <p className="lp-lede">Lo armamos contigo y te lo entregamos funcionando. Te cotizamos según tu operación.</p>
               </div>
