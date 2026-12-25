@@ -99,6 +99,16 @@ const adSalesCounts = z.object({
   won: z.number(),
   /** Valor ganado en la moneda principal. */
   wonValue: z.number(),
+  /** Sin venta todavía y con una oportunidad abierta (ni ganada ni perdida). */
+  open: z.number(),
+  /** Valor de esas oportunidades abiertas, en la moneda principal. */
+  openValue: z.number(),
+  /** Sin venta ni oportunidad abierta, y con alguna perdida. */
+  lost: z.number(),
+  /** Valor medio de una venta (solo las que tienen valor), en la moneda principal. Null si no hay. */
+  avgTicket: z.number().nullable(),
+  /** Mediana de días entre que escribió por el anuncio y la venta. Null sin ventas. */
+  daysToWin: z.number().nullable(),
 });
 export type AdSalesCounts = z.infer<typeof adSalesCounts>;
 

@@ -70,6 +70,31 @@ En la ficha del contacto distinguimos dos cosas:
 
 Con la API `stats/*` puedes cruzar fuente, embudo y vendedor en tu propio panel.
 
+### Ventas por anuncio, en el Panel
+
+El **Panel** tiene una tarjeta **Ventas por anuncio**: de los clientes que escribieron desde un anuncio de Meta en el periodo (WhatsApp, Instagram o Messenger), qué pasó después con ellos. Cada cliente cuenta una vez, para el último anuncio por el que escribió, y solo cuentan las oportunidades de después de ese clic.
+
+Arriba salen tres respuestas: **el que más vende**, **el que mejor convierte** (entre los que tienen al menos 3 chats) y **el que trae chats sin ventas** (con al menos 5 chats). Debajo, la tabla, con estas variables por anuncio:
+
+| Variable | Qué cuenta |
+|---|---|
+| Chats | Clientes que escribieron desde el anuncio |
+| Potenciales | Llegaron a una etapa «potencial» o compraron |
+| Ventas | Clientes que compraron |
+| Compran | Ventas de cada 100 chats |
+| Vendido | Valor de las ventas ganadas |
+| Venta media | Valor medio de una venta (solo las que tienen valor) |
+| Por cerrar | Valor de las oportunidades abiertas de quienes aún no compran |
+| En curso | Aún no compran y tienen una oportunidad abierta |
+| Perdidos | No compraron y su oportunidad se perdió |
+| Días a la venta | Mediana de días desde que escribió hasta que compró |
+
+Pulsa el título de una columna (o **Ordenar por**) para ordenar los anuncios por esa variable, y **Columnas** para elegir cuáles ver; la tabla se queda como la dejaste. La fila **Sin anuncio** compara con quienes empezaron a escribir sin venir de un anuncio.
+
+Driony no conoce lo que gastaste en cada anuncio: para el costo por venta, cruza estas cifras con el gasto que ves en Meta.
+
+Con **Organizar**, arriba a la derecha del Panel, cada persona mueve los bloques antes o después y oculta los que no usa. Se guarda en su navegador.
+
 ## Conversiones de anuncios
 
 Driony devuelve a Meta las etapas del embudo de los chats que vinieron de un anuncio click-to-WhatsApp (Conversions API for Business Messaging), con el `ctwa_clid` del clic, para que las campañas optimicen hacia clientes de verdad y no solo hacia clics. También las de los leads de formularios, que se conectan aparte (más abajo).

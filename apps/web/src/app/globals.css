@@ -4591,6 +4591,28 @@ code {
 .dash__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
 .dash__card { padding: 16px 18px; border-radius: var(--r-lg); border: 1px solid var(--border); background: var(--panel); box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dash__cardhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+/* Cada bloque del Panel en su caja: los anchos ocupan la fila, los demás la comparten.
+   Al organizar, cada uno lleva encima su barra (antes, después, ocultar). */
+.dash__block { display: flex; flex-direction: column; min-width: 0; }
+.dash__block > .dash__card { flex: 1; }
+.dash__block--wide { grid-column: 1 / -1; }
+.dash__blockbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
+  padding: 4px 6px 4px 14px; border: 1px dashed var(--border-strong); border-bottom: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0; background: var(--surface); font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.dash__blockbar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash__blockbar > div { display: flex; align-items: center; gap: 4px; flex: none; }
+.dash__blockbar .btn-icon { width: 32px; height: 32px; }
+.dash.is-editing .dash__block > .dash__card { border-top-left-radius: 0; border-top-right-radius: 0; }
+.dash__editnote { margin: 0; font-size: 13px; color: var(--muted); }
+.dash__hidden {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px;
+  border: 1px dashed var(--border-strong); border-radius: var(--r-md); font-size: 13px; color: var(--muted);
+}
+.dash__hiddennote { margin: 0; font-size: 12.5px; color: var(--muted); }
+.dash__hiddennote button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.dash__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dash__title h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 15px; }
 .dash__title h2 svg { color: var(--accent-text); }
 .dash__title span { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
@@ -4670,7 +4692,7 @@ code {
 /* Ventas por anuncio (Panel) */
 .ad-sales__title h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; }
 .ad-sales__title p { margin: 4px 0 0; font-size: 12.5px; color: var(--muted); }
-.ad-sales__totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.ad-sales__totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .ad-sales__total { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); background: var(--surface-2); min-width: 0; }
 .ad-sales__total span { font-size: 12px; color: var(--muted); }
 .ad-sales__total strong { font-family: var(--font-display); font-size: 22px; font-variant-numeric: tabular-nums; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4680,11 +4702,40 @@ code {
 .ad-sales__meta.is-off { border-color: color-mix(in srgb, var(--warning) 45%, transparent); background: color-mix(in srgb, var(--warning) 8%, transparent); }
 .ad-sales__meta.is-off > svg { color: var(--warning); }
 .ad-sales__meta a { color: var(--accent-edge); font-weight: 600; }
-.ad-sales__table { display: flex; flex-direction: column; }
-.ad-sales__row { display: grid; grid-template-columns: minmax(0, 2.6fr) repeat(5, minmax(64px, 0.8fr)); align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--border); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+/* Las tres respuestas: qué anuncio y por qué. El icono lleva el estado; el texto, tinta de texto. */
+.ad-sales__answers { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.ad-sales__answers li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
+.ad-sales__answers li > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ad-sales__answer-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--positive-soft); color: var(--positive); }
+.ad-sales__answer-icon.is-warn { background: var(--warning-soft); color: var(--warning); }
+.ad-sales__answer-title { font-size: 12px; color: var(--muted); }
+.ad-sales__answers strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ad-sales__answer-detail { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Ordenar y elegir columnas */
+.ad-sales__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ad-sales__sort { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.ad-sales__sort select { width: auto; }
+.ad-sales__colsbtn { margin-left: auto; }
+.ad-sales__cols { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); font-size: 13px; min-width: 0; }
+.ad-sales__cols legend { padding: 0 6px; font-size: 12px; color: var(--muted); }
+.ad-sales__cols label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.ad-sales__cols input { accent-color: var(--accent); }
+.ad-sales__cols .btn { margin-left: auto; }
+/* Con muchas columnas la tabla se desliza de lado dentro de su tarjeta; la página no. */
+.ad-sales__scroll { overflow-x: auto; }
+.ad-sales__table { display: flex; flex-direction: column; min-width: calc(210px + var(--ad-cols, 5) * 86px); }
+.ad-sales__row { display: grid; grid-template-columns: minmax(200px, 2.4fr) repeat(var(--ad-cols, 5), minmax(72px, 0.8fr)); align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--border); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .ad-sales__row > span:not(.ad-sales__ad) { text-align: right; }
 .ad-sales__row--head { border-top: 0; padding-block: 4px; font-size: 11.5px; color: var(--muted); }
 .ad-sales__row--head > span:first-child { text-align: left; }
+.ad-sales__th { display: inline-flex; align-items: center; gap: 3px; padding: 4px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.ad-sales__th:hover { color: var(--text); }
+.ad-sales__th:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; border-radius: var(--r-sm); }
+.ad-sales__row--head [aria-sort]:not([aria-sort="none"]) .ad-sales__th { color: var(--text); font-weight: 700; }
+/* La columna por la que se ordena: el número en tinta fuerte y, debajo, su parte frente a la mayor. */
+.ad-sales__row > span.is-sorted { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; color: var(--text); font-weight: 600; }
+.ad-sales__row--organic > span.is-sorted { color: inherit; font-weight: inherit; }
+.ad-sales__bar { display: block; width: calc(var(--share) * 100%); min-width: 3px; height: 3px; border-radius: var(--r-pill); background: var(--chart-1); }
 .ad-sales__row--organic { color: var(--muted); border-top-style: dashed; }
 .ad-sales__row.is-best .ad-sales__rate { color: var(--positive); font-weight: 700; }
 .ad-sales__ad { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -4699,6 +4750,9 @@ code {
 @media (max-width: 720px) {
   .ad-sales__totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ad-sales__row--head { display: none; }
+  .ad-sales__table { min-width: 0; }
+  .ad-sales__colsbtn { margin-left: 0; }
+  .ad-sales__row > span.is-sorted { align-items: flex-start; }
   .ad-sales__row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding: 12px 2px; }
   .ad-sales__row > .ad-sales__ad { grid-column: 1 / -1; }
   .ad-sales__row > span:not(.ad-sales__ad) { display: flex; flex-direction: column; min-width: 0; text-align: left; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

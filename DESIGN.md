@@ -252,6 +252,16 @@ En «De dónde vienen los leads», cada fuente lleva su símbolo en un círculo 
 la marca del canal si es automática, una etiqueta con el color que eligió la empresa si la creó
 ella, y una raya si el contacto no tiene fuente. El nombre siempre va escrito al lado.
 
+### Ventas por anuncio y «Organizar» (Panel)
+La tarjeta «Ventas por anuncio» responde antes de enseñar la tabla: tres fichas planas (el que más
+vende, el que mejor convierte, chats sin ventas) con el estado en el icono (verde o ámbar) y el texto
+en tinta de texto. La tabla se ordena por cualquier variable (título de la columna o «Ordenar por») y
+cada persona elige sus columnas; solo la columna del orden lleva barra: 3 px en aguamarina
+(`--chart-1`), la parte de la fila frente a la mayor. Nunca dos barras a la vez ni color por puesto.
+«Organizar» pone sobre cada bloque una barra punteada con su puesto, antes/después y ocultar; lo
+punteado es lo que se está editando. Las cifras de arriba no se mueven. Todo se guarda en el
+navegador (`driony.panel.anuncios`, `driony.panel.orden`).
+
 ### Campos
 Fondo Campo, filete `--field-border`, `--r-md`, sin sombra. Foco: borde y anillo de 3px en
 `--accent-soft`. El select lleva su flecha y su lista es opaca.

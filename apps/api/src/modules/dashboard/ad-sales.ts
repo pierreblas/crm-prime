@@ -20,6 +20,11 @@ import {
  *    cliente que vuelve por un anuncio no es mérito del anuncio.
  *  - Potencial: la oportunidad está (o pasó) por una etapa «potencial», o ya
  *    está ganada. Venta: está en una etapa ganada.
+ *  - Cada cliente está en un solo estado: compró; si no, sigue en curso (tiene
+ *    una oportunidad abierta); si no, se perdió. «Por cerrar» es el valor de
+ *    las oportunidades abiertas de los que siguen en curso.
+ *  - Venta media: solo ventas con valor, en la moneda principal. Días hasta la
+ *    venta: la mediana desde que escribió por el anuncio hasta que se ganó.
  */
 
 export interface AdClick {
@@ -40,6 +45,7 @@ export interface SalesDeal {
   closedAt: Date | null;
   isWon: boolean;
   isQualified: boolean;
+  isLost: boolean;
 }
 
 /** Una vez que la oportunidad entró en una etapa «potencial». */
@@ -100,18 +106,59 @@ interface Outcome {
   value: Map<string, number>;
   wonDeals: number;
   sent: boolean;
+  /** Sin venta y con una oportunidad abierta. */
+  open: boolean;
+  /** Sin venta ni oportunidad abierta, y con alguna perdida. */
+  lost: boolean;
+  /** Valor abierto por moneda (solo si sigue en curso). */
+  openValue: Map<string, number>;
+  /** Valor de cada venta con valor, por moneda. */
+  tickets: Map<string, number[]>;
+  /** Días desde que escribió hasta cada venta. */
+  days: number[];
+}
+
+const DAY_MS = 86_400_000;
+const push = <T>(m: Map<string, T[]>, k: string, v: T) => m.set(k, [...(m.get(k) ?? []), v]);
+const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+
+/** Mediana con un decimal; null sin datos. */
+export function median(xs: number[]): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  const m = s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+  return Math.round(m * 10) / 10;
+}
+
+/** Media con dos decimales; null sin datos. */
+function mean(xs: number[] | undefined): number | null {
+  if (!xs?.length) return null;
+  return Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100;
 }
 
 function outcome(deals: SalesDeal[], since: Date, steps: Map<string, Date[]>, sent: Set<string>): Outcome {
   const counted = deals.filter((d) => dealAfter(d, since));
   const value = new Map<string, number>();
+  const tickets = new Map<string, number[]>();
+  const days: number[] = [];
   let wonDeals = 0;
   for (const d of counted) {
     if (!d.isWon) continue;
     wonDeals++;
-    value.set(d.currency, (value.get(d.currency) ?? 0) + (d.value ?? 0));
+    add(value, d.currency, d.value ?? 0);
+    if ((d.value ?? 0) > 0) push(tickets, d.currency, d.value!);
+    days.push(Math.max(0, ((d.closedAt ?? d.stageEnteredAt).getTime() - since.getTime()) / DAY_MS));
   }
+  const openDeals = wonDeals > 0 ? [] : counted.filter((d) => !d.isWon && !d.isLost);
+  const openValue = new Map<string, number>();
+  for (const d of openDeals) add(openValue, d.currency, d.value ?? 0);
   return {
+    open: openDeals.length > 0,
+    lost: wonDeals === 0 && openDeals.length === 0 && counted.some((d) => d.isLost),
+    openValue,
+    tickets,
+    days,
     qualified: counted.some(
       (d) => d.isWon || d.isQualified || (steps.get(d.id) ?? []).some((at) => at.getTime() >= since.getTime() - SLACK_MS),
     ),
@@ -122,7 +169,40 @@ function outcome(deals: SalesDeal[], since: Date, steps: Map<string, Date[]>, se
   };
 }
 
-const empty = (): AdSalesCounts => ({ chats: 0, qualified: 0, won: 0, wonValue: 0 });
+const empty = (): AdSalesCounts => ({
+  chats: 0,
+  qualified: 0,
+  won: 0,
+  wonValue: 0,
+  open: 0,
+  openValue: 0,
+  lost: 0,
+  avgTicket: null,
+  daysToWin: null,
+});
+
+/** Lo que se va sumando de un grupo de clientes hasta saber la moneda principal. */
+interface Money {
+  value: Map<string, number>;
+  openValue: Map<string, number>;
+  tickets: Map<string, number[]>;
+  days: number[];
+}
+const money = (): Money => ({ value: new Map(), openValue: new Map(), tickets: new Map(), days: [] });
+function addMoney(m: Money, o: Outcome): void {
+  for (const [cur, v] of o.value) add(m.value, cur, v);
+  for (const [cur, v] of o.openValue) add(m.openValue, cur, v);
+  for (const [cur, vs] of o.tickets) for (const v of vs) push(m.tickets, cur, v);
+  m.days.push(...o.days);
+}
+const inCurrency = (m: Money, currency: string) => ({
+  wonValue: m.value.get(currency) ?? 0,
+  openValue: m.openValue.get(currency) ?? 0,
+  avgTicket: mean(m.tickets.get(currency)),
+  daysToWin: median(m.days),
+});
+const otherMoney = (m: Money, currency: string) =>
+  [...m.value.keys(), ...m.openValue.keys()].some((c) => c !== currency);
 
 export function aggregateAdSales(input: AdSalesInput): AdSalesReport {
   const steps = new Map<string, Date[]>();
@@ -147,7 +227,8 @@ export function aggregateAdSales(input: AdSalesInput): AdSalesReport {
     for (const d of o.value.keys()) wonByCurrency.set(d, (wonByCurrency.get(d) ?? 0) + 1);
   };
 
-  type Acc = { row: Omit<AdSalesRow, "wonValue">; value: Map<string, number>; lastAt: number };
+  type Acc = { row: Omit<AdSalesRow, "wonValue" | "openValue" | "avgTicket" | "daysToWin">; money: Money; lastAt: number };
+  const allAds = money();
   const rows = new Map<string, Acc>();
   let reportable = 0;
   let sentToMeta = 0;
@@ -168,10 +249,12 @@ export function aggregateAdSales(input: AdSalesInput): AdSalesReport {
           chats: 0,
           qualified: 0,
           won: 0,
+          open: 0,
+          lost: 0,
           sentToMeta: 0,
           lastAt: last.at.toISOString(),
         },
-        value: new Map(),
+        money: money(),
         lastAt: 0,
       };
       rows.set(key, acc);
@@ -189,16 +272,19 @@ export function aggregateAdSales(input: AdSalesInput): AdSalesReport {
     acc.row.chats++;
     if (o.qualified) acc.row.qualified++;
     if (o.won) acc.row.won++;
+    if (o.open) acc.row.open++;
+    if (o.lost) acc.row.lost++;
     if (o.sent) {
       acc.row.sentToMeta++;
       sentToMeta++;
     }
-    for (const [cur, v] of o.value) acc.value.set(cur, (acc.value.get(cur) ?? 0) + v);
+    addMoney(acc.money, o);
+    addMoney(allAds, o);
     if (last.referral.ctwaClid) reportable++;
   }
 
   // Sin anuncio: empezaron a escribir en el periodo y nunca por un anuncio del periodo.
-  const organicValue = new Map<string, number>();
+  const organicMoney = money();
   const organic = empty();
   for (const [contactId, since] of input.started) {
     if (byContact.has(contactId)) continue;
@@ -207,24 +293,33 @@ export function aggregateAdSales(input: AdSalesInput): AdSalesReport {
     organic.chats++;
     if (o.qualified) organic.qualified++;
     if (o.won) organic.won++;
-    for (const [cur, v] of o.value) organicValue.set(cur, (organicValue.get(cur) ?? 0) + v);
+    if (o.open) organic.open++;
+    if (o.lost) organic.lost++;
+    addMoney(organicMoney, o);
   }
 
   // Empate: la más usada en la empresa.
   const fav = (c: string) => (c === input.fallbackCurrency ? 0 : 1);
   const currency = [...wonByCurrency.entries()].sort((a, b) => b[1] - a[1] || fav(a[0]) - fav(b[0]))[0]?.[0] ?? input.fallbackCurrency;
-  let otherCurrencies = [...organicValue.keys()].some((c) => c !== currency);
-  organic.wonValue = organicValue.get(currency) ?? 0;
+  let otherCurrencies = otherMoney(organicMoney, currency);
+  Object.assign(organic, inCurrency(organicMoney, currency));
 
-  const ads: AdSalesRow[] = [...rows.values()].map(({ row, value }) => {
-    if ([...value.keys()].some((c) => c !== currency)) otherCurrencies = true;
-    return { ...row, wonValue: value.get(currency) ?? 0 };
+  const ads: AdSalesRow[] = [...rows.values()].map(({ row, money: m }) => {
+    if (otherMoney(m, currency)) otherCurrencies = true;
+    return { ...row, ...inCurrency(m, currency) };
   });
   ads.sort((a, b) => b.won - a.won || b.wonValue - a.wonValue || b.chats - a.chats || b.lastAt.localeCompare(a.lastAt));
 
-  const totals = ads.reduce(
-    (t, r) => ({ chats: t.chats + r.chats, qualified: t.qualified + r.qualified, won: t.won + r.won, wonValue: t.wonValue + r.wonValue }),
-    empty(),
+  const totals = ads.reduce<AdSalesCounts>(
+    (t, r) => ({
+      ...t,
+      chats: t.chats + r.chats,
+      qualified: t.qualified + r.qualified,
+      won: t.won + r.won,
+      open: t.open + r.open,
+      lost: t.lost + r.lost,
+    }),
+    { ...empty(), ...inCurrency(allAds, currency) },
   );
   return {
     period: input.period,
