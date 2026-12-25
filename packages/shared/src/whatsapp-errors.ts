@@ -43,8 +43,11 @@ const EXPLAIN: Record<number, string> = {
   131051: "Tipo de mensaje no admitido",
   131052: "No se pudo descargar el archivo del mensaje",
   131053: "No se pudo subir el archivo del encabezado (formato o tamaño no admitidos)",
+  131055: "La API de mensajes de marketing de Meta solo acepta plantillas de marketing",
   131056: "Demasiados mensajes seguidos al mismo número. Espera un poco antes de reintentar",
   131057: "La cuenta está en mantenimiento. Reintenta más tarde",
+  131063: "Meta ya no envía plantillas de marketing por la vía antigua para esta cuenta. Un administrador de tu cuenta de Meta tiene que aceptar las condiciones de la API de mensajes de marketing (Plantillas te dice cómo)",
+  131066: "Meta no se lo entregó a este cliente por la calidad de la plantilla o por el precio máximo que tiene puesto",
   132000: "La cantidad de variables no coincide con la plantilla aprobada en Meta. Sincroniza las plantillas y vuelve a crear la difusión",
   132001: "La plantilla no existe en Meta con ese nombre e idioma, o aún no está aprobada. Sincroniza las plantillas",
   132005: "El texto de la plantilla con las variables rellenas es demasiado largo",
@@ -55,6 +58,9 @@ const EXPLAIN: Record<number, string> = {
   132068: "El flujo de la plantilla está bloqueado",
   132069: "El flujo de la plantilla está limitado",
   133010: "El número no está registrado en la API de WhatsApp. Vuelve a conectarlo",
+  134100: "La API de mensajes de marketing de Meta solo acepta plantillas de marketing",
+  134101: "Meta todavía está preparando esta plantilla para su API de mensajes de marketing. Reintenta en unos 10 minutos",
+  134102: "La plantilla no está disponible en la API de mensajes de marketing de Meta. Revisa en Plantillas que tu cuenta haya aceptado sus condiciones",
   135000: "Error genérico de Meta con un dato del envío",
 };
 

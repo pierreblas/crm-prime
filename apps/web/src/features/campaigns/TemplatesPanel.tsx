@@ -8,6 +8,7 @@ import { fetchQuickReplies, fetchTemplates, syncTemplates } from "@/lib/bff";
 import { toast } from "@/lib/toast";
 import { NavIcon } from "@/components/NavIcons";
 import { StageChip } from "./StageChip";
+import { MarketingApiNotice } from "./MarketingApiNotice";
 import {
   CATEGORY_LABEL,
   KIND_ICON,
@@ -104,6 +105,8 @@ function MetaTemplates({ onImport, importing }: { onImport: () => void; importin
         Mensajes que Meta aprueba antes de usarlos. Son lo único que puedes mandar a quien no te escribió en las últimas 24 horas:
         salen en las difusiones, la bandeja, la agenda, los flujos y los seguimientos.
       </p>
+
+      <MarketingApiNotice />
 
       {all.length > 0 && (
         <div className="tpls-bar">

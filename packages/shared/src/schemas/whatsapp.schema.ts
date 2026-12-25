@@ -64,6 +64,34 @@ export const channelTestResultSchema = z.object({
 });
 export type ChannelTestResult = z.infer<typeof channelTestResultSchema>;
 
+/**
+ * Desde este día Meta solo envía plantillas de marketing por su API de
+ * mensajes de marketing; por la Cloud API dan error (#131063).
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/overview
+ */
+export const MARKETING_API_DEADLINE = "2027-10-13";
+
+/**
+ * Una cuenta de WhatsApp Business ante la API de mensajes de marketing:
+ * `accepted` = ya aceptó sus condiciones; `pending` = puede y aún no;
+ * `unknown` = Meta no lo dijo (no se le pide nada a quien la usa).
+ */
+export const marketingApiAccountSchema = z.object({
+  wabaId: z.string(),
+  /** Los números de esa cuenta, como se ven en Driony. */
+  numbers: z.array(z.string()),
+  status: z.enum(["accepted", "pending", "unknown"]),
+});
+export type MarketingApiAccount = z.infer<typeof marketingApiAccountSchema>;
+
+export const marketingApiStatusSchema = z.object({
+  /** false = el servidor tiene la vía nueva apagada (`WHATSAPP_MARKETING_API=off`). */
+  enabled: z.boolean(),
+  deadline: z.string(),
+  accounts: z.array(marketingApiAccountSchema),
+});
+export type MarketingApiStatus = z.infer<typeof marketingApiStatusSchema>;
+
 // Estado agregado (compatibilidad: ¿hay al menos un número conectado?).
 export const whatsappConnectionStatusSchema = z.object({
   connected: z.boolean(),

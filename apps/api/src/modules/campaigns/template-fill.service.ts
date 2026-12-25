@@ -30,6 +30,8 @@ export interface FillableTemplate {
   id?: string;
   name: string;
   language: string;
+  /** De esto depende por qué vía de Meta sale (las de marketing tienen la suya). */
+  category?: TemplateSendSpec["category"];
   header: TemplateHeader | null;
   buttons: TemplateButton[];
   /** Tarjetas del carrusel (null o ausente si es normal). */
@@ -44,6 +46,7 @@ export function fillableOf(t: {
   id: string;
   name: string;
   language: string;
+  category?: string | null;
   header: unknown;
   buttons: unknown;
   cards?: unknown;
@@ -54,12 +57,17 @@ export function fillableOf(t: {
     id: t.id,
     name: t.name,
     language: t.language,
+    ...(isTemplateCategory(t.category) ? { category: t.category } : {}),
     header: (t.header as TemplateHeader | null) ?? null,
     buttons: (t.buttons as TemplateButton[] | null) ?? [],
     cards: (t.cards as TemplateCard[] | null | undefined) ?? null,
     body: t.body,
     readOnly: t.readOnly ?? false,
   };
+}
+
+function isTemplateCategory(c: unknown): c is NonNullable<TemplateSendSpec["category"]> {
+  return c === "MARKETING" || c === "UTILITY" || c === "AUTHENTICATION";
 }
 
 /** Cuánto se reutiliza un archivo ya subido a Meta (Meta lo guarda 30 días). */
@@ -159,6 +167,7 @@ export class TemplateFillService {
     return {
       name: template.name,
       language: template.language,
+      ...(template.category ? { category: template.category } : {}),
       header: template.header,
       buttons: template.buttons,
       bodyParams,

@@ -116,6 +116,14 @@ export interface InboundUserIdChangeJob {
   channelPhoneNumberId?: string;
 }
 
+// Una cuenta aceptó las condiciones de la API de mensajes de marketing
+// (field account_update, evento MM_LITE_TERMS_SIGNED).
+export interface InboundMarketingTermsJob {
+  kind: "marketing_terms";
+  channelPhoneNumberId?: string;
+  wabaId: string;
+}
+
 export interface InboundTemplateStatusJob {
   kind: "template_status";
   // Sin esto el worker no sabe de qué empresa es lo que procesa. Este evento
@@ -152,6 +160,7 @@ export type InboundJob = (
   | InboundStateSyncJob
   | InboundUserIdChangeJob
   | InboundTemplateStatusJob
+  | InboundMarketingTermsJob
 ) &
   InboundOrigin;
 
@@ -249,6 +258,8 @@ interface MetaTemplateStatusValue {
   message_template_language?: string;
   reason?: string | null;
   new_category?: string;
+  /** account_update: la cuenta de la que habla el aviso. */
+  waba_info?: { waba_id?: string; owner_business_id?: string };
 }
 interface MetaValue extends MetaTemplateStatusValue {
   metadata?: { display_phone_number?: string; phone_number_id?: string };
@@ -307,6 +318,14 @@ export function normalizeWebhook(body: MetaWebhookBody): InboundJob[] {
           reason: value.reason ?? null,
           category: value.new_category,
         });
+        continue;
+      }
+
+      // Una cuenta aceptó las condiciones de la API de mensajes de marketing.
+      // Aquí `entry.id` es el negocio de la plataforma, no la cuenta: va dentro.
+      if (change.field === "account_update") {
+        const wabaId = value.event === "MM_LITE_TERMS_SIGNED" ? value.waba_info?.waba_id : undefined;
+        if (wabaId) jobs.push({ kind: "marketing_terms", wabaId: String(wabaId) });
         continue;
       }
 

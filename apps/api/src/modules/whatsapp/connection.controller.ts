@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import {
   connectWhatsappSchema,
   disconnectWhatsappSchema,
@@ -8,6 +8,7 @@ import {
   type ChannelTestResult,
   type ConnectWhatsappInput,
   type DisconnectWhatsappInput,
+  type MarketingApiStatus,
   type TestChannelInput,
   type UpdateChannelInput,
 } from "@crm/shared";
@@ -27,6 +28,13 @@ export class ConnectionController {
   async list() {
     const channels = await this.connection.listChannels();
     return { channels };
+  }
+
+  // ¿Aceptó ya cada cuenta las condiciones de la API de mensajes de marketing?
+  // `fresh=1` lo pregunta a Meta en el momento («Ya acepté, comprobar»).
+  @Get("marketing-api")
+  marketingApi(@Query("fresh") fresh?: string): Promise<MarketingApiStatus> {
+    return this.connection.marketingApi(fresh === "1");
   }
 
   @Post()

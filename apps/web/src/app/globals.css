@@ -5577,6 +5577,29 @@ code {
 .tpls-search > svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
 .tpls-search .field { padding-left: 32px; }
 .tpls-note { margin: 0; color: var(--muted); font-size: 13.5px; }
+
+/* Aviso: falta aceptar las condiciones de la API de mensajes de marketing de Meta. */
+.mm-note { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--panel); }
+.mm-note.is-urgent { border-color: var(--warning-border); background: var(--warning-soft); }
+.mm-note__icon { display: inline-flex; flex-shrink: 0; margin-top: 1px; color: var(--accent-text); }
+.mm-note.is-urgent .mm-note__icon { color: var(--warning); }
+.mm-note__main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.mm-note__title { margin: 0; font-family: var(--font-display); font-size: 15.5px; font-weight: 650; line-height: 1.3; color: var(--text); text-wrap: balance; }
+.mm-note__text { margin: 0; max-width: 72ch; color: var(--muted); font-size: 13.5px; line-height: 1.5; text-wrap: pretty; }
+.mm-note__more { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.mm-note__steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; max-width: 72ch; color: var(--text); font-size: 13.5px; line-height: 1.45; }
+.mm-note__actions { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.mm-note__actions .btn { display: inline-flex; align-items: center; gap: 6px; }
+/* Posponer es lo secundario: texto tenue, no otro botón. (.tpls-link trae font: inherit.) */
+.mm-note .mm-note__later { margin-left: 4px; font-size: 13px; color: var(--muted); text-underline-offset: 3px; }
+.mm-note .mm-note__later:hover { color: var(--text); }
+.mm-note__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 560px) {
+  .mm-note { padding: 12px; gap: 10px; }
+  /* En el celular se tocan con el dedo: a todo el ancho y con alto de sobra. */
+  .mm-note__actions .btn { flex: 1 1 100%; justify-content: center; min-height: 44px; }
+  .mm-note .mm-note__later { min-height: 44px; margin-left: 0; }
+}
 .tpls-link { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
 .tpls-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 22px; border: 1px dashed var(--border); border-radius: var(--r-lg); color: var(--muted); font-size: 14px; }
 .tpls-empty p { margin: 0; }

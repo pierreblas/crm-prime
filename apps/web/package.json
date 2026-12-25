@@ -40,6 +40,7 @@
     "test:links": "tsx --test test/links.test.ts",
     "test:adsalesview": "tsx --test test/ad-sales-view.test.ts",
     "test:panellayout": "tsx --test test/panel-layout.test.ts",
+    "test:marketingnotice": "tsx --test test/marketing-api-notice.test.ts",
     "test:botattends": "tsx --test test/bot-attends.test.ts",
     "test:speechparts": "tsx --test test/speech-parts.test.ts"
   },

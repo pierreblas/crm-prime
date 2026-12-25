@@ -36,6 +36,13 @@ export class InboundProcessor extends WorkerHost {
    * un job en la cola de fallidos.
    */
   async process(job: Job<InboundJob>): Promise<void> {
+    // No toca datos de ninguna empresa: solo anota que esa cuenta ya aceptó,
+    // para que Plantillas deje de pedírselo sin esperar a volver a preguntar.
+    if (job.data.kind === "marketing_terms") {
+      this.connection.noteMarketingAccepted(job.data.wabaId);
+      return;
+    }
+
     const phoneNumberId = job.data.channelPhoneNumberId;
     const channel = phoneNumberId
       ? await this.connection.resolveChannel(phoneNumberId)
@@ -144,6 +151,9 @@ export class InboundProcessor extends WorkerHost {
       await this.templates.applyStatusUpdate(data);
       return;
     }
+
+    // Ya atendido en `process` (no pertenece a ninguna conversación).
+    if (data.kind === "marketing_terms") return;
 
     // Mensaje entrante: si trae medio, descargarlo antes de persistir.
     let mediaUrl: string | undefined = data.mediaUrl;

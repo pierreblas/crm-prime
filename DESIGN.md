@@ -262,6 +262,16 @@ cada persona elige sus columnas; solo la columna del orden lleva barra: 3 px en 
 punteado es lo que se está editando. Las cifras de arriba no se mueven. Todo se guarda en el
 navegador (`driony.panel.anuncios`, `driony.panel.orden`).
 
+### Aviso con pasos (Plantillas)
+Cuando a la cuenta le falta hacer algo fuera de Driony (aceptar las condiciones de la API de
+mensajes de marketing de Meta), el aviso va dentro de la pantalla donde afecta, plano y con filete:
+icono, título que dice qué falta, un párrafo con la fecha y qué pasa mientras tanto, los pasos
+numerados (son una secuencia) y las acciones. El enlace que sale de Driony es un botón suave con
+flecha y dice que abre otra pestaña; comprobar es un botón fantasma; posponer es texto tenue, no un
+botón. Con la fecha a 60 días o menos pasa a ámbar con icono de alerta, el título cuenta los días y
+deja de poder posponerse. Solo lo ve quien administra. En el celular los botones van a todo el ancho
+y con 44 px de alto.
+
 ### Campos
 Fondo Campo, filete `--field-border`, `--r-md`, sin sombra. Foco: borde y anillo de 3px en
 `--accent-soft`. El select lleva su flecha y su lista es opaca.

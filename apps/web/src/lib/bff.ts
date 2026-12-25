@@ -19,6 +19,7 @@ import type {
 import { stripMediaName } from "@crm/shared";
 import { uploadWithProgress, type UploadProgress } from "./upload";
 import type { PushState, PushTestResult, RegisterPushDeviceInput, UpdatePushPrefsInput } from "@crm/shared";
+import type { MarketingApiStatus } from "@crm/shared";
 import type {
   BookingDto,
   BookingServiceDto,
@@ -642,6 +643,16 @@ export async function testWhatsappChannel(
     body: JSON.stringify({ phoneNumberId }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo probar el canal"));
+  return res.json();
+}
+
+/**
+ * Qué cuentas de WhatsApp aceptaron ya la API de mensajes de marketing de Meta.
+ * `fresh` lo pregunta a Meta en el momento, sin la respuesta guardada.
+ */
+export async function fetchMarketingApi(fresh = false): Promise<MarketingApiStatus> {
+  const res = await bffFetch(`/api/bff/whatsapp/marketing-api${fresh ? "?fresh=1" : ""}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo consultar a Meta"));
   return res.json();
 }
 

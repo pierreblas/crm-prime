@@ -18,6 +18,15 @@ import {
   toStorageRef,
   type StorageProvider,
 } from "../../../infra/storage/storage.provider";
+import {
+  RouteMemory,
+  failureToTell,
+  marketingApiEnabled,
+  retryRoute,
+  routeFor,
+  type RouteFailure,
+  type SendRoute,
+} from "../marketing-route.rules";
 
 /**
  * Adaptador de la WhatsApp Business Cloud API (Meta).
@@ -30,6 +39,10 @@ import {
 export class MetaWhatsAppProvider implements WhatsAppProvider {
   readonly name = "meta";
   private readonly logger = new Logger("WhatsApp");
+  /** Plantillas que la vía de marketing acaba de rechazar: un rato van por la de siempre. */
+  private readonly viaCloud = new RouteMemory();
+  /** Plantillas que Meta trata como marketing aunque aquí consten con otra categoría. */
+  private readonly asMarketing = new RouteMemory(60 * 60_000);
 
   constructor(
     private readonly connection: WhatsappConnectionService,
@@ -84,16 +97,29 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
     const creds = await this.connection.resolveCreds(fromPhoneNumberId);
     if (!creds) return this.simulate("template", to, spec.name);
     const components = buildTemplateComponents(spec);
-    return this.post(creds, {
-      messaging_product: "whatsapp",
+    // Las de marketing salen por la API de mensajes de marketing de Meta
+    // (ver marketing-route.rules.ts); el resto, por la vía de siempre.
+    const key = `${creds.phoneNumberId}:${spec.name}:${spec.language}`;
+    const route = routeFor({
+      category: this.asMarketing.skip(key) ? "MARKETING" : spec.category,
       to,
-      type: "template",
-      template: {
-        name: spec.name,
-        language: { code: spec.language },
-        ...(components.length ? { components } : {}),
-      },
+      enabled: marketingApiEnabled(),
+      skip: this.viaCloud.skip(key),
     });
+    return this.post(
+      creds,
+      {
+        messaging_product: "whatsapp",
+        to,
+        type: "template",
+        template: {
+          name: spec.name,
+          language: { code: spec.language },
+          ...(components.length ? { components } : {}),
+        },
+      },
+      { route, key },
+    );
   }
 
   async sendInteractiveButtons(
@@ -282,37 +308,68 @@ export class MetaWhatsAppProvider implements WhatsAppProvider {
   private async post(
     creds: WhatsappCreds,
     body: Record<string, unknown>,
+    /** Solo las plantillas eligen vía, y pueden cambiarla una vez tras un rechazo. */
+    template?: { route: SendRoute; key: string },
   ): Promise<SendResult> {
+    const route = template?.route ?? "messages";
+    const first = await this.call(creds, body, route);
+    if (first.ok) return { waMessageId: first.id };
+    let failure = first;
+    const other = template ? retryRoute(route, first, marketingApiEnabled()) : null;
+    if (template && other) {
+      const second = await this.call(creds, body, other);
+      if (second.ok) {
+        // Quedó claro por dónde sale esta plantilla: los siguientes envíos van
+        // directos y no repiten el intento fallido en cada destinatario.
+        (other === "messages" ? this.viaCloud : this.asMarketing).remember(template.key);
+        this.logger.warn(
+          `Plantilla ${template.key}: /${route} la rechazó (${first.code ?? `HTTP ${first.status}`}) y salió por /${other}`,
+        );
+        return { waMessageId: second.id };
+      }
+      if (failureToTell(first, second) === "second") failure = second;
+    }
+    this.logger.error(`Meta send ${failure.status}: ${failure.raw}`);
+    // OAuthException 190 = token inválido o caducado. Se marca el canal
+    // para que la UI lo muestre en rojo en vez de seguir diciendo que
+    // está conectado mientras nada sale.
+    if (this.isAuthError(failure.status, failure.raw)) {
+      await this.connection.markError(
+        creds.phoneNumberId,
+        "Token caducado o inválido. Vuelve a conectar el número.",
+      );
+    }
+    // Lo que se guarda en el mensaje y ve quien envía: qué pasó y qué hacer,
+    // con el código de Meta para buscarlo.
+    const info = parseGraphError(failure.raw);
+    throw new Error(info ? explainWhatsappError(info) : `Meta rechazó el envío (HTTP ${failure.status})`);
+  }
+
+  /** Un intento por una vía: el id del mensaje, o el rechazo de Meta tal cual. */
+  private async call(
+    creds: WhatsappCreds,
+    body: Record<string, unknown>,
+    route: SendRoute,
+  ): Promise<{ ok: true; id: string } | ({ ok: false; raw: string } & RouteFailure)> {
+    // La API de mensajes de marketing pide decir que el destinatario es una persona.
+    const payload = route === "marketing_messages" ? { recipient_type: "individual", ...body } : body;
     const res = await fetch(
-      `https://graph.facebook.com/${creds.version}/${creds.phoneNumberId}/messages`,
+      `https://graph.facebook.com/${creds.version}/${creds.phoneNumberId}/${route}`,
       {
         method: "POST",
         headers: {
           Authorization: `Bearer ${creds.token}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(withRecipient(body)),
+        body: JSON.stringify(withRecipient(payload)),
       },
     );
     if (!res.ok) {
-      const err = await res.text();
-      this.logger.error(`Meta send ${res.status}: ${err}`);
-      // OAuthException 190 = token inválido o caducado. Se marca el canal
-      // para que la UI lo muestre en rojo en vez de seguir diciendo que
-      // está conectado mientras nada sale.
-      if (this.isAuthError(res.status, err)) {
-        await this.connection.markError(
-          creds.phoneNumberId,
-          "Token caducado o inválido. Vuelve a conectar el número.",
-        );
-      }
-      // Lo que se guarda en el mensaje y ve quien envía: qué pasó y qué hacer,
-      // con el código de Meta para buscarlo.
-      const info = parseGraphError(err);
-      throw new Error(info ? explainWhatsappError(info) : `Meta rechazó el envío (HTTP ${res.status})`);
+      const raw = await res.text();
+      return { ok: false, status: res.status, raw, code: parseGraphError(raw)?.code ?? null };
     }
     const data = (await res.json()) as { messages?: { id: string }[] };
-    return { waMessageId: data.messages?.[0]?.id ?? "" };
+    return { ok: true, id: data.messages?.[0]?.id ?? "" };
   }
 
   // Meta devuelve 401 con code 190 cuando el token murió.

@@ -16,6 +16,11 @@ export interface MediaRef {
 export interface TemplateSendSpec {
   name: string;
   language: string;
+  /**
+   * Categoría de la plantilla en Meta. Las de marketing salen por la API de
+   * mensajes de marketing; sin categoría, por la vía de siempre.
+   */
+  category?: "MARKETING" | "UTILITY" | "AUTHENTICATION";
   header: TemplateHeader | null;
   buttons: TemplateButton[];
   /** Valores de {{1}}, {{2}}… del cuerpo, en orden. */

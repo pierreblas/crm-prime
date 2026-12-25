@@ -57,6 +57,30 @@ Cada difusión muestra su estado (borrador, programada, enviando, enviada, cance
 
 Las métricas se calculan a partir del último estado de cada mensaje, así que no se inflan si WhatsApp avisa dos veces o fuera de orden.
 
+## La vía de Meta para el marketing
+
+Meta tiene una vía propia para las plantillas de **marketing**: la *API de mensajes de marketing*. Desde el **13 de octubre de 2027** es la única por la que las envía, y las cuentas de WhatsApp Business creadas desde el 13 de abril de 2027 ya solo tienen esa. Los mensajes normales y las plantillas de utilidad o de autenticación no cambian.
+
+**Qué cambia para ti.**
+
+- **El precio, no**: la misma tarifa por mensaje entregado.
+- **La entrega la decide Meta**: busca que el mensaje llegue a quien más probablemente lo lea, y puede no entregárselo a algunas personas (por ejemplo, si la plantilla tiene mala calidad). Solo se cobra lo entregado. En una prueba de Meta, los envíos por esta vía tuvieron de media un 13,9 % más de clics.
+- **Lo demás, igual**: las mismas plantillas, el mismo número, las respuestas entran en la bandeja y el agente contesta como siempre.
+
+**Qué tienes que hacer.** Aceptar una vez las condiciones de esa API. Lo hace quien administra tu cuenta de Meta:
+
+1. En **Plantillas › WhatsApp**, si a tu cuenta le falta, hay un aviso con el botón **Abrir el Administrador de WhatsApp**. Solo lo ve quien administra Driony.
+2. En la portada del Administrador de WhatsApp, busca el aviso de la «API de mensajes de marketing» y acepta sus condiciones.
+3. Vuelve a Driony y pulsa **Ya acepté, comprobar**.
+
+Si tienes números en varias cuentas de WhatsApp Business, cada cuenta se acepta por separado: el aviso te dice cuáles faltan. Se puede posponer 30 días; cuando falten 60 días para la fecha, ya no.
+
+**Mientras no aceptes**, tus difusiones salen como hasta ahora. **Después de aceptar**, las plantillas de marketing salen por la vía nueva sin que cambies nada. Si esa vía rechaza un envío por algo suyo (Meta tarda hasta 10 minutos en preparar una plantilla nueva, o una que llevaba una semana sin usarse), Driony lo reintenta por la de siempre mientras Meta lo permita.
+
+Si pasa la fecha y tu cuenta no aceptó, las plantillas de marketing fallan con el motivo «Meta ya no envía plantillas de marketing por la vía antigua» (#131063).
+
+Si alojas Driony en tu servidor, `WHATSAPP_MARKETING_API=off` devuelve todos los envíos a la vía de siempre.
+
 ## Lo que debes saber de WhatsApp
 
 - **Consentimiento**: solo escribe a quien aceptó recibir mensajes. Los reportes de spam bajan la calidad de tu número y Meta puede limitarlo.

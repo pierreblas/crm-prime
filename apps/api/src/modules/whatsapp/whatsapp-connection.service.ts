@@ -5,13 +5,15 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import type {
-  ChannelTestResult,
-  ConnectWhatsappInput,
-  UpdateChannelInput,
-  WhatsappChannel,
-  WhatsappConnectionStatus,
-  ChannelCheck,
+import {
+  MARKETING_API_DEADLINE,
+  type ChannelTestResult,
+  type ConnectWhatsappInput,
+  type MarketingApiStatus,
+  type UpdateChannelInput,
+  type WhatsappChannel,
+  type WhatsappConnectionStatus,
+  type ChannelCheck,
 } from "@crm/shared";
 import { PrismaService } from "../../infra/prisma/prisma.service";
 import { TenantService } from "../../infra/tenant/tenant.service";
@@ -19,6 +21,13 @@ import { fuenteAutomatica } from "../sources/fuente-automatica";
 import { runUnscoped, tenancyMode } from "../../infra/tenant/tenant.context";
 import { IntegrationSettingsService } from "../integrations/integration-settings.service";
 import { PlansService } from "../plans/plans.service";
+import { marketingApiEnabled } from "./marketing-route.rules";
+import {
+  MarketingStatusCache,
+  groupByWaba,
+  readOnboarding,
+  type MarketingAccountStatus,
+} from "./marketing-api-status";
 
 /** Un número tal como lo lista la Graph API dentro de una WABA. */
 export interface GraphPhoneNumber {
@@ -55,6 +64,7 @@ export class WhatsappConnectionService {
   private readonly logger = new Logger("WhatsAppConnection");
   // Graph API v24.0 (octubre de 2025, disponible hasta febrero de 2028).
   private readonly version = process.env.WHATSAPP_GRAPH_VERSION ?? "v24.0";
+  private readonly marketing = new MarketingStatusCache();
 
   constructor(
     private readonly plans: PlansService,
@@ -567,6 +577,55 @@ export class WhatsappConnectionService {
     } catch (e) {
       return (e as Error).message.slice(0, 200);
     }
+  }
+
+  // ── API de mensajes de marketing ─────────────────────────────
+  /**
+   * Qué cuentas de WhatsApp de la empresa aceptaron ya las condiciones de la
+   * API de mensajes de marketing de Meta. Los envíos no dependen de esto (Meta
+   * devuelve a la vía de siempre los de quien no aceptó): sirve para avisar en
+   * Plantillas a quien le falta, antes de que la vía antigua deje de enviar
+   * marketing. `fresh` pregunta a Meta ahora («Ya acepté, comprobar»).
+   */
+  async marketingApi(fresh = false): Promise<MarketingApiStatus> {
+    const rows = await this.prisma.whatsappConnection.findMany({
+      where: { isActive: true, wabaId: { not: null } },
+      orderBy: { connectedAt: "asc" },
+      select: { wabaId: true, accessToken: true, displayPhoneNumber: true, label: true, phoneNumberId: true },
+    });
+    const groups = groupByWaba(rows);
+    // Una sola empresa con el número del .env: su cuenta también cuenta.
+    if (!groups.length) {
+      const env = await this.resolveWabaCreds();
+      if (env) groups.push({ wabaId: env.wabaId, token: env.token, numbers: [] });
+    }
+    const accounts = await Promise.all(
+      groups.map(async (g) => ({
+        wabaId: g.wabaId,
+        numbers: g.numbers,
+        status: await this.marketingStatusOf(g.wabaId, g.token, fresh),
+      })),
+    );
+    return { enabled: marketingApiEnabled(), deadline: MARKETING_API_DEADLINE, accounts };
+  }
+
+  private async marketingStatusOf(wabaId: string, token: string, fresh: boolean): Promise<MarketingAccountStatus> {
+    const cached = this.marketing.get(wabaId, fresh);
+    if (cached) return cached;
+    const res = await this.graphGet<{ marketing_messages_onboarding_status?: unknown }>(
+      `${wabaId}?fields=marketing_messages_onboarding_status`,
+      token,
+    );
+    if (!res.ok) this.logger.warn(`API de marketing: Meta no dijo el estado de la cuenta ${wabaId} (${res.error})`);
+    const status = res.ok ? readOnboarding(res.data.marketing_messages_onboarding_status) : "unknown";
+    this.marketing.set(wabaId, status);
+    return status;
+  }
+
+  /** Webhook `account_update` · `MM_LITE_TERMS_SIGNED`: esa cuenta acaba de aceptar. */
+  noteMarketingAccepted(wabaId: string): void {
+    this.marketing.set(wabaId, "accepted");
+    this.logger.log(`API de marketing: la cuenta ${wabaId} aceptó las condiciones`);
   }
 
   /**
