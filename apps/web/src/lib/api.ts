@@ -91,8 +91,5 @@ export async function apiForward(
   });
 }
 
-/** Reenvía una Response del backend conservando status y JSON. */
-export async function relay(res: Response): Promise<Response> {
-  const text = await res.text();
-  return new Response(text, { status: res.status, headers: JSON_HEADERS });
-}
+/** Reenvía una Response del backend conservando status y JSON (un 204 va sin cuerpo). */
+export { relay } from "./relay";
