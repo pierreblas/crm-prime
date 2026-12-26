@@ -172,7 +172,7 @@ export function AdsPage() {
                 <Check /> Viene en todos los planes
               </li>
               <li>
-                <Check /> Partner de Meta
+                <Check /> Proveedor de tecnología de Meta
               </li>
             </ul>
           </div>

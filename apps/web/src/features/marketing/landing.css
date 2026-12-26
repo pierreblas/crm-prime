@@ -592,21 +592,17 @@
   }
 }
 
-/* Distintivo de partner de Meta: logo monocromo + texto, sin pretender ser el badge oficial. */
+/* Mención de proveedor de tecnología de Meta: solo texto, sin logotipo ni insignia. */
 .lp-partner {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 14px 8px 11px;
+  padding: 8px 14px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
   font-size: 13px;
   line-height: 1.25;
-}
-.lp-partner svg {
-  flex-shrink: 0;
-  color: var(--ink);
 }
 .lp-partner b {
   display: block;
@@ -614,13 +610,9 @@
   font-weight: 600;
 }
 .lp-partner--foot {
-  padding: 5px 11px 5px 9px;
+  padding: 5px 11px;
   font-size: 12.5px;
   gap: 7px;
-}
-.lp-partner--foot svg {
-  width: 16px;
-  height: 16px;
 }
 
 /* ── Cómo funciona: tres pasos, con lo que tardan ──── */

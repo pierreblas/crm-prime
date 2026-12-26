@@ -219,7 +219,7 @@ export function Landing() {
                 <Check /> Listo en 2 minutos
               </li>
               <li>
-                <Check /> Partner de Meta
+                <Check /> Proveedor de tecnología de Meta
               </li>
             </ul>
           </div>

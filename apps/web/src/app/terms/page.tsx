@@ -29,7 +29,7 @@ export default function TermsPage() {
       </header>
 
       <h1 style={h1}>Términos y condiciones</h1>
-      <p style={{ color: "var(--muted)", marginTop: 0 }}>Última actualización: 17 de octubre de 2026</p>
+      <p style={{ color: "var(--muted)", marginTop: 0 }}>Última actualización: 26 de diciembre de 2026</p>
 
       <p style={lede}>
         Estos términos regulan el uso del servicio Driony que <strong>{company}</strong> presta en{" "}
@@ -140,8 +140,8 @@ export default function TermsPage() {
 
       <Section id="whatsapp" title="5. WhatsApp y Meta">
         <p>
-          Driony se conecta a la <strong>API oficial de WhatsApp Business</strong> de Meta. {company} es Meta
-          Business Partner y la conexión se hace con la ventana oficial de Meta desde el panel, o con tu
+          Driony se conecta a la <strong>API oficial de WhatsApp Business</strong> de Meta. {company} es proveedor
+          de tecnología de Meta y la conexión se hace con la ventana oficial de Meta desde el panel, o con tu
           propia app de Meta si así lo prefieres. Al usar WhatsApp a través de Driony aceptas también las
           condiciones de Meta que te aplican, en particular las{" "}
           <a href="https://business.whatsapp.com/policy" target="_blank" rel="noopener noreferrer" style={link}>

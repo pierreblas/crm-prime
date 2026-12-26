@@ -19,7 +19,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "¿Necesito un número nuevo de WhatsApp?",
-    a: `No. Conectas tu número de WhatsApp Business desde el panel, con la ventana oficial de Meta (Driony es Meta Business Partner). Si ya lo usas en la app del celular, desde el plan ${PLANS.starter.name} sigues usándolo a la vez (Coexistencia): lo que respondes en el celular y lo que responde Driony queda en el mismo chat.`,
+    a: `No. Conectas tu número de WhatsApp Business desde el panel, con la ventana oficial de Meta (Driony es proveedor de tecnología de Meta). Si ya lo usas en la app del celular, desde el plan ${PLANS.starter.name} sigues usándolo a la vez (Coexistencia): lo que respondes en el celular y lo que responde Driony queda en el mismo chat.`,
   },
   {
     q: "¿Y si mi equipo no es técnico?",

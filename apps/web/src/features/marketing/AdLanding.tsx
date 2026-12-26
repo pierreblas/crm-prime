@@ -137,7 +137,7 @@ export function AdLanding() {
                 <Check /> API oficial de WhatsApp
               </li>
               <li>
-                <Check /> Partner de Meta
+                <Check /> Proveedor de tecnología de Meta
               </li>
             </ul>
           </div>
