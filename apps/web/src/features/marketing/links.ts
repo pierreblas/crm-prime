@@ -6,7 +6,7 @@ import { DRIONY_WHATSAPP } from "@/features/dashboard/diagnosis";
  */
 
 /** El Instagram de Driony, con la dirección completa. Mientras esté vacío, su icono no sale. */
-export const INSTAGRAM_URL = "";
+export const INSTAGRAM_URL = "https://www.instagram.com/holadriony/";
 
 /** Lo que ya va escrito al abrir el WhatsApp de Driony desde la página de enlaces. */
 export const WHATSAPP_HELLO = "Hola, quiero saber más de Driony.";
