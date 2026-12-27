@@ -60,6 +60,11 @@ before(async () => {
 beforeEach(async () => {
   for (const t of ["billing_credits", "referrals", "referral_settings", "billing_events", "billing_payments", "billing_subscriptions", "billing_customers"]) await base.$executeRawUnsafe(`DELETE FROM ${t}`);
   await base.aiPack.deleteMany({ where: { orgId: { in: [A, B] } } });
+  // Lo que siembran las pruebas de los correos de la prueba gratis (chats, oportunidades, canal, IA).
+  await base.contact.deleteMany({ where: { orgId: { in: [A, B] } } });
+  await base.pipeline.deleteMany({ where: { orgId: { in: [A, B] } } });
+  await base.whatsappConnection.deleteMany({ where: { orgId: { in: [A, B] } } });
+  await base.aiUsage.deleteMany({ where: { orgId: { in: [A, B] } } });
   await base.organization.updateMany({ where: { id: { in: [A, B] } }, data: { plan: "free", planExpiresAt: null, trialEndsAt: null, isActive: true } });
 });
 
@@ -478,6 +483,167 @@ test("prueba gratis: un correo 3 días antes de que termine, una sola vez y aunq
   await base.organization.update({ where: { id: B }, data: { plan: "pro", trialEndsAt: new Date(now.getTime() + 2 * DAY) } });
   await sweep.sweep(new Date(now.getTime() + 120_000));
   assert.equal(box.sent.length, 1, "si ya paga un plan, no se le avisa");
+});
+
+/** Una empresa que usó su prueba: un número en coexistencia, dos chats atendidos por la IA y una oportunidad. */
+async function seedTrialUse(orgId: string) {
+  await base.whatsappConnection.create({ data: { orgId, phoneNumberId: `pn_${orgId}`, accessToken: "x", mode: "coexistence" } });
+  const pipeline = await base.pipeline.create({ data: { orgId, name: "Ventas" } });
+  const stage = await base.pipelineStage.create({ data: { orgId, pipelineId: pipeline.id, name: "Nuevo", order: 0 } });
+  for (const [i, replies] of [3, 1].entries()) {
+    const contact = await base.contact.create({ data: { orgId, phone: `+5199900011${i}` } });
+    const conv = await base.conversation.create({ data: { orgId, contactId: contact.id } });
+    await base.message.create({ data: { orgId, conversationId: conv.id, direction: "INBOUND", type: "TEXT", author: "CONTACT", content: "Hola" } });
+    for (let r = 0; r < replies; r++) {
+      await base.message.create({ data: { orgId, conversationId: conv.id, direction: "OUTBOUND", type: "TEXT", author: "AI", content: "¡Hola!" } });
+    }
+    if (i === 0) await base.deal.create({ data: { orgId, contactId: contact.id, stageId: stage.id, title: "Pedido" } });
+  }
+}
+const trialNotice = (orgId: string, kind: string) => base.billingEvent.findFirst({ where: { orgId, kind: "notice", dedupeKey: { startsWith: `notice:${kind}:` } } });
+
+test("prueba gratis: tres correos (3 días antes, el último día y 3 días después), cada uno una vez y con lo que la empresa usó", async () => {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const box = mailbox();
+  const svc = new BillingService(prisma, tenant, null, new SystemMailer(box.transport));
+  const sweep = new BillingRenewalsService(prisma, svc);
+  const now = new Date();
+  const ends = new Date(now.getTime() + 2.9 * DAY);
+  await base.organization.update({ where: { id: A }, data: { createdAt: new Date(now.getTime() - 4 * DAY), trialEndsAt: ends } });
+  await seedTrialUse(A);
+
+  await sweep.sweep(now);
+  assert.equal(box.sent.length, 1);
+  assert.match(box.sent[0]!.subject, /^Tu prueba de Pro termina el /);
+  assert.match(box.sent[0]!.text, /tu agente de IA atendió 2 chats y envió 4 respuestas, y se creó 1 oportunidad\./, "sus números, contados de sus datos");
+  assert.match(box.sent[0]!.text, /por lo que usaste te alcanza con Inicial \(USD 19 al mes\); seguir con Pro cuesta USD 49 al mes/);
+  assert.doesNotMatch(box.sent[0]!.text, /periodo pagado/, "sin pasarela no se habla de pagar ahora");
+  const first = await trialNotice(A, "trial_ending");
+  assert.deepEqual(first.details, { kind: "trial_ending", stage: "used", fit: "starter", to: 1, sent: 1, failed: 0 }, "queda apuntado cómo salió");
+
+  await sweep.sweep(new Date(now.getTime() + 10 * 60_000));
+  assert.equal(box.sent.length, 1, "una sola vez");
+
+  const lastDay = new Date(ends.getTime() - 0.4 * DAY);
+  await sweep.sweep(lastDay);
+  assert.equal(box.sent.length, 2);
+  assert.equal(box.sent[1]!.subject, "Último día de tu prueba de Pro");
+  assert.match(box.sent[1]!.text, /Esto cambia en Gratis:\n\n- Las difusiones con plantillas dejan de estar disponibles\./);
+  await sweep.sweep(new Date(lastDay.getTime() + 10 * 60_000));
+  assert.equal(box.sent.length, 2, "el del último día, una sola vez");
+
+  await sweep.sweep(new Date(ends.getTime() + 1 * DAY));
+  assert.equal(box.sent.length, 2, "recién terminada no se le escribe");
+
+  await sweep.sweep(new Date(ends.getTime() + 3 * DAY + 3_600_000));
+  assert.equal(box.sent.length, 3);
+  assert.equal(box.sent[2]!.subject, "Tu prueba de Pro terminó: tu cuenta sigue en Gratis");
+  assert.match(box.sent[2]!.text, /Es el último correo sobre tu prueba\./);
+  await sweep.sweep(new Date(ends.getTime() + 4 * DAY));
+  assert.equal(box.sent.length, 3, "y ninguno más");
+  assert.deepEqual(box.sent.map((m) => m.to), ["admin@acme-b.test", "admin@acme-b.test", "admin@acme-b.test"]);
+});
+
+test("prueba gratis: si el primer correo no salió a tiempo, el último día sale solo el del último día", async () => {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const box = mailbox();
+  const sweep = new BillingRenewalsService(prisma, new BillingService(prisma, tenant, null, new SystemMailer(box.transport)));
+  const now = new Date();
+  await base.organization.update({ where: { id: A }, data: { trialEndsAt: new Date(now.getTime() + 0.5 * DAY) } });
+  await sweep.sweep(now);
+  assert.deepEqual(box.sent.map((m) => m.subject.replace(/:.*/, "")), ["Último día de tu prueba de Pro"]);
+});
+
+test("prueba gratis: sin canal conectado sale la versión que ayuda a conectar, no la que pide pagar", async () => {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const box = mailbox();
+  const sweep = new BillingRenewalsService(prisma, new BillingService(prisma, tenant, null, new SystemMailer(box.transport)));
+  const now = new Date();
+  await base.organization.update({ where: { id: A }, data: { trialEndsAt: new Date(now.getTime() + 2 * DAY) } });
+  await base.organization.update({ where: { id: B }, data: { trialEndsAt: new Date(now.getTime() + 2 * DAY) } });
+  await base.whatsappConnection.create({ data: { orgId: B, phoneNumberId: "pn_bill_b", accessToken: "x" } });
+  await sweep.sweep(now);
+  const a = box.sent.find((m) => m.to === "admin@acme-b.test")!;
+  assert.match(a.subject, /tu WhatsApp aún no está conectado$/);
+  assert.match(a.text, /https:\/\/acme-b\.driony\.test\/settings\?tab=channels/);
+  assert.match(a.text, /https:\/\/driony\.test\/diagnostico/);
+  assert.doesNotMatch(a.text, /USD/);
+  assert.equal((await trialNotice(A, "trial_ending")).details.stage, "no_channel");
+  const b = box.sent.find((m) => m.to === "admin@globex-b.test")!;
+  assert.match(b.text, /ya conectaste tu canal, pero todavía no entró ningún chat/);
+  assert.equal((await trialNotice(B, "trial_ending")).details.stage, "no_chats");
+});
+
+test("prueba gratis: ni a quien ya paga, ni a una suspendida, ni a pruebas que terminaron hace tiempo (un despliegue no las despierta)", async () => {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const box = mailbox();
+  const sweep = new BillingRenewalsService(prisma, new BillingService(prisma, tenant, null, new SystemMailer(box.transport)));
+  const now = new Date();
+  await base.organization.update({ where: { id: A }, data: { trialEndsAt: new Date(now.getTime() - 20 * DAY) } });
+  await base.organization.update({ where: { id: B }, data: { plan: "starter", trialEndsAt: new Date(now.getTime() - 3.5 * DAY) } });
+  await sweep.sweep(now);
+  assert.equal(box.sent.length, 0);
+  await base.organization.update({ where: { id: A }, data: { isActive: false, trialEndsAt: new Date(now.getTime() + 2 * DAY) } });
+  await sweep.sweep(now);
+  assert.equal(box.sent.length, 0, "suspendida");
+  // La que terminó hace 3 días y medio y sigue en Gratis sí recibe el de después.
+  await base.organization.update({ where: { id: A }, data: { isActive: true, trialEndsAt: new Date(now.getTime() - 3.5 * DAY) } });
+  await sweep.sweep(now);
+  assert.deepEqual(box.sent.map((m) => m.subject), ["Tu prueba de Pro terminó"]);
+});
+
+test("consola › Pruebas: cada prueba con sus correos, si salieron o por qué no, y el que toca después", async () => {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const now = new Date();
+  const ends = new Date(now.getTime() + 2.5 * DAY);
+  await base.organization.update({ where: { id: A }, data: { createdAt: new Date(now.getTime() - 4.5 * DAY), trialEndsAt: ends } });
+  await base.organization.update({ where: { id: B }, data: { plan: "starter", trialEndsAt: new Date(now.getTime() - 10 * DAY) } });
+  await seedTrialUse(A);
+
+  // El servidor de correo falla: queda apuntado con su motivo.
+  const broken = new BillingService(prisma, tenant, null, new SystemMailer({ sendMail: async () => Promise.reject(new Error("SMTP caído")) }));
+  await new BillingRenewalsService(prisma, broken).sweep(now);
+  let d = await broken.operatorTrials(now);
+  assert.equal(d.mailer, true);
+  let a = d.rows.find((r) => r.org.id === A)!;
+  assert.equal(a.state, "trial");
+  assert.deepEqual([a.channels, a.chats, a.aiChats], [1, 2, 2]);
+  assert.equal(a.emails.length, 1);
+  assert.deepEqual(
+    { ...a.emails[0], at: "x" },
+    { kind: "trial_ending", at: "x", to: 1, sent: 0, failed: 1, error: "SMTP caído", stage: "used" },
+  );
+  assert.deepEqual(a.next, { kind: "trial_last_day", at: new Date(ends.getTime() - DAY).toISOString() }, "le toca el del último día");
+  assert.equal(d.totals.emailsFailed, 1);
+  assert.equal(d.totals.emailsSent, 0);
+  const b = d.rows.find((r) => r.org.id === B)!;
+  assert.equal(b.state, "paid");
+  assert.equal(b.planName, "Inicial");
+  assert.equal(b.next, null, "a quien ya paga no le toca ninguno");
+  assert.ok(d.rows.findIndex((r) => r.org.id === A) < d.rows.findIndex((r) => r.org.id === B), "de la que termina más tarde a la que terminó antes");
+  assert.ok(d.totals.running >= 1 && d.totals.paid >= 1);
+
+  // Sin correo del sistema: se apunta que no salió y por qué.
+  await base.$executeRawUnsafe("DELETE FROM billing_events");
+  const silent = new BillingService(prisma, tenant, null);
+  await new BillingRenewalsService(prisma, silent).sweep(now);
+  d = await silent.operatorTrials(now);
+  assert.equal(d.mailer, false);
+  a = d.rows.find((r) => r.org.id === A)!;
+  assert.deepEqual([a.emails[0]!.sent, a.emails[0]!.to], [0, 0]);
+  assert.match(a.emails[0]!.error!, /no tiene correo del sistema/);
+
+  // Cuando sale bien, y una prueba de hace más de 30 días ya no aparece.
+  await base.$executeRawUnsafe("DELETE FROM billing_events");
+  await base.organization.update({ where: { id: B }, data: { trialEndsAt: new Date(now.getTime() - 45 * DAY) } });
+  const box = mailbox();
+  const ok = new BillingService(prisma, tenant, null, new SystemMailer(box.transport));
+  await new BillingRenewalsService(prisma, ok).sweep(now);
+  d = await ok.operatorTrials(now);
+  a = d.rows.find((r) => r.org.id === A)!;
+  assert.deepEqual([a.emails[0]!.sent, a.emails[0]!.failed, a.emails[0]!.error], [1, 0, null]);
+  assert.equal(d.totals.emailsSent, 1);
+  assert.equal(d.rows.some((r) => r.org.id === B), false);
 });
 
 test("avisos: pago recibido, cobro fallido y paso a Gratis, a los administradores de la empresa", async () => {

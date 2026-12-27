@@ -6796,6 +6796,16 @@ code {
 .pc-pay__failed { color: var(--danger); font-weight: 600; }
 .pc-pay__table td.num { white-space: nowrap; }
 @media (max-width: 720px) { .pc-pay__search { margin-left: 0; flex: 1; } }
+/* Consola › Pruebas: cada correo en su casilla, con qué pasó arriba y el detalle debajo. */
+.pc-trials__lead { max-width: 78ch; }
+.pc-trials .pc-refs__note { margin-bottom: 8px; }
+.pc-trials__table { min-width: 1080px; }
+.pc-trials__table td:first-child { min-width: 170px; }
+.pc-trials__mail { display: grid; gap: 1px; min-width: 150px; max-width: 230px; line-height: 1.35; }
+.pc-trials__mail small { display: block; }
+.pc-trials__mail.is-ok > span { color: var(--positive); font-weight: 600; }
+.pc-trials__mail.is-fail > span { color: var(--danger); font-weight: 600; }
+.pc-trials__mail.is-none > span { color: var(--muted); }
 .pc-refs__amounts small { font-size: 12px; line-height: 1.4; }
 .pc-refs__program-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; }
 .pc-ads__list { container: ads / inline-size; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }

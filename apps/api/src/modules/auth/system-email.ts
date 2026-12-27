@@ -30,7 +30,8 @@ export interface SystemEmailContent {
   /** De qué empresa va el correo, encima del título. */
   context?: string;
   title: string;
-  paragraphs: string[];
+  /** Los párrafos, en orden. Uno que es una lista sale como viñetas. */
+  paragraphs: Array<string | string[]>;
   /** Un código para escribir en pantalla (el del alta), grande y en monoespaciada. */
   code?: { value: string; facts?: string };
   /** El botón principal (lima), con la dirección debajo por si el botón no se ve. */
@@ -110,7 +111,7 @@ export function renderSystemEmail(c: SystemEmailContent): RenderedEmail {
 function textOf(c: SystemEmailContent): string {
   const parts: string[] = [];
   if (c.context) parts.push(c.context);
-  parts.push(...c.paragraphs);
+  parts.push(...c.paragraphs.map((x) => (Array.isArray(x) ? x.map((item) => `- ${item}`).join("\n") : x)));
   if (c.code) {
     parts.push(c.code.value);
     if (c.code.facts) parts.push(c.code.facts);
@@ -135,6 +136,18 @@ function htmlOf(c: SystemEmailContent): string {
 
   const p = (t: string) =>
     `<p style="margin:0 0 14px;font-family:${SANS};font-size:15px;line-height:24px;color:${C.body}">${e(t)}</p>`;
+
+  // Viñetas en tabla: las listas de HTML salen con sangrías distintas en cada programa de correo.
+  const list = (items: string[]) => `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 8px">
+${items
+  .map(
+    (t) => `  <tr>
+    <td width="18" valign="top" style="width:18px;padding:0 0 6px;font-family:${SANS};font-size:15px;line-height:24px;color:${C.muted}">&bull;</td>
+    <td valign="top" style="padding:0 0 6px;font-family:${SANS};font-size:15px;line-height:24px;color:${C.body}">${e(t)}</td>
+  </tr>`,
+  )
+  .join("\n")}
+</table>`;
 
   // Botón «a prueba de clientes»: la celda lleva el color (Outlook ignora el
   // padding de los enlaces) y el enlace, el relleno para el resto.
@@ -245,7 +258,7 @@ ${c.action.facts ? `<p style="margin:12px 0 0;font-family:${SANS};font-size:13px
           <td class="px" bgcolor="${C.card}" style="background:${C.card};padding:36px 40px 34px">
             ${context}
             <h1 class="title" style="margin:0 0 18px;font-family:${SANS};font-size:24px;line-height:30px;font-weight:700;color:${C.ink}">${e(c.title)}</h1>
-            ${c.paragraphs.map(p).join("\n            ")}
+            ${c.paragraphs.map((x) => (Array.isArray(x) ? list(x) : p(x))).join("\n            ")}
             ${code}
             ${action}
             ${callout}

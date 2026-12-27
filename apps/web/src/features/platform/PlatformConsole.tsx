@@ -12,16 +12,18 @@ import { SupportPanel, waitLabel } from "./SupportPanel";
 import { MarketingPanel } from "./MarketingPanel";
 import { PaymentsPanel } from "./PaymentsPanel";
 import { ReferralsPanel } from "./ReferralsPanel";
+import { TrialsPanel } from "./TrialsPanel";
 import { ImplementationsPanel } from "./implementations/ImplementationsPanel";
 import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, prettyPhone, relative, toCsv, trialTag, waLink } from "./platformFormat";
 
 type SortKey = "created" | "activity" | "messages" | "name" | "expiry";
-type Tab = "home" | "orgs" | "support" | "opinions" | "pay" | "ads" | "refs" | "impl" | "health" | "audit";
+type Tab = "home" | "orgs" | "trials" | "support" | "opinions" | "pay" | "ads" | "refs" | "impl" | "health" | "audit";
 
 /** El menú lateral de la consola: cada sección con su icono. La elegida va en la dirección (?s=…). */
 const SECTIONS: [Tab, string, Parameters<typeof NavIcon>[0]["name"]][] = [
   ["home", "Resumen", "chart"],
   ["orgs", "Empresas", "briefcase"],
+  ["trials", "Pruebas", "hourglass"],
   ["support", "Soporte", "message"],
   ["opinions", "Opiniones", "smile"],
   ["pay", "Pagos", "card"],
@@ -576,6 +578,8 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
       {tab === "support" && <SupportPanel onOpenOrg={setOpenOrg} />}
 
       {tab === "pay" && <PaymentsPanel onOpenOrg={setOpenOrg} />}
+
+      {tab === "trials" && <TrialsPanel onOpenOrg={setOpenOrg} />}
 
       {tab === "ads" && <MarketingPanel onOpenOrg={setOpenOrg} />}
 

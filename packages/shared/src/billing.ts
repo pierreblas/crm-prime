@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AI_PACKS, type AiPackKey } from "./ai-usage.js";
-import { BILLING_PERIODS, PLANS, periodPrice, type BillingPeriodKey, type PlanKey } from "./plans.js";
+import { BILLING_PERIODS, PLANS, periodPrice, type BillingPeriodKey, type PlanKey, type TrialEmailKind } from "./plans.js";
 
 /**
  * Cobro de los planes y de los tokens extra.
@@ -236,6 +236,68 @@ export interface PlatformPaymentsDto {
   /** Del más reciente al más antiguo. */
   rows: PlatformPaymentDto[];
   /** El periodo tiene más pagos de los que se devuelven. */
+  truncated: boolean;
+}
+
+/** Qué versión del correo de la prueba salió, según lo que la empresa llegó a usar. */
+export const TRIAL_EMAIL_STAGES = ["used", "no_chats", "no_channel"] as const;
+export type TrialEmailStage = (typeof TRIAL_EMAIL_STAGES)[number];
+
+/** Un correo de la prueba, tal como quedó en la bitácora del cobro. */
+export interface PlatformTrialEmail {
+  kind: TrialEmailKind;
+  /** Cuándo se registró y se intentó mandar. */
+  at: string;
+  /** A cuántos administradores iba; null = aviso anterior a que se apuntara la entrega. */
+  to: number | null;
+  sent: number | null;
+  failed: number | null;
+  /** Por qué no salió: sin correo del sistema, sin administradores o el error del servidor de correo. */
+  error: string | null;
+  stage: TrialEmailStage | null;
+}
+
+/** Una prueba en Consola › Pruebas: cómo le fue y qué correos salieron. */
+export interface PlatformTrialRow {
+  org: { id: string; name: string; slug: string };
+  startedAt: string;
+  endsAt: string;
+  /** trial: corriendo · paid: ya tiene un plan de pago · free: terminó y sigue en Gratis · off: suspendida. */
+  state: "trial" | "paid" | "free" | "off";
+  /** El plan guardado: «Gratis», «Inicial»… */
+  planName: string;
+  /** Canales conectados (números de WhatsApp, páginas de Meta y cuentas de TikTok). */
+  channels: number;
+  /** Chats que entraron desde el alta y cuántos atendió el agente de IA. */
+  chats: number;
+  aiChats: number;
+  emails: PlatformTrialEmail[];
+  /** El siguiente correo que le toca y desde cuándo; null si ya no le toca ninguno. */
+  next: { kind: TrialEmailKind; at: string } | null;
+}
+
+/** Cuántas pruebas devuelve como mucho Consola › Pruebas. */
+export const PLATFORM_TRIALS_LIMIT = 300;
+/** Hasta cuántos días atrás se enseñan las pruebas terminadas. */
+export const PLATFORM_TRIALS_DAYS = 30;
+
+/** Consola › Pruebas: las pruebas en curso y las que terminaron hace poco, con sus correos. */
+export interface PlatformTrialsDto {
+  /** Hay correo del sistema en el servidor: sin él, los avisos solo quedan apuntados. */
+  mailer: boolean;
+  /** El barrido que los manda está encendido (BILLING_SWEEP). */
+  sweep: boolean;
+  days: number;
+  totals: {
+    running: number;
+    /** Terminaron en el periodo, y cuántas de ellas tienen hoy un plan de pago. */
+    ended: number;
+    paid: number;
+    emailsSent: number;
+    emailsFailed: number;
+  };
+  /** De la que termina más tarde a la que terminó antes. */
+  rows: PlatformTrialRow[];
   truncated: boolean;
 }
 

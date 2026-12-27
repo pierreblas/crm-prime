@@ -25,6 +25,7 @@ import {
   type PlatformOrgDetail,
   type PlatformOverview,
   type PlatformPaymentsDto,
+  type PlatformTrialsDto,
   type PlatformPaymentsQuery,
   type UpdatePlatformOrgInput,
 } from "@crm/shared";
@@ -523,6 +524,12 @@ export class PlatformService {
   async payments(query: PlatformPaymentsQuery): Promise<PlatformPaymentsDto> {
     if (!this.billing) throw new NotFoundException("El cobro en línea no está activo en este servidor");
     return this.billing.operatorPayments(query.from && query.to ? { from: query.from, to: query.to } : undefined);
+  }
+
+  /** Consola › Pruebas: las pruebas en curso y las recién terminadas, con sus correos. */
+  async trials(): Promise<PlatformTrialsDto> {
+    if (!this.billing) throw new NotFoundException("Las pruebas solo existen en la nube");
+    return this.billing.operatorTrials();
   }
 
   /** Cancelar la renovación de una empresa que paga en línea (sigue hasta lo pagado). */

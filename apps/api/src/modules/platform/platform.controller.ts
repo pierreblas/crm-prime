@@ -39,6 +39,7 @@ import {
   type PlatformOverview,
   type PlatformPaymentsDto,
   type PlatformPaymentsQuery,
+  type PlatformTrialsDto,
   type UpdatePlatformOrgInput,
   type PasswordResetLink,
 } from "@crm/shared";
@@ -200,6 +201,13 @@ export class PlatformController {
   @UseGuards(PlatformAdminGuard)
   payments(@Query(new ZodValidationPipe(platformPaymentsQuerySchema)) query: PlatformPaymentsQuery): Promise<PlatformPaymentsDto> {
     return this.platform.payments(query);
+  }
+
+  /** La pestaña «Pruebas»: cómo va cada prueba y qué correos salieron. */
+  @Get("trials")
+  @UseGuards(PlatformAdminGuard)
+  trials(): Promise<PlatformTrialsDto> {
+    return this.platform.trials();
   }
 
   @Post("orgs/:id/billing/cancel")

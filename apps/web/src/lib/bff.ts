@@ -2659,6 +2659,13 @@ export async function fetchPlatformPayments(from: string, to: string): Promise<i
   return res.json();
 }
 
+/** Consola › Pruebas: las pruebas en curso y las recién terminadas, con los correos que salieron. */
+export async function fetchPlatformTrials(): Promise<import("@crm/shared").PlatformTrialsDto> {
+  const res = await bffFetch("/api/bff/platform/trials");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron cargar las pruebas"));
+  return res.json();
+}
+
 /** «Ajustes del programa» de referidos: encendido y los dos importes. Queda en el diario. */
 export async function savePlatformReferralSettings(input: import("@crm/shared").ReferralSettings): Promise<import("@crm/shared").ReferralProgramDto> {
   const res = await bffFetch("/api/bff/platform/referrals/settings", {

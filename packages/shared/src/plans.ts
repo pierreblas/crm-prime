@@ -198,8 +198,23 @@ export function planFor(key: string | null | undefined): PlanDef {
  * registró: solo a las altas nuevas.
  */
 export const TRIAL_DAYS = 7;
-/** Días antes de que termine la prueba en que se avisa por correo a los administradores (una vez). */
+/** Días antes de que termine la prueba en que sale el primer correo a los administradores. */
 export const TRIAL_NOTICE_DAYS = 3;
+/**
+ * Los correos de la prueba, en orden: TRIAL_NOTICE_DAYS días antes de que
+ * termine, el último día y TRIAL_ENDED_NOTICE_DAYS días después. Cada uno, una
+ * vez por prueba y solo a quien sigue en Gratis.
+ */
+export const TRIAL_EMAIL_KINDS = ["trial_ending", "trial_last_day", "trial_ended"] as const;
+export type TrialEmailKind = (typeof TRIAL_EMAIL_KINDS)[number];
+/** Días después de terminar la prueba en que sale el último correo. */
+export const TRIAL_ENDED_NOTICE_DAYS = 3;
+/**
+ * Margen del correo de después: si ese día no pudo salir (el servidor estaba
+ * parado), aún sale dentro de este plazo; más tarde ya no. Así un despliegue
+ * no le escribe de golpe a quien terminó su prueba hace meses.
+ */
+export const TRIAL_ENDED_WINDOW_DAYS = 2;
 export const TRIAL_PLAN: PlanKey = "pro";
 export const TRIAL_AI_TOKENS = 12_000_000;
 
@@ -228,6 +243,56 @@ export function trialDaysLeft(trialEndsAt: When, now: Date = new Date()): number
 /** Cuándo termina una prueba que empieza ahora. */
 export function trialEndsFrom(start: Date = new Date()): Date {
   return new Date(start.getTime() + TRIAL_DAYS * 86_400_000);
+}
+
+/** Desde cuándo toca cada correo de una prueba que termina en `trialEndsAt`. */
+export function trialEmailDueAt(kind: TrialEmailKind, trialEndsAt: Date | string): Date {
+  const days = kind === "trial_ending" ? -TRIAL_NOTICE_DAYS : kind === "trial_last_day" ? -1 : TRIAL_ENDED_NOTICE_DAYS;
+  return new Date(new Date(trialEndsAt).getTime() + days * 86_400_000);
+}
+
+/**
+ * El correo de la prueba que toca ahora, o null. Uno a la vez: si el de «3 días
+ * antes» no salió a tiempo y ya es el último día, sale solo el del último día.
+ */
+export function trialEmailDue(trialEndsAt: When, now: Date = new Date()): TrialEmailKind | null {
+  const ends = toMs(trialEndsAt);
+  if (ends === null) return null;
+  const day = 86_400_000;
+  const left = ends - now.getTime();
+  if (left > TRIAL_NOTICE_DAYS * day) return null;
+  if (left > day) return "trial_ending";
+  if (left > 0) return "trial_last_day";
+  const ago = -left;
+  return ago >= TRIAL_ENDED_NOTICE_DAYS * day && ago <= (TRIAL_ENDED_NOTICE_DAYS + TRIAL_ENDED_WINDOW_DAYS) * day ? "trial_ended" : null;
+}
+
+/** Lo que usa una empresa, para ver en qué plan cabe. */
+export interface PlanNeed {
+  numbers: number;
+  users: number;
+  contacts: number;
+  /** Oportunidades abiertas. */
+  deals: number;
+  activeContacts: number;
+  /** Tokens de la IA de Driony al mes; null = no gasta cupo (usa su propia clave). */
+  aiTokens: number | null;
+  /** Las características que ya usa. */
+  features: PlanFeature[];
+}
+
+/** El plan de pago más barato en el que cabe ese uso, o null si no cabe en ninguno público. */
+export function cheapestPlanFor(need: PlanNeed): PlanDef | null {
+  const limits = ["numbers", "users", "contacts", "deals", "activeContacts"] as const;
+  return (
+    PLAN_KEYS.map((k) => PLANS[k]).find(
+      (p) =>
+        (p.priceUsd ?? 0) > 0 &&
+        limits.every((k) => p.limits[k] === null || need[k] <= (p.limits[k] as number)) &&
+        (need.aiTokens === null || p.aiTokens === null || need.aiTokens <= p.aiTokens) &&
+        need.features.every((f) => p.features[f]),
+    ) ?? null
+  );
 }
 
 /** El plan más barato que incluye una característica, o null si ninguno. */

@@ -7,6 +7,12 @@ import {
   BILLING_LINK_REMINDER_DAYS,
   PLANS,
   PLATFORM_PAYMENTS_LIMIT,
+  PLATFORM_TRIALS_DAYS,
+  PLATFORM_TRIALS_LIMIT,
+  TRIAL_EMAIL_KINDS,
+  TRIAL_EMAIL_STAGES,
+  TRIAL_ENDED_NOTICE_DAYS,
+  TRIAL_ENDED_WINDOW_DAYS,
   TRIAL_NOTICE_DAYS,
   TRIAL_PLAN,
   formatCents,
@@ -17,8 +23,11 @@ import {
   inTrial,
   packPriceCents,
   packTokens,
+  planFor,
   planPriceCents,
   referralRewardCents,
+  trialEmailDue,
+  trialEmailDueAt,
   type AiPackKey,
   type BillingPaymentDto,
   type BillingPeriodKey,
@@ -27,7 +36,12 @@ import {
   type CheckoutResultDto,
   type PlanKey,
   type PlatformPaymentsDto,
+  type PlatformTrialEmail,
+  type PlatformTrialRow,
+  type PlatformTrialsDto,
   type StartCheckoutInput,
+  type TrialEmailKind,
+  type TrialEmailStage,
 } from "@crm/shared";
 import { env } from "../../common/utils/env";
 import { publicApiBase } from "../../common/utils/public-api-base";
@@ -36,11 +50,13 @@ import { TenantService } from "../../infra/tenant/tenant.service";
 import { runInOrg, runUnscoped, tenancyMode } from "../../infra/tenant/tenant.context";
 import { orgWebUrl, webBaseUrl } from "../auth/system-email";
 import { SystemMailer } from "../auth/system-mailer";
+import { AiSettingsService } from "../ai/ai-settings.service";
 import { creditBalance, lockCredit } from "./billing-credit";
 import { readReferralSettings } from "./referral-settings";
 import { billingEmail, type BillingNoticeData, type BillingNoticeKind } from "./billing-emails";
 import { pastDueFields, paymentEffect, planChange, renewalAction, type SubState } from "./billing.logic";
 import { BILLING_GATEWAY, GatewayUnavailableError, type BillingGateway, type GatewayPayment } from "./gateway";
+import { readTrialUsage, trialEmailFacts } from "./trial-usage";
 
 type PaymentRow = Prisma.BillingPaymentGetPayload<object>;
 type NewPayment = {
@@ -785,19 +801,54 @@ export class BillingService {
   /**
    * Manda un aviso a los administradores de la empresa, una sola vez por clave
    * (la bitácora lo recuerda). Sin correo del sistema, queda solo en la bitácora.
+   * En la bitácora queda también cómo salió: a cuántos iba, a cuántos llegó al
+   * servidor de correo y, si falló, por qué. La consola lo enseña.
    */
-  protected async notify(orgId: string, kind: BillingNoticeKind, key: string, data: Omit<BillingNoticeData, "orgName" | "url">): Promise<boolean> {
-    const fresh = await this.event(orgId, "notice", null, { kind }, `notice:${kind}:${key}`);
-    if (!fresh || !this.mailer?.enabled()) return fresh;
+  protected async notify(
+    orgId: string,
+    kind: BillingNoticeKind,
+    key: string,
+    data: Omit<BillingNoticeData, "orgName" | "url" | "orgUrl" | "helpUrl" | "contactEmail">,
+    extra: Record<string, unknown> = {},
+  ): Promise<boolean> {
+    const dedupeKey = `notice:${kind}:${key}`;
+    const fresh = await this.event(orgId, "notice", null, { kind, ...extra }, dedupeKey);
+    if (!fresh) return false;
+    const outcome = (result: { to: number; sent: number; failed: number; error?: string }) =>
+      this.prisma.billingEvent
+        .updateMany({ where: { orgId, dedupeKey }, data: { details: { kind, ...extra, ...result } as Prisma.InputJsonValue } })
+        .catch((e: Error) => this.logger.warn(`Aviso «${kind}» de ${orgId}: no se apuntó cómo salió: ${e.message}`));
+    if (!this.mailer?.enabled()) {
+      await outcome({ to: 0, sent: 0, failed: 0, error: "Este servidor no tiene correo del sistema." });
+      return fresh;
+    }
     const [org, admins] = await Promise.all([
       this.prisma.organization.findUnique({ where: { id: orgId }, select: { name: true, slug: true } }),
       this.prisma.user.findMany({ where: { orgId, role: "ADMIN", isActive: true }, select: { email: true } }),
     ]);
     if (!org) return fresh;
-    const mail = billingEmail(kind, { ...data, orgName: org.name, url: `${orgWebUrl(org.slug)}/settings?tab=plan` });
+    const contactEmail = env("NEXT_PUBLIC_CONTACT_EMAIL") ?? env("CONTACT_EMAIL");
+    const mail = billingEmail(kind, {
+      ...data,
+      orgName: org.name,
+      url: `${orgWebUrl(org.slug)}/settings?tab=plan`,
+      orgUrl: orgWebUrl(org.slug),
+      helpUrl: `${webBaseUrl()}/diagnostico`,
+      ...(contactEmail ? { contactEmail } : {}),
+    });
+    let sent = 0;
+    const errors: string[] = [];
     for (const a of admins) {
-      await this.mailer.send({ to: a.email, ...mail }).catch((e: Error) => this.logger.warn(`Aviso «${kind}» sin enviar a un administrador de ${orgId}: ${e.message}`));
+      try {
+        await this.mailer.send({ to: a.email, ...mail });
+        sent++;
+      } catch (e) {
+        errors.push((e as Error).message);
+        this.logger.warn(`Aviso «${kind}» sin enviar a un administrador de ${orgId}: ${(e as Error).message}`);
+      }
     }
+    const error = admins.length === 0 ? "La empresa no tiene administradores activos." : errors[0]?.slice(0, 300);
+    await outcome({ to: admins.length, sent, failed: errors.length, ...(error ? { error } : {}) });
     return fresh;
   }
 
@@ -840,39 +891,178 @@ export class BillingService {
   }
 
   /**
-   * La prueba del alta: un correo TRIAL_NOTICE_DAYS días antes de que termine,
-   * una vez por prueba, a las empresas que siguen en Gratis (si ya pagan un
-   * plan, la prueba no manda). No depende de la pasarela: la prueba existe en
-   * la nube aunque el cobro en línea no esté configurado. Devuelve cuántos mandó.
+   * La prueba del alta, en tres correos (TRIAL_EMAIL_KINDS): TRIAL_NOTICE_DAYS
+   * días antes de que termine, el último día y TRIAL_ENDED_NOTICE_DAYS días
+   * después. Cada uno una vez por prueba y solo a las empresas que siguen en
+   * Gratis (si ya pagan un plan, la prueba no manda). Hablan del caso de cada
+   * una: lo que atendió su agente, el plan que le calza y lo que cambia en
+   * Gratis; a quien no llegó a usarla se le ofrece ayuda en vez de un plan.
+   * No depende de la pasarela: la prueba existe en la nube aunque el cobro en
+   * línea no esté configurado. Devuelve cuántos mandó.
    */
   async sendTrialReminders(now: Date = new Date()): Promise<number> {
     if (tenancyMode !== "multi") return 0;
-    const orgs = await runUnscoped("cobros: pruebas que terminan", () =>
+    const orgs = await runUnscoped("cobros: correos de la prueba", () =>
       this.prisma.organization.findMany({
-        where: { isActive: true, plan: "free", trialEndsAt: { gt: now, lte: new Date(now.getTime() + TRIAL_NOTICE_DAYS * DAY_MS) } },
-        select: { id: true, trialEndsAt: true },
+        where: {
+          isActive: true,
+          plan: "free",
+          trialEndsAt: {
+            gte: new Date(now.getTime() - (TRIAL_ENDED_NOTICE_DAYS + TRIAL_ENDED_WINDOW_DAYS) * DAY_MS),
+            lte: new Date(now.getTime() + TRIAL_NOTICE_DAYS * DAY_MS),
+          },
+        },
+        select: { id: true, trialEndsAt: true, createdAt: true },
+        orderBy: { trialEndsAt: "asc" },
         take: 500,
       }),
     );
-    const plan = PLANS[TRIAL_PLAN];
     let sent = 0;
     for (const o of orgs) {
+      const kind = trialEmailDue(o.trialEndsAt, now);
+      if (!kind || !o.trialEndsAt) continue;
       try {
-        const fresh = await runInOrg(o.id, async () => {
-          const saldo = await creditBalance(this.prisma, o.id);
-          return this.notify(o.id, "trial_ending", o.trialEndsAt!.toISOString(), {
-            planName: plan.name,
-            amount: `${formatCents(planPriceCents(TRIAL_PLAN, "month"), this.currency())} al mes`,
-            date: this.day(o.trialEndsAt!),
-            ...(saldo > 0 ? { credit: formatCents(saldo, this.currency()) } : {}),
-          });
-        });
-        if (fresh) sent++;
+        if (await runInOrg(o.id, () => this.sendTrialEmail({ id: o.id, createdAt: o.createdAt, trialEndsAt: o.trialEndsAt! }, kind, now))) sent++;
       } catch (e) {
-        this.logger.error(`Aviso de fin de prueba de ${o.id}: ${(e as Error).message}`);
+        this.logger.error(`Correo de la prueba («${kind}») de ${o.id}: ${(e as Error).message}`);
       }
     }
     return sent;
+  }
+
+  /** Un correo de la prueba de una empresa, ya en su contexto. Devuelve si salió ahora. */
+  private async sendTrialEmail(org: { id: string; createdAt: Date; trialEndsAt: Date }, kind: TrialEmailKind, now: Date): Promise<boolean> {
+    const key = org.trialEndsAt.toISOString();
+    // El barrido pasa cada pocos minutos: si ya salió, no se vuelven a contar sus datos.
+    const done = await this.prisma.billingEvent.findFirst({ where: { orgId: org.id, dedupeKey: `notice:${kind}:${key}` }, select: { id: true } });
+    if (done) return false;
+    const [usage, saldo] = await Promise.all([readTrialUsage(this.prisma, org.id, org.createdAt), creditBalance(this.prisma, org.id)]);
+    const trial = trialEmailFacts(usage, {
+      since: org.createdAt,
+      endsAt: org.trialEndsAt,
+      now,
+      aiIncluded: AiSettingsService.includedEnabled(),
+      currency: this.currency(),
+      timeZone: env("BILLING_TIME_ZONE") ?? "America/Lima",
+    });
+    return this.notify(
+      org.id,
+      kind,
+      key,
+      {
+        planName: PLANS[TRIAL_PLAN].name,
+        amount: `${formatCents(planPriceCents(TRIAL_PLAN, "month"), this.currency())} al mes`,
+        date: this.day(org.trialEndsAt),
+        ...(saldo > 0 ? { credit: formatCents(saldo, this.currency()) } : {}),
+        trial,
+        canPay: this.enabled(),
+      },
+      { stage: trial.stage, fit: trial.fit?.key ?? null },
+    );
+  }
+
+  /**
+   * Consola › Pruebas: las pruebas en curso y las que terminaron en los últimos
+   * PLATFORM_TRIALS_DAYS días, con lo que usó cada empresa, los correos que
+   * salieron (y cómo) y el que le toca ahora. Las cifras son de la lista.
+   */
+  async operatorTrials(now: Date = new Date(), limit = PLATFORM_TRIALS_LIMIT): Promise<PlatformTrialsDto> {
+    const from = new Date(now.getTime() - PLATFORM_TRIALS_DAYS * DAY_MS);
+    return runUnscoped("consola de plataforma: pruebas", async () => {
+      const found = await this.prisma.organization.findMany({
+        where: { trialEndsAt: { gte: from } },
+        select: { id: true, name: true, slug: true, plan: true, isActive: true, createdAt: true, trialEndsAt: true },
+        orderBy: [{ trialEndsAt: "desc" }, { id: "asc" }],
+        take: limit + 1,
+      });
+      const orgs = found.slice(0, limit);
+      const ids = orgs.map((o) => o.id);
+      const [events, usage] = await Promise.all([
+        ids.length
+          ? this.prisma.billingEvent.findMany({
+              where: { orgId: { in: ids }, kind: "notice", dedupeKey: { startsWith: "notice:trial_" } },
+              select: { orgId: true, dedupeKey: true, details: true, createdAt: true },
+              orderBy: { createdAt: "asc" },
+            })
+          : [],
+        ids.length
+          ? this.prisma.$queryRaw<Array<{ id: string; channels: bigint; chats: bigint; ai_chats: bigint }>>`
+              SELECT o.id,
+                (SELECT count(*) FROM whatsapp_connections w WHERE w."orgId" = o.id AND w."isActive")
+                  + (SELECT count(*) FROM meta_pages p WHERE p."orgId" = o.id AND p."isActive")
+                  + (SELECT count(*) FROM tiktok_accounts t WHERE t."orgId" = o.id AND t."isActive") AS channels,
+                (SELECT count(*) FROM conversations c WHERE c."orgId" = o.id) AS chats,
+                (SELECT count(DISTINCT m."conversationId") FROM messages m
+                  WHERE m."orgId" = o.id AND m.author = 'AI' AND m.direction = 'OUTBOUND') AS ai_chats
+              FROM organizations o WHERE o.id = ANY(${ids}::text[])
+            `
+          : [],
+      ]);
+      const usageOf = new Map(usage.map((u) => [u.id, u]));
+      const eventOf = new Map(events.map((e) => [`${e.orgId}|${e.dedupeKey}`, e]));
+      const count = (v: unknown) => (typeof v === "number" ? v : null);
+      const rows: PlatformTrialRow[] = orgs.map((o) => {
+        const endsAt = o.trialEndsAt!;
+        const key = endsAt.toISOString();
+        // Solo los de ESTA prueba: si el operador la alargó, los de la fecha anterior no cuentan.
+        const emails: PlatformTrialEmail[] = [];
+        for (const kind of TRIAL_EMAIL_KINDS) {
+          const ev = eventOf.get(`${o.id}|notice:${kind}:${key}`);
+          if (!ev) continue;
+          const d = (ev.details ?? {}) as Record<string, unknown>;
+          emails.push({
+            kind,
+            at: ev.createdAt.toISOString(),
+            to: count(d.to),
+            sent: count(d.sent),
+            failed: count(d.failed),
+            error: typeof d.error === "string" ? d.error : null,
+            stage: (TRIAL_EMAIL_STAGES as readonly unknown[]).includes(d.stage) ? (d.stage as TrialEmailStage) : null,
+          });
+        }
+        const paid = planFor(o.plan).key !== "free";
+        const state: PlatformTrialRow["state"] = !o.isActive ? "off" : paid ? "paid" : endsAt > now ? "trial" : "free";
+        // El que le toca: el primero que aún no salió y cuyo plazo sigue abierto.
+        let next: PlatformTrialRow["next"] = null;
+        if (state === "trial" || state === "free") {
+          const closes: Record<TrialEmailKind, number> = {
+            trial_ending: endsAt.getTime() - DAY_MS,
+            trial_last_day: endsAt.getTime(),
+            trial_ended: endsAt.getTime() + (TRIAL_ENDED_NOTICE_DAYS + TRIAL_ENDED_WINDOW_DAYS) * DAY_MS,
+          };
+          const kind = TRIAL_EMAIL_KINDS.find((k) => !emails.some((e) => e.kind === k) && now.getTime() <= closes[k]);
+          if (kind) next = { kind, at: trialEmailDueAt(kind, endsAt).toISOString() };
+        }
+        const u = usageOf.get(o.id);
+        return {
+          org: { id: o.id, name: o.name, slug: o.slug },
+          startedAt: o.createdAt.toISOString(),
+          endsAt: key,
+          state,
+          planName: planFor(o.plan).name,
+          channels: Number(u?.channels ?? 0),
+          chats: Number(u?.chats ?? 0),
+          aiChats: Number(u?.ai_chats ?? 0),
+          emails,
+          next,
+        };
+      });
+      const all = rows.flatMap((r) => r.emails);
+      return {
+        mailer: !!this.mailer?.enabled(),
+        sweep: env("BILLING_SWEEP") !== "off",
+        days: PLATFORM_TRIALS_DAYS,
+        totals: {
+          running: rows.filter((r) => r.state === "trial").length,
+          ended: rows.filter((r) => r.state === "free" || r.state === "off").length,
+          paid: rows.filter((r) => r.state === "paid").length,
+          emailsSent: all.filter((e) => (e.sent ?? 0) > 0).length,
+          emailsFailed: all.filter((e) => e.sent === 0 || (e.failed ?? 0) > 0).length,
+        },
+        rows,
+        truncated: found.length > limit,
+      };
+    });
   }
 
   private async remindersFor(sub: Prisma.BillingSubscriptionGetPayload<object>, now: Date): Promise<number> {
