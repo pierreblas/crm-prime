@@ -41,7 +41,11 @@ Consejos para que las aprueben:
 4. **Enviar una prueba** a tu propio número para ver cómo llega. El nombre del contacto sale como «Prueba».
 5. **Enviar ahora** o **programar** fecha y hora.
 
-**Desde el embudo**: el icono de megáfono en la cabecera de una etapa abre una difusión para los contactos de esa etapa. Con **Seleccionar**, elige oportunidades sueltas y pulsa **Difusión** en la barra de abajo. En los dos casos el asistente se abre ya rellenado; los contactos sin consentimiento quedan fuera igualmente.
+**Desde el embudo**: el botón **Difusión** de la barra del tablero ofrece tres formas: *las que estás viendo* (lo que queda con los filtros puestos), *elegir una por una* (marcas las tarjetas y pulsas **Difusión** en la barra de abajo) o *una etapa entera*. El megáfono de la cabecera de cada columna hace lo mismo para su etapa. El asistente se abre ya rellenado y, al enviar, guardar o cancelar, te devuelve al embudo.
+
+**Quién la recibe.** El recuento dice cuántos la recibirán y quién queda fuera: los que pidieron la baja y los que te escribieron por Messenger, Instagram o TikTok (no tienen número de WhatsApp). Con oportunidades elegidas a mano lo dice contra ellas («9 de los 12 contactos elegidos») y con nombres.
+
+**Cuánto puede costar.** El resumen muestra un **costo estimado**: los destinatarios de cada país por la tarifa pública de Meta para la categoría de la plantilla, en dólares. Es un tope («hasta USD…»): Meta cobra solo los mensajes entregados y lo carga a tu cuenta de WhatsApp Business, no lo cobra Driony. Si tu cuenta de Meta se factura en otra moneda, Meta usa su hoja de tarifas en esa moneda.
 
 ## Resultados
 

@@ -6,6 +6,7 @@ import {
   isSendableTemplate,
   EMPTY_AUDIENCE,
   variableSources,
+  type AudienceCount,
   type CampaignAudience,
   type CreateCampaignInput,
   type TemplateFill,
@@ -21,6 +22,7 @@ import {
 } from "@/lib/bff";
 import { AudienceBuilder } from "./AudienceBuilder";
 import type { CampaignPreset } from "./preset";
+import { costView } from "./audienceText";
 import { toast } from "@/lib/toast";
 import { box, ghostBtn, input, label, primaryBtn } from "./styles";
 import { useHeaderMedia } from "./useHeaderMedia";
@@ -31,7 +33,10 @@ const SOURCE_LABEL: Record<VariableSource, string> = {
   contact_phone: "Teléfono del contacto",
 };
 
-export function CampaignWizard({ onDone, preset }: { onDone: () => void; preset?: CampaignPreset | null }) {
+/** Cómo terminó el asistente: enviada o programada, guardada como borrador, o nada (cancelado). */
+export type WizardResult = { name: string; launched: boolean; scheduled: boolean };
+
+export function CampaignWizard({ onDone, preset }: { onDone: (r?: WizardResult) => void; preset?: CampaignPreset | null }) {
   const queryClient = useQueryClient();
   const { data: meta } = useQuery({
     queryKey: ["campaign-meta"],
@@ -42,8 +47,8 @@ export function CampaignWizard({ onDone, preset }: { onDone: () => void; preset?
   const [templateId, setTemplateId] = useState("");
   // No repetir a quien recibió otra difusión la última semana: activado por defecto.
   const [audienceDef, setAudienceDef] = useState<CampaignAudience>({ ...EMPTY_AUDIENCE, skipRecentDays: 7, ...preset?.audience });
-  const [count, setCount] = useState<{ count: number; skippedRecent: number } | null>(null);
-  const onCount = useCallback((c: { count: number; skippedRecent: number } | null) => setCount(c), []);
+  const [count, setCount] = useState<AudienceCount | null>(null);
+  const onCount = useCallback((c: AudienceCount | null) => setCount(c), []);
   const [testPhone, setTestPhone] = useState("");
   const [channelId, setChannelId] = useState<string | null>(null);
   const [varValues, setVarValues] = useState<Record<number, VariableValue>>({});
@@ -113,11 +118,15 @@ export function CampaignWizard({ onDone, preset }: { onDone: () => void; preset?
       if (launch) await launchCampaign(campaign.id);
       return campaign;
     },
-    onSuccess: () => {
+    onSuccess: (campaign, launch) => {
       queryClient.invalidateQueries({ queryKey: ["campaigns"] });
-      onDone();
+      onDone({ name: campaign.name, launched: launch, scheduled: launch && !!campaign.scheduledAt });
     },
   });
+
+  // Lo que puede cobrar Meta: destinatarios por país por la tarifa del día del envío.
+  const sendAt = schedule && scheduledAt ? new Date(scheduledAt) : new Date();
+  const cost = template && count && count.count > 0 && !Number.isNaN(sendAt.getTime()) ? costView(count.byCountry, template.category, sendAt) : null;
 
   const canSave = !!name && !!templateId;
   const test = useMutation({
@@ -320,6 +329,18 @@ export function CampaignWizard({ onDone, preset }: { onDone: () => void; preset?
         <Summary label="Plantilla" value={template?.name ?? "—"} />
         <Summary label="Destinatarios" value={count ? `${count.count} contacto${count.count === 1 ? "" : "s"}` : "…"} highlight />
         {count && count.count === 0 && <p style={{ color: "var(--warning)", fontSize: 12.5, margin: "4px 0 0" }}>Nadie cumple los filtros: revisa la audiencia.</p>}
+        {cost && (
+          <div style={{ marginTop: 10 }} data-campaign-cost>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>Costo estimado</div>
+            <div style={{ fontWeight: 600 }}>{cost.total}</div>
+            <ul className="cw-cost__lines">
+              {cost.lines.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+            </ul>
+            <p className="cw-cost__note">{cost.note}</p>
+          </div>
+        )}
         <Summary
           label="Envío"
           value={schedule ? (scheduledAt ? new Date(scheduledAt).toLocaleString() : "programar") : "ahora"}
@@ -368,8 +389,8 @@ export function CampaignWizard({ onDone, preset }: { onDone: () => void; preset?
           >
             Guardar borrador
           </button>
-          <button onClick={onDone} style={ghostBtn}>
-            Cancelar
+          <button onClick={() => onDone()} style={ghostBtn}>
+            {preset?.returnTo ? "Cancelar y volver al embudo" : "Cancelar"}
           </button>
         </div>
       </aside>

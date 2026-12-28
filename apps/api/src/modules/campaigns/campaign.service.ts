@@ -36,6 +36,12 @@ import { WHATSAPP_PROVIDER, type WhatsAppProvider } from "../whatsapp/whatsapp-p
 /** Ventana para contar una respuesta como respuesta a la difusión. */
 const REPLY_WINDOW_DAYS = 7;
 const INCLUDE = { template: true, channel: true, tags: true } as const;
+/** Quien escribió por Messenger, Instagram o TikTok: su «teléfono» es un identificador de esa red, no un número. */
+const NO_WHATSAPP: Prisma.ContactWhereInput = { OR: [{ phone: { startsWith: "FB." } }, { phone: { startsWith: "IG." } }, { phone: { startsWith: "TIK." } }] };
+/** Cuántos nombres se dan de cada motivo por el que alguien queda fuera. */
+const EXCLUDED_SAMPLE = 5;
+/** Con filtro de país, hasta cuántos sin permiso se miran para saber de qué país son. */
+const EXCLUDED_SCAN = 5000;
 
 type Row = Record<string, unknown>;
 const n = (v: unknown) => Number(v ?? 0);
@@ -106,7 +112,12 @@ export class CampaignService {
     return { ...EMPTY_AUDIENCE, tags: c.tags.map((t) => t.tagId) };
   }
 
-  private audienceWhere(a: CampaignAudience, opts: { skipRecent: boolean }): Prisma.ContactWhereInput {
+  /**
+   * Quién cumple la selección (etiquetas, etapas, elegidos en el embudo…),
+   * tenga o no permiso y sea o no de WhatsApp: de aquí salen los destinatarios
+   * (audienceWhere) y también quién queda fuera y por qué (audienceCount).
+   */
+  private selectionWhere(a: CampaignAudience, opts: { skipRecent: boolean }): Prisma.ContactWhereInput[] {
     const and: Prisma.ContactWhereInput[] = [];
     if (a.tags.length) {
       if (a.tagsMode === "all") for (const tagId of a.tags) and.push({ tags: { some: { tagId } } });
@@ -129,26 +140,75 @@ export class CampaignService {
       const recent = new Date(Date.now() - a.skipRecentDays * 86_400_000);
       and.push({ NOT: { conversations: { some: { messages: { some: { campaignId: { not: null }, createdAt: { gte: recent } } } } } } });
     }
-    // Quien escribió por Messenger o Instagram no tiene número: una difusión de WhatsApp no le llega.
-    and.push({ NOT: { OR: [{ phone: { startsWith: "FB." } }, { phone: { startsWith: "IG." } }, { phone: { startsWith: "TIK." } }] } });
-    return { optIn: true, AND: and };
+    return and;
   }
 
-  /** Ids de contactos de la audiencia (el país se mira por el prefijo, aquí). */
-  private async audienceIds(a: CampaignAudience, opts: { skipRecent: boolean } = { skipRecent: true }): Promise<string[]> {
+  private audienceWhere(a: CampaignAudience, opts: { skipRecent: boolean }): Prisma.ContactWhereInput {
+    // Quien escribió por Messenger, Instagram o TikTok no tiene número: una difusión de WhatsApp no le llega.
+    return { optIn: true, AND: [...this.selectionWhere(a, opts), { NOT: NO_WHATSAPP }] };
+  }
+
+  /** Los destinatarios, con su teléfono (el país se mira por el prefijo, aquí). */
+  private async audienceRows(a: CampaignAudience, opts: { skipRecent: boolean } = { skipRecent: true }): Promise<{ id: string; phone: string }[]> {
     const rows = await this.prisma.contact.findMany({ where: this.audienceWhere(a, opts), select: { id: true, phone: true } });
-    if (!a.countries.length) return rows.map((r) => r.id);
+    if (!a.countries.length) return rows;
     const wanted = new Set(a.countries);
-    return rows.filter((r) => wanted.has(countryFromPhone(r.phone)?.code ?? "")).map((r) => r.id);
+    return rows.filter((r) => wanted.has(countryFromPhone(r.phone)?.code ?? ""));
+  }
+
+  /** Ids de contactos de la audiencia. */
+  private async audienceIds(a: CampaignAudience, opts: { skipRecent: boolean } = { skipRecent: true }): Promise<string[]> {
+    return (await this.audienceRows(a, opts)).map((r) => r.id);
+  }
+
+  /**
+   * De quienes cumplen la selección, quién no la recibirá: los que pidieron la
+   * baja y los que no tienen WhatsApp (escribieron por otra red). Con filtro
+   * de país, quien no tiene número no es de ningún país: no entra en la cuenta.
+   */
+  private async audienceExcluded(a: CampaignAudience): Promise<AudienceCount["excluded"]> {
+    const selection = this.selectionWhere(a, { skipRecent: false });
+    const who = { name: true, phone: true } as const;
+    const outWhere: Prisma.ContactWhereInput = { optIn: false, AND: [...selection, { NOT: NO_WHATSAPP }] };
+    const noWaWhere: Prisma.ContactWhereInput = { AND: [...selection, NO_WHATSAPP] };
+    const display = (c: { name: string | null; phone: string }) => c.name?.trim() || c.phone;
+    if (a.countries.length) {
+      const wanted = new Set(a.countries);
+      const out = (await this.prisma.contact.findMany({ where: outWhere, select: who, take: EXCLUDED_SCAN })).filter((c) =>
+        wanted.has(countryFromPhone(c.phone)?.code ?? ""),
+      );
+      return { optedOut: out.length, noWhatsapp: 0, sample: out.slice(0, EXCLUDED_SAMPLE).map((c) => ({ name: display(c), reason: "optedOut" as const })) };
+    }
+    const [optedOut, noWhatsapp, outSome, noWaSome] = await Promise.all([
+      this.prisma.contact.count({ where: outWhere }),
+      this.prisma.contact.count({ where: noWaWhere }),
+      this.prisma.contact.findMany({ where: outWhere, select: who, take: EXCLUDED_SAMPLE, orderBy: { name: "asc" } }),
+      this.prisma.contact.findMany({ where: noWaWhere, select: who, take: EXCLUDED_SAMPLE, orderBy: { name: "asc" } }),
+    ]);
+    return {
+      optedOut,
+      noWhatsapp,
+      sample: [
+        ...outSome.map((c) => ({ name: display(c), reason: "optedOut" as const })),
+        ...noWaSome.map((c) => ({ name: c.name?.trim() || "Sin nombre", reason: "noWhatsapp" as const })),
+      ],
+    };
   }
 
   async audienceCount(a: CampaignAudience): Promise<AudienceCount> {
-    const [ids, withoutSkip, optedIn] = await Promise.all([
-      this.audienceIds(a),
+    const [rows, withoutSkip, optedIn, excluded] = await Promise.all([
+      this.audienceRows(a),
       a.skipRecentDays ? this.audienceIds(a, { skipRecent: false }) : Promise.resolve(null),
       this.prisma.contact.count({ where: { optIn: true } }),
+      this.audienceExcluded(a),
     ]);
-    return { count: ids.length, optedIn, skippedRecent: withoutSkip ? withoutSkip.length - ids.length : 0 };
+    // Por país: Meta cobra cada mensaje según el país del número que lo recibe.
+    const byCountry: Record<string, number> = {};
+    for (const r of rows) {
+      const iso = countryFromPhone(r.phone)?.code ?? "";
+      byCountry[iso] = (byCountry[iso] ?? 0) + 1;
+    }
+    return { count: rows.length, optedIn, skippedRecent: withoutSkip ? withoutSkip.length - rows.length : 0, excluded, byCountry };
   }
 
   /** Formato antiguo (solo etiquetas), para quien aún lo llame. */

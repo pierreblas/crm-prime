@@ -35,7 +35,7 @@ import {
 } from "@/lib/bff";
 import { useRealtimeCtx } from "@/components/RealtimeProvider";
 import { useCan } from "@/lib/use-can";
-import { BulkBar, DealHistory, DropZones, daysInStage, type BulkRequest, type DropTarget } from "./BoardExtras";
+import { BroadcastMenu, BulkBar, DealHistory, DropZones, daysInStage, type BulkRequest, type DropTarget } from "./BoardExtras";
 import { LostReasonDialog } from "./LossReasons";
 import { asksValue, WonValueDialog } from "./WonValue";
 import { dangerBtn, ghostBtn, primaryBtn, smBtn } from "@/components/ui";
@@ -119,8 +119,9 @@ export function KanbanBoard() {
   const queryClient = useQueryClient();
   const router = useRouter();
   /** Abre el asistente de difusiones con estos contactos o esta etapa. */
-  const broadcastTo = (p: Parameters<typeof setCampaignPreset>[0]) => {
-    setCampaignPreset(p);
+  const broadcastTo = (p: Omit<Parameters<typeof setCampaignPreset>[0], "returnTo">) => {
+    // Al enviarla, guardarla o cancelar, el asistente devuelve a este tablero.
+    setCampaignPreset({ ...p, returnTo: "/pipeline" });
     router.push("/difusiones");
   };
   const [pipelineId, setPipelineId] = useState<string | null>(null);
@@ -357,11 +358,33 @@ export function KanbanBoard() {
         )}
         <div style={{ flex: 1 }} />
         {view === "open" && (
+          <BroadcastMenu
+            stages={data.stages.map((s) => ({ id: s.id, name: s.name, count: data.deals.filter((d) => d.stageId === s.id).length }))}
+            visibleCount={filtered.length}
+            onVisible={() => {
+              const contactIds = [...new Set(filtered.map((d) => d.contact.id))];
+              broadcastTo({
+                name: `Difusión a ${contactIds.length} contacto${contactIds.length === 1 ? "" : "s"}`,
+                label: `${filtered.length} del tablero`,
+                audience: { contactIds, skipRecentDays: null },
+              });
+            }}
+            onPick={() => {
+              setSelecting(true);
+              toast.info("Marca las tarjetas y pulsa «Difusión» en la barra de abajo", { ms: 6000 });
+            }}
+            onStage={(stageId) => {
+              const stage = data.stages.find((s) => s.id === stageId);
+              if (stage) broadcastTo({ name: `Difusión a ${stage.name}`, label: `Etapa ${stage.name}`, audience: { stageIds: [stage.id] } });
+            }}
+          />
+        )}
+        {view === "open" && (
           <button
             onClick={() => (selecting ? exitSelecting() : setSelecting(true))}
             style={{ ...ghostBtn, ...smBtn, ...(selecting ? { color: "var(--accent-text)", border: "1px solid var(--accent-edge)" } : {}) }}
             aria-pressed={selecting}
-            title="Elegir varias para moverlas, reasignarlas, etiquetarlas, lanzarles un flujo o descartarlas"
+            title="Elegir varias para moverlas, reasignarlas, etiquetarlas, lanzarles un flujo, enviarles una difusión o descartarlas"
             data-select-mode
           >
             <NavIcon name="check" size={14} />

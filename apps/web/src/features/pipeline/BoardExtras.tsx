@@ -1,10 +1,96 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { DealEventDto, StageDto } from "@crm/shared";
 import { NavIcon, type IconName } from "@/components/NavIcons";
 import { fetchAgents, fetchDealEvents, fetchFlows } from "@/lib/bff";
+
+// ── Difusión desde el embudo ────────────────────────────────
+/**
+ * El botón «Difusión» de la barra del embudo: las tres formas de enviar una
+ * plantilla de WhatsApp sin salir a buscar la pantalla de Difusiones. Antes
+ * solo estaban el megáfono de cada columna (un icono sin texto) y la acción
+ * de la barra de selección, y casi nadie las encontraba.
+ */
+export function BroadcastMenu({
+  stages,
+  visibleCount,
+  onVisible,
+  onPick,
+  onStage,
+}: {
+  /** Las etapas del embudo con cuántas oportunidades tiene cada una (todas, no solo las filtradas). */
+  stages: { id: string; name: string; count: number }[];
+  /** Cuántas oportunidades se ven ahora, con los filtros puestos. */
+  visibleCount: number;
+  onVisible: () => void;
+  onPick: () => void;
+  onStage: (stageId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onDown = (e: MouseEvent) => !wrap.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown);
+    };
+  }, [open]);
+  const go = (fn: () => void) => {
+    setOpen(false);
+    fn();
+  };
+  const withDeals = stages.filter((s) => s.count > 0);
+
+  return (
+    <div className="kb-cast" ref={wrap}>
+      <button
+        type="button"
+        className="btn btn-ghost btn-sm"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Enviar una plantilla de WhatsApp a las oportunidades de este embudo"
+        data-broadcast-menu
+      >
+        <NavIcon name="megaphone" size={14} /> Difusión
+      </button>
+      {open && (
+        <div className="kb-cast__pop" role="menu" aria-label="A quién enviar la difusión">
+          <span className="kb-cast__head">Enviar una plantilla de WhatsApp a…</span>
+          <button type="button" role="menuitem" disabled={visibleCount === 0} onClick={() => go(onVisible)} data-broadcast="visible">
+            <NavIcon name="filter" size={13} />
+            <span>
+              {visibleCount === 1 ? "La que estás viendo" : `Las ${visibleCount.toLocaleString("es")} que estás viendo`}
+              <small>Lo que queda en el tablero con los filtros de arriba</small>
+            </span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => go(onPick)} data-broadcast="pick">
+            <NavIcon name="check" size={13} />
+            <span>
+              Elegir una por una…
+              <small>Marcas las tarjetas y pulsas «Difusión» en la barra de abajo</small>
+            </span>
+          </button>
+          <span className="kb-cast__head">Una etapa entera</span>
+          {withDeals.length === 0 && <span className="kb-bulk__empty">Ninguna etapa tiene oportunidades.</span>}
+          {withDeals.map((s) => (
+            <button key={s.id} type="button" role="menuitem" onClick={() => go(() => onStage(s.id))} data-broadcast-stage={s.id}>
+              <NavIcon name="pipeline" size={13} />
+              <span>{s.name}</span>
+              <em>{s.count.toLocaleString("es")}</em>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ── Barra de acciones en bloque ─────────────────────────────
 export type BulkRequest =

@@ -10,6 +10,8 @@ export type CampaignPreset = {
   audience: Partial<CampaignAudience>;
   /** Cómo se llama esta audiencia para el usuario («Etapa Propuesta», «12 seleccionadas»). */
   label: string;
+  /** La pantalla desde la que se abrió (el embudo): al enviar, guardar o cancelar se vuelve a ella. */
+  returnTo?: string;
 };
 
 const KEY = "driony.campaign-preset";

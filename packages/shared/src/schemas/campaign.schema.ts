@@ -130,6 +130,22 @@ export const audienceCountSchema = z.object({
   optedIn: z.number(),
   /** Quedan fuera por «no repetir». */
   skippedRecent: z.number(),
+  /**
+   * De quienes cumplen la selección, quién no la va a recibir y por qué: para
+   * decirlo con nombres cuando se eligieron pocas oportunidades en el embudo.
+   */
+  excluded: z
+    .object({
+      /** Pidieron la baja: no tienen permiso. */
+      optedOut: z.number(),
+      /** Escribieron por Messenger, Instagram o TikTok: no tienen número de WhatsApp. */
+      noWhatsapp: z.number(),
+      /** Algunos de ellos, con su motivo. */
+      sample: z.array(z.object({ name: z.string(), reason: z.enum(["optedOut", "noWhatsapp"]) })),
+    })
+    .default({ optedOut: 0, noWhatsapp: 0, sample: [] }),
+  /** Destinatarios por país (ISO de dos letras; "" = no se sabe): de ahí sale el costo estimado. */
+  byCountry: z.record(z.number()).default({}),
 });
 export type AudienceCount = z.infer<typeof audienceCountSchema>;
 

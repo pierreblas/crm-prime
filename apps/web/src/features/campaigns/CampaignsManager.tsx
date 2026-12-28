@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { NavIcon } from "@/components/NavIcons";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -29,6 +30,7 @@ export const STATUS_LABEL: Record<CampaignDto["status"], string> = {
 
 export function CampaignsManager() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [wizard, setWizard] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [preset, setPreset] = useState<CampaignPreset | null>(null);
@@ -84,12 +86,29 @@ export function CampaignsManager() {
       <div style={{ marginTop: 20 }}>
         {wizard ? (
           <>
-            <h2 style={{ marginTop: 0 }}>Nueva difusión</h2>
+            <h2 style={{ marginTop: 0 }}>
+              Nueva difusión
+              {preset?.label && <span style={{ color: "var(--muted)", fontWeight: 500 }}> · {preset.label}</span>}
+            </h2>
             <CampaignWizard
               preset={preset}
-              onDone={() => {
+              onDone={(r) => {
+                // Si se abrió desde el embudo, se vuelve a él: la difusión queda en esta página.
+                const back = preset?.returnTo;
                 setWizard(false);
                 setPreset(null);
+                if (!back) return;
+                if (r) {
+                  toast.info(
+                    r.scheduled
+                      ? `Difusión «${r.name}» programada. Ver en Difusiones`
+                      : r.launched
+                        ? `Difusión «${r.name}» en marcha. Ver cómo va`
+                        : `Borrador «${r.name}» guardado. Ver en Difusiones`,
+                    { href: "/difusiones", ms: 9000 },
+                  );
+                }
+                router.push(back);
               }}
             />
           </>

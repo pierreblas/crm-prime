@@ -29,6 +29,7 @@
     "test:platformpayments": "tsx --test test/platform-payments.test.ts",
     "test:platformtrials": "tsx --test test/platform-trials.test.ts",
     "test:metafunnel": "tsx --test test/meta-funnel.test.ts",
+    "test:audiencetext": "tsx --test test/audience-text.test.ts",
     "test:templateformat": "tsx --test test/template-format.test.ts",
     "test:diagnosis": "tsx --test test/diagnosis.test.ts",
     "test:quickreplyformat": "tsx --test test/quick-reply-format.test.ts",

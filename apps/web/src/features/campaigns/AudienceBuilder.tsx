@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { COUNTRIES, type AudienceTag, type CampaignAudience } from "@crm/shared";
+import { COUNTRIES, type AudienceCount, type AudienceTag, type CampaignAudience } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { fetchAudienceCount, fetchSources, fetchStages } from "@/lib/bff";
+import { audienceLines } from "./audienceText";
 
 /**
  * A quién le llega la difusión. Siempre solo contactos con permiso. Cada
@@ -20,7 +21,7 @@ export function AudienceBuilder({
   value: CampaignAudience;
   onChange: (v: CampaignAudience) => void;
   tags: AudienceTag[];
-  onCount?: (c: { count: number; skippedRecent: number } | null) => void;
+  onCount?: (c: AudienceCount | null) => void;
 }) {
   const set = <K extends keyof CampaignAudience>(k: K, v: CampaignAudience[K]) => onChange({ ...value, [k]: v });
   const toggle = (k: "tags" | "excludeTags" | "stageIds" | "sourceIds" | "countries", id: string) =>
@@ -40,8 +41,10 @@ export function AudienceBuilder({
     queryFn: () => fetchAudienceCount(debounced),
   });
   useEffect(() => {
-    onCount?.(count ? { count: count.count, skippedRecent: count.skippedRecent } : null);
+    onCount?.(count ?? null);
   }, [count, onCount]);
+  // Con contactos elegidos en el embudo, la cuenta se hace contra ellos.
+  const lines = count ? audienceLines(count, value.contactIds.length) : null;
 
   const [more, setMore] = useState(
     () => !!(value.excludeTags.length || value.stageIds.length || value.sourceIds.length || value.countries.length || value.activity !== "any"),
@@ -51,14 +54,17 @@ export function AudienceBuilder({
 
   return (
     <div className="aud" data-audience>
-      <div className="aud__count" aria-live="polite">
+      <div className="aud__count" aria-live="polite" data-aud-count>
         <strong>{count ? count.count : "…"}</strong>
         <span>
-          contacto{count?.count === 1 ? "" : "s"} con permiso
-          {count && count.optedIn !== count.count ? ` de ${count.optedIn}` : ""}
+          {lines ? lines.tail : "contactos"}
           {isFetching ? " · calculando…" : ""}
         </span>
-        {!!count?.skippedRecent && <em>{count.skippedRecent} fuera por haber recibido otra difusión hace poco</em>}
+        {lines?.out.map((t) => (
+          <em key={t} data-aud-out>
+            {t}
+          </em>
+        ))}
       </div>
 
       {value.contactIds.length > 0 && (
