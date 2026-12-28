@@ -11,8 +11,10 @@ import {
   enableConversions,
   enableFormConversions,
   fetchConversions,
+  fetchPipeline,
   retryConversion,
 } from "@/lib/bff";
+import { funnelSentence, metaFunnel } from "@/features/pipeline/metaFunnel";
 import { toast } from "@/lib/toast";
 
 /** El conjunto de datos que se está conectando o cambiando en una página. */
@@ -28,6 +30,11 @@ type FormDraft = { id: string; datasetId: string; token: string };
 export function MetaConversionsCard() {
   const queryClient = useQueryClient();
   const { data } = useQuery({ queryKey: ["conversions"], queryFn: fetchConversions });
+  // Lo que cada embudo avisa de verdad, leído de sus etapas: la tarjeta lo dice en vez de darlo por hecho.
+  const { data: board } = useQuery({ queryKey: ["pipeline", "settings"], queryFn: () => fetchPipeline() });
+  const funnels = (board?.pipelines ?? []).map((p) => ({ id: p.id, name: p.name, funnel: metaFunnel((board?.stagesAll ?? []).filter((s) => s.pipelineId === p.id)) }));
+  const anyReports = funnels.some((f) => f.funnel.reports);
+  const anyOn = !!data && (data.channels.some((c) => c.enabled) || data.forms.some((f) => f.enabled && !!f.datasetId && f.hasToken));
   const set = (fresh: ConversionsOverview) => queryClient.setQueryData(["conversions"], fresh);
   const [draft, setDraft] = useState<FormDraft | null>(null);
   const toggle = useMutation({
@@ -69,11 +76,45 @@ export function MetaConversionsCard() {
         <NavIcon name="target" size={16} /> Conversiones de anuncios (Meta)
       </h3>
       <p style={{ color: "var(--muted)", fontSize: 13, margin: "0 0 12px", lineHeight: 1.5 }}>
-        Cuando un cliente que vino de un anuncio avanza en el embudo, Driony envía a Meta los eventos de cada etapa:{" "}
-        <strong>Lead interesado</strong> al llegar a Potencial y <strong>Compra</strong> con el valor al llegar a Ganada, más los que
-        tú añadas. Así tus campañas aprenden de los clientes que compran, no solo de los clics. Los eventos de cada etapa se
-        eligen en <a href="/settings?tab=stages" style={{ color: "var(--accent-text)" }}>Ajustes › Embudos y etapas</a>.
+        Cuando un cliente que vino de un anuncio avanza en el embudo, Driony envía a Meta los eventos de la etapa a la que llega.
+        Así tus campañas aprenden de los clientes que compran, no solo de los clics. Los eventos de cada etapa se eligen en{" "}
+        <a href="/settings?tab=stages" style={{ color: "var(--accent-text)" }}>Ajustes › Embudos y etapas</a>.
       </p>
+
+      {board && funnels.length > 0 && (
+        <div style={sendsBox} data-conversions-sends>
+          <strong style={{ fontSize: 13 }}>Qué se envía hoy</strong>
+          {funnels.map((f) => (
+            <div key={f.id} style={{ fontSize: 13, lineHeight: 1.5 }} data-conversions-funnel={f.funnel.reports ? "on" : "off"}>
+              <strong>{f.name}:</strong>{" "}
+              {f.funnel.reports ? `${funnelSentence(f.funnel)}.` : <span style={{ color: "var(--muted)" }}>nada (ninguna etapa avisa).</span>}
+              {f.funnel.reports &&
+                f.funnel.gaps.map((g) => (
+                  <span key={g.stageId} style={{ display: "block", color: "var(--warning)" }}>
+                    «{g.stageName}» es la etapa {g.roleName} y no avisa {g.missing}.
+                  </span>
+                ))}
+            </div>
+          ))}
+          {!anyReports && (
+            <span style={{ fontSize: 13, color: "var(--warning)" }}>
+              Ningún embudo avisa de nada: aunque las actives aquí, Meta no recibirá eventos. Ponlos en Embudos y etapas.
+            </span>
+          )}
+          {anyReports && data && !anyOn && (
+            <span style={{ fontSize: 13, color: "var(--warning)" }}>Todavía no están activadas en ningún número ni página: Meta no recibe nada.</span>
+          )}
+        </div>
+      )}
+
+      {data && data.skipped > 0 && (
+        <p style={skippedNote} role="status" data-conversions-skipped={data.skipped}>
+          {data.skipped === 1
+            ? "En los últimos 30 días, 1 evento de una oportunidad que vino de un anuncio no salió"
+            : `En los últimos 30 días, ${data.skipped.toLocaleString("es")} eventos de oportunidades que vinieron de anuncios no salieron`}
+          : el número que recibió el anuncio no tenía las conversiones activadas. Actívalo aquí abajo y pulsa «Enviar ahora» en cada uno.
+        </p>
+      )}
 
       <h4 style={groupTitle}>Anuncios de clic a WhatsApp</h4>
       {!data ? (
@@ -164,7 +205,7 @@ export function MetaConversionsCard() {
 
       {data && data.events.length > 0 && (
         <>
-          <h4 style={{ margin: "16px 0 4px", fontSize: 13 }}>Últimos eventos enviados</h4>
+          <h4 style={{ margin: "16px 0 4px", fontSize: 13 }}>Últimos eventos</h4>
           <p style={{ margin: "0 0 8px", fontSize: 12.5, color: "var(--muted)" }} data-conversions-rules>
             Cada evento sale una sola vez por oportunidad. Si falla, se reintenta solo a los 5 minutos, a la media hora, a las 2 horas y a las 6; después queda en «Falló» y puedes reintentarlo aquí.
           </p>
@@ -201,6 +242,19 @@ export function MetaConversionsCard() {
                         </span>
                       ) : e.status === "sending" ? (
                         <span style={{ color: "var(--muted)" }}>Enviando…</span>
+                      ) : e.status === "skipped" ? (
+                        <span style={{ color: "var(--warning)" }} data-conversion-skipped>
+                          No se envió{" "}
+                          <button
+                            type="button"
+                            style={{ ...ghostBtn, ...smBtn, padding: "2px 8px", marginLeft: 6 }}
+                            onClick={() => retry.mutate(e.id)}
+                            disabled={retry.isPending}
+                          >
+                            Enviar ahora
+                          </button>
+                          <span style={{ display: "block", color: "var(--muted)", marginTop: 2 }}>{e.error ?? "El número no tenía las conversiones activadas."}</span>
+                        </span>
                       ) : (
                         <span style={{ color: "var(--danger)" }} title={e.error ?? undefined}>
                           Falló{" "}
@@ -341,6 +395,23 @@ const row: React.CSSProperties = {
   border: "1px solid var(--border)",
 };
 const groupTitle: React.CSSProperties = { margin: "0 0 8px", fontSize: 13 };
+const sendsBox: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 4,
+  margin: "0 0 14px",
+  padding: "10px 12px",
+  borderRadius: "var(--r-md)",
+  border: "1px solid var(--border)",
+};
+const skippedNote: React.CSSProperties = {
+  margin: "0 0 14px",
+  padding: "8px 10px",
+  borderRadius: "var(--r-sm)",
+  background: "var(--warning-soft)",
+  fontSize: 13,
+  lineHeight: 1.45,
+};
 const fieldError: React.CSSProperties = { display: "block", marginTop: 4, color: "var(--danger)", fontSize: 12 };
 const th: React.CSSProperties = { textAlign: "left", padding: "6px 8px", color: "var(--muted)", fontWeight: 500, borderBottom: "1px solid var(--border)", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "6px 8px", borderBottom: "1px solid var(--border)" };

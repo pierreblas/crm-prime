@@ -113,6 +113,78 @@ export function parseStageConversionEvents(raw: unknown): StageConversionEvent[]
   return r.data.filter((e) => (seen.has(e.eventName) ? false : (seen.add(e.eventName), true)));
 }
 
+/**
+ * El evento que le corresponde al rol de una etapa: el lead interesado en
+ * «Potencial» y la compra con su valor en «Ganada». Con ellos nace un embudo
+ * de ventas, y son los que se recomiendan en la pantalla.
+ */
+export const ROLE_CONVERSION_EVENT = {
+  qualified: { eventName: "LeadSubmitted", withValue: false },
+  won: { eventName: "Purchase", withValue: true },
+} as const satisfies Record<string, StageConversionEvent>;
+export type ConversionRole = keyof typeof ROLE_CONVERSION_EVENT;
+export const CONVERSION_ROLES: ConversionRole[] = ["qualified", "won"];
+
+/** Lo que hace falta saber de una etapa para mover los eventos con su rol. */
+export interface RoleStage {
+  id: string;
+  order: number;
+  isWon: boolean;
+  isQualified: boolean;
+  conversionEvents: StageConversionEvent[];
+}
+const holdsRole = (s: Pick<RoleStage, "isWon" | "isQualified">, role: ConversionRole): boolean => (role === "won" ? s.isWon : s.isQualified);
+
+/**
+ * El evento de un rol viaja con el rol. Si la etapa «Ganada» pasa a ser otra y
+ * la compra se quedara en la de antes, Meta dejaría de enterarse de las ventas
+ * sin que nadie lo notara.
+ *
+ * Solo MUEVE, nunca inventa ni borra: quien quitó a propósito la compra de su
+ * embudo no la ve volver. Dos casos, según en qué orden se cambien los roles:
+ *  - una etapa gana el rol y no tiene el evento: lo toma de una etapa que lo
+ *    tiene sin tener (ya) ese rol;
+ *  - una etapa pierde el rol y tiene el evento: se lo pasa a la que tiene el
+ *    rol y aún no lo tiene. Si ninguna lo tiene, lo conserva.
+ *
+ * `stages` son todas las del embudo YA con los roles nuevos; `before`, los
+ * roles que tenía la que cambió. Devuelve solo las etapas cuyos eventos cambian.
+ */
+export function conversionsAfterRoleChange(
+  stages: RoleStage[],
+  changedId: string,
+  before: Pick<RoleStage, "isWon" | "isQualified">,
+): Array<{ id: string; conversionEvents: StageConversionEvent[] }> {
+  const changed = stages.find((s) => s.id === changedId);
+  if (!changed) return [];
+  const events = new Map(stages.map((s) => [s.id, [...s.conversionEvents]]));
+  const ordered = [...stages].sort((a, b) => a.order - b.order);
+  const touched = new Set<string>();
+  const has = (id: string, name: string) => (events.get(id) ?? []).some((e) => e.eventName === name);
+  const move = (from: string, to: string, name: string) => {
+    const source = events.get(from) ?? [];
+    const target = events.get(to) ?? [];
+    const ev = source.find((e) => e.eventName === name);
+    if (!ev || target.length >= 10) return;
+    events.set(from, source.filter((e) => e.eventName !== name));
+    events.set(to, [...target, ev]);
+    touched.add(from).add(to);
+  };
+  for (const role of CONVERSION_ROLES) {
+    const name = ROLE_CONVERSION_EVENT[role].eventName;
+    const had = holdsRole(before, role);
+    const holds = holdsRole(changed, role);
+    if (!had && holds && !has(changedId, name)) {
+      const donor = ordered.find((s) => s.id !== changedId && !holdsRole(s, role) && has(s.id, name));
+      if (donor) move(donor.id, changedId, name);
+    } else if (had && !holds && has(changedId, name)) {
+      const heir = ordered.find((s) => s.id !== changedId && holdsRole(s, role) && !has(s.id, name));
+      if (heir) move(changedId, heir.id, name);
+    }
+  }
+  return [...touched].map((id) => ({ id, conversionEvents: events.get(id) ?? [] }));
+}
+
 export const conversionChannelSchema = z.object({
   id: z.string(),
   label: z.string().nullable(),
@@ -156,8 +228,12 @@ export type ConversionEventChannel = (typeof conversionEventChannels)[number];
 export const conversionEventDtoSchema = z.object({
   id: z.string(),
   eventName: z.string(),
-  /** waiting: una compra que espera el valor de la oportunidad para salir. sending: está saliendo ahora. */
-  status: z.enum(["sent", "failed", "waiting", "sending"]),
+  /**
+   * waiting: una compra que espera el valor de la oportunidad para salir.
+   * sending: está saliendo ahora. skipped: la oportunidad vino de un anuncio
+   * pero su número no tenía las conversiones activadas; se puede enviar a mano.
+   */
+  status: z.enum(["sent", "failed", "waiting", "sending", "skipped"]),
   value: z.number().nullable(),
   currency: z.string().nullable(),
   error: z.string().nullable(),
@@ -177,5 +253,7 @@ export const conversionsOverviewSchema = z.object({
   channels: z.array(conversionChannelSchema),
   forms: z.array(conversionFormChannelSchema).default([]),
   events: z.array(conversionEventDtoSchema),
+  /** Eventos de los últimos 30 días que no salieron porque su número no tenía las conversiones activadas. */
+  skipped: z.number().default(0),
 });
 export type ConversionsOverview = z.infer<typeof conversionsOverviewSchema>;

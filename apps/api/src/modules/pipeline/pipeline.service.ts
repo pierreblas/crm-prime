@@ -10,7 +10,7 @@ import {
 import { randomBytes } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { EventEmitter2 } from "@nestjs/event-emitter";
-import { contactCurrency, leadFieldsOf, parseLeadOrigin, parseStageConversionEvents,
+import { contactCurrency, conversionsAfterRoleChange, leadFieldsOf, parseLeadOrigin, parseStageConversionEvents,
   NO_CONDITIONS,
   stageAutomationConditionsSchema,
   type StageAutomationConditions,
@@ -244,8 +244,10 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
           data: { isDefault: false },
         });
       }
+      // Un embudo que no es de ventas (soporte, posventa…) nace sin avisar nada a Meta.
+      const quiet = input.conversions === false ? { conversionEvents: [] } : {};
       await tx.pipelineStage.createMany({
-        data: DEFAULT_STAGES.map((s) => ({ ...s, orgId, pipelineId: p.id })),
+        data: DEFAULT_STAGES.map((s) => ({ ...s, ...quiet, orgId, pipelineId: p.id })),
       });
       const entrada = await tx.pipelineStage.findFirst({
         where: { pipelineId: p.id },
@@ -961,7 +963,13 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
   }
 
   async updateStage(id: string, input: UpdateStageInput): Promise<StageDto> {
-    const s = await this.prisma.pipelineStage
+    // Si cambia el rol (y no se mandan los eventos a mano), el evento del rol viaja con él.
+    const rolesTouched = input.isWon !== undefined || input.isLost !== undefined || input.isQualified !== undefined;
+    const before =
+      rolesTouched && input.conversionEvents === undefined
+        ? await this.prisma.pipelineStage.findUnique({ where: { id }, select: { isWon: true, isQualified: true } })
+        : null;
+    let s = await this.prisma.pipelineStage
       .update({
         where: { id },
         data: {
@@ -980,6 +988,23 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
       .catch(() => {
         throw new NotFoundException("Etapa no encontrada");
       });
+    if (before && (before.isWon !== s.isWon || before.isQualified !== s.isQualified)) {
+      const siblings = await this.prisma.pipelineStage.findMany({
+        where: { pipelineId: s.pipelineId },
+        select: { id: true, order: true, isWon: true, isQualified: true, conversionEvents: true },
+      });
+      const moves = conversionsAfterRoleChange(
+        siblings.map((x) => ({ ...x, conversionEvents: parseStageConversionEvents(x.conversionEvents) })),
+        id,
+        before,
+      );
+      if (moves.length) {
+        await this.prisma.$transaction(async (tx) => {
+          for (const m of moves) await tx.pipelineStage.update({ where: { id: m.id }, data: { conversionEvents: m.conversionEvents } });
+        });
+        s = await this.prisma.pipelineStage.findUniqueOrThrow({ where: { id }, include: STAGE_INCLUDE });
+      }
+    }
     this.changed();
     return this.toStageDto(s);
   }

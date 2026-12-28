@@ -101,7 +101,9 @@ Driony devuelve a Meta las etapas del embudo de los chats que vinieron de un anu
 
 En **Ajustes › Integraciones › Conversiones de anuncios (Meta)** activa cada número de WhatsApp. Al activarlo, Driony obtiene (o crea) el *dataset* de su cuenta de WhatsApp Business.
 
-Qué se envía lo decides **etapa por etapa**: pulsa el engranaje de la etapa (en la columna del tablero del embudo o en **Ajustes › Embudos y etapas**) y, en «Conversiones de Meta», añade eventos. Un embudo nuevo arranca con **Lead interesado** en la etapa Potencial y **Compra** (con el valor y la moneda de la oportunidad) en la Ganada, y en esas etapas el panel te recomienda el que toca si falta.
+Qué se envía lo decides **etapa por etapa**: pulsa el engranaje de la etapa (en la columna del tablero del embudo o en **Ajustes › Embudos y etapas**) y, en «Conversiones de Meta», añade eventos. El embudo con el que nace tu empresa ya trae **Lead interesado** en la etapa Potencial y **Compra** (con el valor y la moneda de la oportunidad) en la Ganada. Al crear otro embudo eliges: si marcas **Es un embudo de ventas** nace igual; sin marcar (soporte, posventa, renovaciones) nace sin avisar nada, para no contarle a Meta ventas que no lo son.
+
+En **Ajustes › Embudos y etapas** se ve de un vistazo: cada etapa dice qué avisa en la columna **Avisa a Meta**, y bajo las etapas hay un resumen del embudo con lo que envía, si alguna etapa con rol se quedó sin su evento (con un botón para añadirlo) y si las conversiones están activadas. Si cambias qué etapa es Potencial o Ganada, **su evento se mueve con el rol** y la pantalla te lo dice; nunca añade un evento que hubieras quitado.
 
 Casi todos los negocios usan solo estos tres:
 
@@ -119,7 +121,7 @@ Cuando una oportunidad cuyo chat vino de un anuncio llega a una etapa, se envía
 
 **Cada clic cuenta para su oportunidad.** Si un cliente compró, su oportunidad se cerró y meses después vuelve por su cuenta, la oportunidad nueva no se le acredita al anuncio de entonces; si vuelve tocando otro anuncio, cuenta ese.
 
-En la tarjeta de Integraciones (solo administradores) ves los últimos eventos. **Lo que falla se reintenta solo**: a los 5 minutos, a la media hora, a las 2 horas y a las 6. Si sigue fallando queda en «Falló», con el motivo, y puedes reintentarlo ahí; si ya no hay nada que enviar (el número tiene las conversiones apagadas, la oportunidad dejó la etapa de compra), «Reintentar» te dice por qué. Los chats que no vinieron de un anuncio no envían nada. Requiere que la app de Meta tenga el permiso `whatsapp_business_manage_events`.
+En la tarjeta de Integraciones (solo administradores) ves los últimos eventos. **Lo que falla se reintenta solo**: a los 5 minutos, a la media hora, a las 2 horas y a las 6. Si sigue fallando queda en «Falló», con el motivo, y puedes reintentarlo ahí; si ya no hay nada que enviar (el número tiene las conversiones apagadas, la oportunidad dejó la etapa de compra), «Reintentar» te dice por qué. Los chats que no vinieron de un anuncio no envían nada. Si una oportunidad que sí vino de un anuncio llega a una etapa con eventos y **el número que recibió el anuncio no tiene las conversiones activadas**, el evento queda como «No se envió» y la tarjeta te avisa de cuántos hay: activa el número y pulsa **Enviar ahora** en cada uno. Requiere que la app de Meta tenga el permiso `whatsapp_business_manage_events`.
 
 ### Conversiones de los formularios (campañas de clientes potenciales)
 

@@ -6,6 +6,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { BotDto, FlowSummary, PipelineSummaryDto, StageDto, WhatsappChannel } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { AutomationsEditor, hint, ROLE_OF, StageConfigDialog, stageRow, TRIGGER_LABEL, type StageRole } from "@/features/pipeline/StageEditors";
+import { MetaFunnelNote } from "@/features/pipeline/MetaFunnelNote";
+import { metaFunnel, roleChangeNotice, stageMetaLabel } from "@/features/pipeline/metaFunnel";
 import {
   createPipeline,
   createStage,
@@ -52,11 +54,14 @@ export function PipelinesSettings() {
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
+  // ¿El embudo nuevo es de ventas? Solo entonces nace avisando a Meta de sus leads y compras.
+  const [newSales, setNewSales] = useState(false);
 
   const create = useMutation({
-    mutationFn: () => createPipeline({ name: newName.trim() }),
+    mutationFn: () => createPipeline({ name: newName.trim(), conversions: newSales }),
     onSuccess: (p) => {
       setNewName("");
+      setNewSales(false);
       setOpenId(p.id);
       refresh();
       toast.success(`Embudo «${p.name}» creado`);
@@ -88,21 +93,33 @@ export function PipelinesSettings() {
         </p>
       </header>
 
-      <div style={{ ...card, display: "flex", gap: 8, alignItems: "center", padding: 12 }}>
-        <input
-          style={{ ...input, flex: 1 }}
-          value={newName}
-          placeholder="Nuevo embudo (ej. Soporte)"
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && newName.trim() && create.mutate()}
-        />
-        <button
-          onClick={() => create.mutate()}
-          disabled={!newName.trim() || create.isPending}
-          style={primaryBtn}
-        >
-          Añadir embudo
-        </button>
+      <div style={{ ...card, display: "flex", flexDirection: "column", gap: 10, padding: 12 }} data-new-pipeline>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input
+            style={{ ...input, flex: 1 }}
+            value={newName}
+            placeholder="Nuevo embudo (ej. Soporte)"
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && newName.trim() && create.mutate()}
+          />
+          <button
+            onClick={() => create.mutate()}
+            disabled={!newName.trim() || create.isPending}
+            style={primaryBtn}
+          >
+            Añadir embudo
+          </button>
+        </div>
+        <label style={{ display: "flex", gap: 9, alignItems: "flex-start", cursor: "pointer", fontSize: 13.5 }}>
+          <input type="checkbox" checked={newSales} onChange={(e) => setNewSales(e.target.checked)} style={{ marginTop: 3 }} data-new-pipeline-sales />
+          <span>
+            Es un embudo de ventas
+            <div style={hint}>
+              Sus etapas nacen avisando a Meta: el lead interesado al llegar a «Calificado» y la compra al llegar a «Ganado». Déjalo
+              sin marcar para soporte, posventa u otros procesos: así no le cuentan a Meta ventas que no lo son. Se puede cambiar después.
+            </div>
+          </span>
+        </label>
       </div>
 
       {isPending && <p style={muted}>Cargando…</p>}
@@ -128,7 +145,7 @@ export function PipelinesSettings() {
   );
 }
 
-function PipelineCard({
+export function PipelineCard({
   pipeline,
   stages,
   channels,
@@ -460,9 +477,18 @@ function StagesEditor({
   const flag = useMutation({
     mutationFn: ({ id, role }: { id: string; role: StageRole }) =>
       updateStage(id, { isWon: role === "won", isLost: role === "lost", isQualified: role === "qualified" }),
-    onSuccess: onChanged,
+    onSuccess: (updated, v) => {
+      // El evento del rol viaja con el rol (lo mueve el servidor): se dice, para que no pase sin verse.
+      const before = stages.find((s) => s.id === v.id);
+      const moved = before ? roleChangeNotice(before, updated) : null;
+      if (moved) toast.info(moved, { ms: 7000 });
+      onChanged();
+    },
     onError: (e) => toast.error((e as Error).message),
   });
+  // Una etapa con rol que no avisa de su evento, en un embudo que sí avisa de algo: se marca en su fila.
+  const funnel = metaFunnel(stages);
+  const gapOf = (id: string) => (funnel.reports ? funnel.gaps.find((g) => g.stageId === id) : undefined);
   const remove = useMutation({
     mutationFn: deleteStage,
     onSuccess: onChanged,
@@ -487,6 +513,7 @@ function StagesEditor({
       <div className="ps-stage-head" style={{ ...stageRow, color: "var(--muted)", fontSize: 12, fontWeight: 600, paddingLeft: 32, marginBottom: 2 }}>
         <span style={{ flex: 1 }}>Etapa</span>
         <span style={{ width: 160 }}>Rol</span>
+        <span style={{ width: 168 }}>Avisa a Meta</span>
         <span style={{ width: 200 }}>Automatizaciones</span>
         <span style={{ width: 32 }} />
         <span style={{ width: 32 }} />
@@ -495,6 +522,7 @@ function StagesEditor({
         const n = s.automations.length;
         const isOpen = open.has(s.id);
         const nc = s.conversionEvents.length;
+        const gap = gapOf(s.id);
         return (
           <div key={s.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={stageRow}>
@@ -526,6 +554,31 @@ function StagesEditor({
                 <option value="won">Ganada (compra)</option>
                 <option value="lost">Perdida</option>
               </select>
+              <button
+                onClick={() => setConfig(s.id)}
+                style={{
+                  ...ghostBtn,
+                  flex: "1 1 150px",
+                  maxWidth: 168,
+                  justifyContent: "flex-start",
+                  gap: 6,
+                  ...(gap ? { color: "var(--warning)", borderColor: "var(--warning)" } : nc ? { color: "var(--accent-text)", borderColor: "var(--accent-edge)" } : { color: "var(--muted)" }),
+                }}
+                aria-label={`Lo que ${s.name} le avisa a Meta`}
+                title={
+                  gap
+                    ? `Es la etapa ${gap.roleName} y no avisa ${gap.missing}. Pulsa para añadirlo.`
+                    : nc
+                      ? `Al llegar aquí una oportunidad de un anuncio, Meta recibe: ${s.conversionEvents.map((e) => stageMetaLabel({ conversionEvents: [e] })).join(", ")}`
+                      : "Esta etapa no le avisa nada a Meta. Pulsa para añadir un evento."
+                }
+                data-stage-meta={gap ? "gap" : nc ? "on" : "off"}
+              >
+                <NavIcon name="target" size={13} />
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {gap ? `Falta ${gap.label.toLowerCase()}` : stageMetaLabel(s)}
+                </span>
+              </button>
               <button
                 onClick={() => toggle(s.id)}
                 style={{ ...ghostBtn, width: 200, justifyContent: "flex-start", gap: 6, ...(n ? { color: "var(--accent-text)", borderColor: "var(--accent-edge)" } : {}) }}
@@ -578,6 +631,7 @@ function StagesEditor({
           + Añadir etapa
         </button>
       </div>
+      <MetaFunnelNote stages={stages} onChanged={onChanged} />
       {configStage && <StageConfigDialog stage={configStage} onClose={() => setConfig(null)} onChanged={onChanged} />}
     </div>
   );

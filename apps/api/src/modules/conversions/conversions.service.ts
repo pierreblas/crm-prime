@@ -63,6 +63,10 @@ const RETRY_AFTER_MS = [5, 30, 120, 360].map((minutes) => minutes * 60_000);
 const SENDING_STALE_MS = 10 * 60_000;
 /** Cada cuánto se miran los reintentos pendientes. */
 const RETRY_EVERY_MS = 5 * 60_000;
+/** Hasta cuándo se cuentan, en el resumen, los eventos que no salieron por tener el número sin activar. */
+const SKIPPED_WINDOW_MS = 30 * 86_400_000;
+/** Lo que se apunta en un evento que no salió porque su número no tenía las conversiones activadas. */
+const SKIPPED_REASON = "El número que recibió el anuncio no tenía las conversiones activadas.";
 
 /** Cómo se presenta Driony a Meta en los eventos de CRM (`lead_event_source`). */
 const CRM_NAME = "Driony";
@@ -146,7 +150,7 @@ export class ConversionsService implements OnModuleInit, OnModuleDestroy {
 
   // ── Configuración ───────────────────────────────────────────
   async overview(): Promise<ConversionsOverview> {
-    const [channels, pages, events] = await Promise.all([
+    const [channels, pages, events, skipped] = await Promise.all([
       this.prisma.whatsappConnection.findMany({
         where: { isActive: true },
         orderBy: { connectedAt: "asc" },
@@ -166,8 +170,10 @@ export class ConversionsService implements OnModuleInit, OnModuleDestroy {
           metaPage: { select: { name: true } },
         },
       }),
+      this.prisma.conversionEvent.count({ where: { status: "skipped", createdAt: { gte: new Date(Date.now() - SKIPPED_WINDOW_MS) } } }),
     ]);
     return {
+      skipped,
       // El token no sale de aquí: solo si hay uno guardado.
       forms: pages.map(
         (p): ConversionFormChannel => ({ id: p.id, name: p.name, enabled: p.capiEnabled, datasetId: p.capiDatasetId, hasToken: !!p.capiTokenEnc }),
@@ -186,7 +192,7 @@ export class ConversionsService implements OnModuleInit, OnModuleDestroy {
         (e): ConversionEventDto => ({
           id: e.id,
           eventName: e.eventName,
-          status: e.status === "sent" || e.status === "waiting" || e.status === "sending" ? e.status : "failed",
+          status: e.status === "sent" || e.status === "waiting" || e.status === "sending" || e.status === "skipped" ? e.status : "failed",
           value: e.value == null ? null : Number(e.value),
           currency: e.currency,
           error: e.error,
@@ -655,6 +661,18 @@ export class ConversionsService implements OnModuleInit, OnModuleDestroy {
 
     const conn = await this.prisma.whatsappConnection.findUnique({ where: { id: fromAd.channelId } });
     if (!conn?.capiEnabled || !conn.capiDatasetId || !conn.wabaId || !conn.accessToken) {
+      // La oportunidad SÍ vino de un anuncio y Meta no se va a enterar: queda
+      // apuntado para que se vea en Integraciones y se pueda enviar a mano al
+      // activar el número. Lo que ya se envió o está en curso no se toca.
+      if (conn) {
+        await this.prisma.conversionEvent
+          .create({
+            data: { orgId: this.tenant.orgId(), dealId, contactId, eventName, channel: "whatsapp", status: "skipped", error: SKIPPED_REASON, connectionId: conn.id },
+          })
+          .catch((e: { code?: string }) => {
+            if (e.code !== "P2002") throw e;
+          });
+      }
       return { skipped: "Las conversiones de ese número están desactivadas o incompletas: actívalas arriba y vuelve a intentarlo." };
     }
 

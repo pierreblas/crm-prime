@@ -296,6 +296,12 @@ export type DiscardDealInput = z.infer<typeof discardDealSchema>;
 export const createPipelineSchema = z.object({
   name: z.string().min(1).max(60),
   makeDefault: z.boolean().optional(),
+  /**
+   * Es un embudo de ventas: sus etapas de rol nacen avisando a Meta (lead
+   * interesado en «Potencial», compra en «Ganada»). `false` para soporte,
+   * posventa y otros procesos: nace sin eventos. Sin indicar, como siempre: con ellos.
+   */
+  conversions: z.boolean().optional(),
 });
 export type CreatePipelineInput = z.infer<typeof createPipelineSchema>;
 

@@ -32,12 +32,13 @@ function matches(row: Row, where: Record<string, unknown> | undefined): boolean 
   return Object.entries(where ?? {}).every(([k, want]) => {
     const got = row[k];
     if (want === null || typeof want !== "object" || want instanceof Date) return same(got, want);
-    const w = want as { not?: unknown; in?: unknown[]; notIn?: unknown[]; lt?: Date | number; gt?: Date | number };
+    const w = want as { not?: unknown; in?: unknown[]; notIn?: unknown[]; lt?: Date | number; gt?: Date | number; gte?: Date | number };
     if ("not" in w && same(got, w.not)) return false;
     if (w.in && !w.in.some((x) => same(got, x))) return false;
     if (w.notIn && w.notIn.some((x) => same(got, x))) return false;
     if (w.lt !== undefined && !((got as Date | number) < w.lt)) return false;
     if (w.gt !== undefined && !((got as Date | number) > w.gt)) return false;
+    if (w.gte !== undefined && !((got as Date | number) >= w.gte)) return false;
     return true;
   });
 }
@@ -125,6 +126,7 @@ function setup(opts: {
         (where.id ? all.find((r) => r.id === where.id) : byKey(where.dealId_eventName_channel!)) ?? null,
       findFirst: async ({ where }: { where?: Record<string, unknown> } = {}) => all.find((r) => matches(r, where)) ?? null,
       findMany: async ({ where }: { where?: Record<string, unknown> } = {}) => all.filter((r) => matches(r, where)),
+      count: async ({ where }: { where?: Record<string, unknown> } = {}) => all.filter((r) => matches(r, where)).length,
       upsert: async (args: { where: { dealId_eventName_channel: { dealId: string; eventName: string; channel: string } }; create: Row; update: Row }) => {
         const found = byKey(args.where.dealId_eventName_channel);
         if (!found) return insert(args.create);
@@ -626,4 +628,55 @@ test("solo un administrador ve los eventos: llevan nombres y teléfonos de clien
     assert.ok([...guards(ConversionsController), ...guards(handler)].includes(RolesGuard), `${route}: sin RolesGuard el rol no se comprueba`);
     assert.deepEqual(Reflect.getMetadata(ROLES_KEY, handler) ?? Reflect.getMetadata(ROLES_KEY, ConversionsController), ["ADMIN"], route);
   }
+});
+
+test("anuncio en un número sin las conversiones activadas: queda apuntado que no salió, y al activarlo se puede enviar", async () => {
+  const t = setup({ messages: [adClick("clid-1")], connection: { capiEnabled: false } });
+  const calls = await requests(() => report(t.svc));
+  assert.equal(calls.length, 0, "a Meta no sale nada");
+  const row = t.rows.get("LeadSubmitted")!;
+  assert.equal(row.status, "skipped", "pero queda constancia: la oportunidad vino de un anuncio y Meta no se enteró");
+  assert.match(String(row.error), /no tenía las conversiones activadas/);
+  assert.equal(row.connectionId, "c1");
+
+  // Vuelve a entrar en la etapa con el número aún apagado: la misma fila, no otra.
+  await requests(() => report(t.svc));
+  assert.equal(t.all.length, 1);
+  // No entra en los reintentos automáticos: no es un fallo de Meta.
+  const later = await requests(() => t.svc.retryDue(new Date(Date.now() + 7 * 3_600_000)));
+  assert.equal(later.length, 0);
+
+  const overview = await t.svc.overview();
+  assert.equal(overview.skipped, 1, "el resumen los cuenta");
+  await assert.rejects(t.svc.retry(String(row.id)), /conversiones de ese número están desactivadas/i, "con el número apagado, «Enviar ahora» dice por qué no");
+
+  t.connection.capiEnabled = true;
+  const sentNow = await requests(() => t.svc.retry(String(row.id)));
+  assert.equal(sentNow.length, 1);
+  assert.equal(sentNow[0]!.json.data[0]!.user_data.ctwa_clid, "clid-1");
+  assert.equal(t.rows.get("LeadSubmitted")?.status, "sent");
+  assert.equal((await t.svc.overview()).skipped, 0);
+});
+
+test("lo que ya salió no pasa a «no enviado» si luego se apaga el número, y sin clic de anuncio no se apunta nada", async () => {
+  const t = setup({ messages: [adClick("clid-1")] });
+  await requests(() => report(t.svc));
+  assert.equal(t.rows.get("LeadSubmitted")?.status, "sent");
+  t.connection.capiEnabled = false;
+  await requests(() => report(t.svc));
+  assert.equal(t.rows.get("LeadSubmitted")?.status, "sent", "sigue enviado");
+
+  const organic = setup({ connection: { capiEnabled: false } });
+  await requests(() => report(organic.svc));
+  assert.equal(organic.all.length, 0, "quien no vino de un anuncio no deja rastro");
+});
+
+test("un evento apuntado como no enviado sale solo si la oportunidad vuelve a la etapa con el número ya activado", async () => {
+  const t = setup({ messages: [adClick("clid-1")], connection: { capiEnabled: false } });
+  await requests(() => report(t.svc));
+  t.connection.capiEnabled = true;
+  const calls = await requests(() => report(t.svc));
+  assert.equal(calls.length, 1);
+  assert.equal(t.rows.get("LeadSubmitted")?.status, "sent");
+  assert.equal(t.all.length, 1, "la misma fila");
 });

@@ -35,6 +35,8 @@ Ejemplos: *Entrantes* → «Entra a la etapa → Bienvenida»; *Propuesta* → �
 
 Si un chat vino de un **anuncio de Click to WhatsApp**, cada etapa puede avisar a Meta cuando la oportunidad llega a ella. Pulsa el **engranaje de la etapa** (en la cabecera de la columna del tablero, o en Ajustes › Embudos y etapas) y añade eventos en «Conversiones de Meta». Una etapa puede enviar varios eventos; los habituales son **Lead interesado**, **Lead calificado** y **Compra** (con el valor de la oportunidad), y cada uno explica en el panel qué significa. Así Meta optimiza las campañas hacia quien de verdad compra. Al pasar a Ganada una oportunidad sin valor, el tablero pregunta cuánto fue la venta. Se activa por número en **Ajustes › Integraciones**; el detalle está en [Meta Ads](/docs/meta-ads).
 
+En Ajustes › Embudos y etapas, la columna **Avisa a Meta** dice qué envía cada etapa y, debajo, un resumen dice qué envía el embudo entero y si las conversiones están activadas. Al crear un embudo, marca **Es un embudo de ventas** para que nazca con el lead interesado y la compra; déjalo sin marcar para soporte o posventa. Si mueves el rol de Potencial o Ganada a otra etapa, su evento se va con él.
+
 ## Agente de IA del embudo
 
 Cada embudo puede tener su **agente de IA**: quién responde a los contactos cuya oportunidad está ahí. Si no se elige, responde el agente del **número de WhatsApp** o, en su defecto, el **predeterminado**. Para que en una etapa no responda la IA, usa un flujo que pase la conversación a una persona.

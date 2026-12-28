@@ -32,6 +32,8 @@ import {
 import { confirmDialog } from "@/lib/confirm";
 import { RuleRow, newRule, type RuleLookups } from "@/features/flows/RuleRow";
 import { LossReasonsEditor } from "./LossReasons";
+import { useMetaActivation } from "./MetaFunnelNote";
+import { roleChangeNotice } from "./metaFunnel";
 import { toast } from "@/lib/toast";
 import { contactFieldsOnly } from "@/lib/custom-fields";
 
@@ -78,7 +80,12 @@ export function StageConfigDialog({ stage, onClose, onChanged }: { stage: StageD
   const flows = flowsRes?.flows ?? [];
   const role = useMutation({
     mutationFn: (r: StageRole) => updateStage(stage.id, { isWon: r === "won", isLost: r === "lost", isQualified: r === "qualified" }),
-    onSuccess: onChanged,
+    onSuccess: (updated) => {
+      // El evento del rol viaja con el rol (lo mueve el servidor): se dice aquí.
+      const moved = roleChangeNotice(stage, updated);
+      if (moved) toast.info(moved, { ms: 7000 });
+      onChanged();
+    },
     onError: (e) => toast.error((e as Error).message),
   });
   useEffect(() => {
@@ -182,6 +189,7 @@ export function ConversionsEditor({ stage, onChanged }: { stage: StageDto; onCha
     onError: (e) => toast.error((e as Error).message),
   });
   const list = stage.conversionEvents;
+  const activation = useMetaActivation();
   const has = (n: string) => list.some((e) => e.eventName === n);
   const recommended = recommendedFor(stage);
   const missing = recommended && !has(recommended) ? recommended : null;
@@ -215,8 +223,21 @@ export function ConversionsEditor({ stage, onChanged }: { stage: StageDto; onCha
             : list.length === 0
               ? "Lo habitual: Lead interesado en la etapa de potenciales y Compra en la ganada. "
               : ""}
-          Cada evento sale una sola vez por oportunidad, aunque vuelva a entrar en la etapa. Solo con las conversiones activadas en{" "}
-          <a href="/settings?tab=integrations" style={{ color: "var(--accent-text)" }}>Integraciones</a>.
+          Cada evento sale una sola vez por oportunidad, aunque vuelva a entrar en la etapa.{" "}
+          {activation.state === "unknown" ? (
+            <>
+              Solo con las conversiones activadas en{" "}
+              <a href="/settings?tab=integrations" style={{ color: "var(--accent-text)" }}>Integraciones</a>.
+            </>
+          ) : (
+            <span style={activation.state === "off" ? { color: "var(--warning)" } : undefined} data-conversions-activation={activation.state}>
+              {activation.text}{" "}
+              <a href="/settings?tab=integrations" style={{ color: "var(--accent-text)" }}>
+                {activation.state === "on" ? "Ver en Integraciones" : "Activarlas en Integraciones"}
+              </a>
+              .
+            </span>
+          )}
         </span>
       </div>
     </div>
