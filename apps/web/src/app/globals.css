@@ -3365,6 +3365,39 @@ code {
 .plan-ref__label { font-size: 12.5px; color: var(--muted); }
 .plan-ref__link code { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; user-select: all; }
 .plan-ref__how { margin: 0; font-size: 13.5px; line-height: 1.5; max-width: 72ch; color: var(--muted); }
+/* El código de referido: el de ahora, y el campo para elegir el propio. */
+.plan-ref__code code { flex: 0 1 auto; font-size: 15px; font-weight: 700; letter-spacing: 0.04em; }
+.plan-ref__code > .btn:first-of-type { margin-left: auto; }
+.plan-ref__say { margin-top: 8px; margin-bottom: 4px; }
+.plan-ref__retired { margin-bottom: 4px; }
+.plan-ref__code.is-editing { align-items: center; }
+.plan-ref__code-input { flex: 1 1 180px; min-width: 0; font-weight: 600; letter-spacing: 0.04em; }
+.plan-ref__code.is-editing > .btn:first-of-type { margin-left: 0; }
+.plan-ref__code-status { flex-basis: 100%; margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.plan-ref__code-status.is-ok { color: var(--positive); }
+.plan-ref__code-status.is-bad { color: var(--danger); }
+.plan-ref__code.is-editing .plan-ref__how { flex-basis: 100%; font-size: 12.5px; }
+.plan-ref__old-code { margin: 0 4px 0 0; padding: 2px 8px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.plan-ref__old-code:hover { background: var(--surface-2); }
+/* El código de invitación en el registro: la nota de quien recomienda, o el campo para escribirlo. */
+.ref-code { margin: 0 0 14px; font-size: 14px; line-height: 1.45; }
+.ref-code__note { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 2px; }
+.ref-code__meta { font-size: 12.5px; color: var(--muted); }
+.ref-code__link { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.ref-code__form { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.ref-code__label { font-size: 12px; font-weight: 600; }
+.ref-code__label span { font-weight: 400; color: var(--muted); }
+.ref-code__row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.ref-code__input { flex: 1 1 150px; min-width: 0; padding: 9px 11px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--field); color: var(--text); font: inherit; font-weight: 600; letter-spacing: 0.04em; }
+.ref-code__input[aria-invalid="true"] { border-color: var(--danger); }
+.ref-code__apply { padding: 9px 14px; border-radius: var(--r-sm); border: 1px solid var(--border-strong); background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.ref-code__apply:disabled { opacity: 0.55; cursor: default; }
+.ref-code__status { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.ref-code__status.is-error { color: var(--danger); }
+@media (max-width: 640px) {
+  .ref-code__input, .ref-code__apply { min-height: 44px; }
+  .ref-code__link { min-height: 44px; display: inline-flex; align-items: center; }
+}
 .plan-ref__numbers { margin: 0; display: flex; flex-wrap: wrap; gap: 10px 32px; }
 .plan-ref__numbers dt { font-size: 12.5px; color: var(--muted); }
 .plan-ref__numbers dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -6806,6 +6839,36 @@ code {
 .pc-trials__mail.is-ok > span { color: var(--positive); font-weight: 600; }
 .pc-trials__mail.is-fail > span { color: var(--danger); font-weight: 600; }
 .pc-trials__mail.is-none > span { color: var(--muted); }
+/* Consola › Correos: una fila por aviso, con su resultado como en «Pruebas». */
+.pc-mails__table { min-width: 700px; }
+.pc-mails__table td:first-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pc-mails__group { display: block; color: var(--muted); }
+.pc-mails__result { max-width: 420px; }
+.pc-mails__old { margin: -6px 0 12px; font-size: 12.5px; }
+.pc-mails__more { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; font-size: 12.5px; }
+/* Una cifra del Resumen que lleva a su sección. */
+.pc-kpi--link { width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s ease; }
+.pc-kpi--link:hover { border-color: var(--border-strong); }
+.pc-kpi--link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Ficha de una empresa › sus códigos de referido. */
+.pc-codes { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.pc-codes__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+.pc-codes__none { margin: 0; font-size: 12.5px; }
+.pc-codes__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pc-codes__list li { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; font-size: 13px; }
+.pc-codes__list code { font-size: 13.5px; font-weight: 700; letter-spacing: 0.03em; user-select: all; }
+.pc-codes__list li[data-state="off"] code { color: var(--muted); text-decoration: line-through; }
+.pc-codes__meta { color: var(--muted); font-size: 12.5px; }
+.pc-codes__list .btn { margin-left: auto; }
+.pc-chip--code-now { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.pc-chip--code-off { background: var(--danger-soft); color: var(--danger); }
+.pc-codes__form { display: grid; gap: 6px; margin: 0 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.pc-codes__form label { font-size: 12.5px; color: var(--muted); }
+.pc-codes__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pc-codes__row .input { flex: 1 1 160px; min-width: 0; font-weight: 600; letter-spacing: 0.03em; }
+.pc-codes__hint { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.pc-codes__hint.is-bad { color: var(--danger); }
+.pc-codes__hint.is-note { color: var(--text); }
 .pc-refs__amounts small { font-size: 12px; line-height: 1.4; }
 .pc-refs__program-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 12.5px; }
 .pc-ads__list { container: ads / inline-size; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }

@@ -5,7 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { AGENT_GOALS, BUSINESS_TYPE_KEYS, formatTokens, ASSIGNABLE_PLAN_KEYS, planFor, TRIAL_DAYS, type AssignablePlanKey, type PlatformHealth, type PlatformOrg, type UpdatePlatformOrgInput } from "@crm/shared";
 import { NavIcon } from "@/components/NavIcons";
 import { toast } from "@/lib/toast";
-import { fetchPlatformAudit, fetchPlatformFeedback, fetchPlatformHealth, fetchPlatformOpinionSummary, fetchPlatformOrgs, fetchPlatformOverview, fetchPlatformSupport, updatePlatformOrg } from "@/lib/bff";
+import { fetchPlatformAudit, fetchPlatformEmails, fetchPlatformFeedback, fetchPlatformHealth, fetchPlatformOpinionSummary, fetchPlatformOrgs, fetchPlatformOverview, fetchPlatformSupport, updatePlatformOrg } from "@/lib/bff";
 import { OrgDrawer } from "./OrgDrawer";
 import { FeedbackPanel } from "./FeedbackPanel";
 import { SupportPanel, waitLabel } from "./SupportPanel";
@@ -13,17 +13,20 @@ import { MarketingPanel } from "./MarketingPanel";
 import { PaymentsPanel } from "./PaymentsPanel";
 import { ReferralsPanel } from "./ReferralsPanel";
 import { TrialsPanel } from "./TrialsPanel";
+import { EmailsPanel } from "./EmailsPanel";
+import { emailsKpiSub } from "./emailsFormat";
 import { ImplementationsPanel } from "./implementations/ImplementationsPanel";
 import { businessLabel, cityKey, date, dateTime, describeAudit, expiry, goalLabel, money, orgAiCapUsd, prettyPhone, relative, toCsv, trialTag, waLink } from "./platformFormat";
 
 type SortKey = "created" | "activity" | "messages" | "name" | "expiry";
-type Tab = "home" | "orgs" | "trials" | "support" | "opinions" | "pay" | "ads" | "refs" | "impl" | "health" | "audit";
+type Tab = "home" | "orgs" | "trials" | "emails" | "support" | "opinions" | "pay" | "ads" | "refs" | "impl" | "health" | "audit";
 
 /** El menú lateral de la consola: cada sección con su icono. La elegida va en la dirección (?s=…). */
 const SECTIONS: [Tab, string, Parameters<typeof NavIcon>[0]["name"]][] = [
   ["home", "Resumen", "chart"],
   ["orgs", "Empresas", "briefcase"],
   ["trials", "Pruebas", "hourglass"],
+  ["emails", "Correos", "mail"],
   ["support", "Soporte", "message"],
   ["opinions", "Opiniones", "smile"],
   ["pay", "Pagos", "card"],
@@ -130,6 +133,8 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
   const support = useQuery({ queryKey: ["platform", "support"], queryFn: () => fetchPlatformSupport(), refetchInterval: 60_000 });
   const feedbackNew = useQuery({ queryKey: ["platform", "feedback", "nav"], queryFn: () => fetchPlatformFeedback({ status: "new" }), refetchInterval: 120_000 });
   const opinions30 = useQuery({ queryKey: ["platform", "opinions", 30], queryFn: () => fetchPlatformOpinionSummary(30), enabled: tab === "home" });
+  // Los avisos por correo de la última semana: solo las cifras (la lista está en «Correos»).
+  const emails7 = useQuery({ queryKey: ["platform", "emails", "resumen"], queryFn: () => fetchPlatformEmails({ days: 7, limit: 1 }), enabled: tab === "home", retry: false });
   const badge: Partial<Record<Tab, number>> = {
     support: support.data?.kpis.awaiting ?? 0,
     opinions: feedbackNew.data?.newCount ?? 0,
@@ -298,6 +303,17 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
           sub={opinions30.data ? `${opinions30.data.count} con estrellas` : undefined}
           warn={!!opinions30.data && opinions30.data.avg !== null && opinions30.data.avg < 3.5}
         />
+        {/* Sin cobro en la nube no hay avisos por correo: la cifra no se enseña. */}
+        {!emails7.isError && (
+          <Kpi
+            label="Correos con fallo"
+            value={emails7.data?.totals.failed}
+            sub={emails7.data ? emailsKpiSub(emails7.data.totals, emails7.data.days) : undefined}
+            warn={!!emails7.data && emails7.data.totals.failed > 0}
+            onClick={() => setTab("emails")}
+            title="Abrir «Correos»"
+          />
+        )}
       </section>
       )}
 
@@ -581,6 +597,8 @@ export function PlatformConsole({ myOrgSlug }: { myOrgSlug?: string }) {
 
       {tab === "trials" && <TrialsPanel onOpenOrg={setOpenOrg} />}
 
+      {tab === "emails" && <EmailsPanel onOpenOrg={setOpenOrg} />}
+
       {tab === "ads" && <MarketingPanel onOpenOrg={setOpenOrg} />}
 
       {tab === "refs" && <ReferralsPanel onOpenOrg={setOpenOrg} />}
@@ -771,9 +789,12 @@ function HealthPanel({ health, loading, error, onOpen }: { health?: PlatformHeal
   );
 }
 
-function Kpi({ label, value, sub, accent, warn }: { label: string; value?: number | string; sub?: string; accent?: boolean; warn?: boolean }) {
-  return (
-    <div className={`pc-kpi${accent ? " is-accent" : ""}`} style={warn ? { borderColor: "rgb(var(--amber-rgb) / 0.55)" } : undefined}>
+/** Una cifra del Resumen. Con `onClick` es un botón que lleva a la sección donde está el detalle. */
+function Kpi({ label, value, sub, accent, warn, onClick, title }: { label: string; value?: number | string; sub?: string; accent?: boolean; warn?: boolean; onClick?: () => void; title?: string }) {
+  const cls = `pc-kpi${accent ? " is-accent" : ""}`;
+  const style = warn ? { borderColor: "rgb(var(--amber-rgb) / 0.55)" } : undefined;
+  const body = (
+    <>
       <span className="pc-kpi__label">{label}</span>
       {value === undefined ? (
         <span className="skeleton" style={{ height: 28, width: 60, display: "block" }} />
@@ -783,6 +804,15 @@ function Kpi({ label, value, sub, accent, warn }: { label: string; value?: numbe
         </span>
       )}
       {sub && <span className="pc-kpi__sub">{sub}</span>}
+    </>
+  );
+  return onClick ? (
+    <button type="button" className={`${cls} pc-kpi--link`} style={style} onClick={onClick} title={title} data-kpi-link>
+      {body}
+    </button>
+  ) : (
+    <div className={cls} style={style}>
+      {body}
     </div>
   );
 }

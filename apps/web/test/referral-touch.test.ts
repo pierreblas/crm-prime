@@ -22,9 +22,16 @@ test("un enlace válido gana al anterior; uno raro o ninguno no borra lo que hab
 });
 
 test("lo que no tiene forma de código no se guarda", () => {
-  for (const raw of ["", "K7M", "K7M2QXA9Z", "K7M2QX0", "x".repeat(40), "K7M2Q%F0%9F%99%82A", "<script>"]) {
+  for (const raw of ["", "K7M", "x".repeat(40), "A".repeat(21), "K7M2Q%F0%9F%99%82A", "<script>", "PIERRE!"]) {
     assert.equal(nextReferral(url(`?ref=${raw}`), null), null, raw);
   }
+});
+
+test("un código elegido por la empresa también vale en el enlace, escrito como sea", () => {
+  assert.equal(nextReferral(url("?ref=pierre"), null), "PIERRE");
+  assert.equal(nextReferral(url("?ref=LOLA10", "/empieza"), "K7M2QXA"), "LOLA10", "con O, L, 0 y 1");
+  assert.equal(nextReferral(url(`?ref=${encodeURIComponent("josé-10")}`), null), "JOSE10", "sin tildes ni guiones");
+  assert.equal(readRefCookie("PIERRE"), "PIERRE");
 });
 
 test("readRefCookie: solo devuelve un código con forma válida", () => {
@@ -41,7 +48,7 @@ test("la web y @crm/shared dicen lo mismo: parámetro, días y forma del código
     const code = newReferralCode();
     assert.equal(readRefCookie(code), code, `un código recién creado vale: ${code}`);
   }
-  for (const raw of ["K7M2QX", "K7M2QXA9", "k7m2qxa", "K7M2QXO", "K7M2QXL", "K7M2QX1"]) {
-    assert.equal(readRefCookie(raw), normalizeReferralCode(raw), raw);
+  for (const raw of ["K7M2QX", "K7M2QXA9", "k7m2qxa", "K7M2QXO", "K7M2QXL", "K7M2QX1", "pierre", "José-10", "Peña.Tech", "abc", "a".repeat(20), "a".repeat(21), "pierre!", "mi código", ""]) {
+    assert.equal(readRefCookie(raw) ?? null, normalizeReferralCode(raw), `«${raw}»: la web y el servidor entienden lo mismo`);
   }
 });

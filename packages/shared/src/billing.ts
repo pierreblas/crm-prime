@@ -301,6 +301,98 @@ export interface PlatformTrialsDto {
   truncated: boolean;
 }
 
+// ── Consola › Correos ───────────────────────────────────────
+
+/**
+ * Los avisos por correo que el cobro manda a los administradores de cada
+ * empresa, por familia: así se filtra Consola › Correos. Un aviso nuevo tiene
+ * que entrar en una (lo comprueba una prueba de la API).
+ */
+export const PLATFORM_EMAIL_GROUPS = {
+  trial: ["trial_ending", "trial_last_day", "trial_ended"],
+  billing: ["paid", "renews_soon", "pay_due", "charge_failed", "grace_last_day", "downgraded", "canceled"],
+  referral: ["referral_first_paid"],
+} as const;
+export type PlatformEmailGroup = keyof typeof PLATFORM_EMAIL_GROUPS;
+export const PLATFORM_EMAIL_GROUP_KEYS = Object.keys(PLATFORM_EMAIL_GROUPS) as PlatformEmailGroup[];
+
+/** A qué familia pertenece un aviso, o null si no se conoce. */
+export function platformEmailGroupOf(kind: string): PlatformEmailGroup | null {
+  return PLATFORM_EMAIL_GROUP_KEYS.find((g) => (PLATFORM_EMAIL_GROUPS[g] as readonly string[]).includes(kind)) ?? null;
+}
+
+/** Un aviso por correo, tal como quedó en la bitácora del cobro. */
+export interface PlatformEmailRow {
+  id: string;
+  /** Cuándo se registró y se intentó mandar. */
+  at: string;
+  org: { id: string; name: string; slug: string };
+  /** Qué aviso era: «trial_ending», «paid»… */
+  kind: string;
+  /** A cuántos administradores iba; null = aviso anterior a que se apuntara la entrega. */
+  to: number | null;
+  sent: number | null;
+  failed: number | null;
+  /** Por qué no salió: sin correo del sistema, sin administradores o el error del servidor de correo. */
+  error: string | null;
+  /** La versión del correo, si es uno de la prueba. */
+  stage: TrialEmailStage | null;
+}
+
+/** sent: salió a todos · partial: salió a algunos · failed: no salió · unknown: anterior a que se apuntara la entrega. */
+export type PlatformEmailStatus = "sent" | "partial" | "failed" | "unknown";
+export function platformEmailStatus(e: Pick<PlatformEmailRow, "sent" | "failed">): PlatformEmailStatus {
+  if (e.sent === null) return "unknown";
+  if (e.sent === 0) return "failed";
+  return (e.failed ?? 0) > 0 ? "partial" : "sent";
+}
+
+/** Los periodos que ofrece Consola › Correos, en días hacia atrás. */
+export const PLATFORM_EMAILS_DAYS = [7, 30, 90] as const;
+/** Cuántos avisos trae cada página. */
+export const PLATFORM_EMAILS_PAGE = 50;
+/** «failed» incluye los que salieron a medias: todo lo que pide mirarlo. */
+export const PLATFORM_EMAIL_STATUS_FILTERS = ["all", "sent", "failed"] as const;
+export type PlatformEmailStatusFilter = (typeof PLATFORM_EMAIL_STATUS_FILTERS)[number];
+
+export const platformEmailsQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .refine((d) => (PLATFORM_EMAILS_DAYS as readonly number[]).includes(d), { message: "El periodo no es uno de los que hay" })
+    .default(30),
+  status: z.enum(PLATFORM_EMAIL_STATUS_FILTERS).default("all"),
+  group: z.enum(["all", "trial", "billing", "referral"]).default("all"),
+  /** Nombre o subdominio de la empresa. */
+  q: z.string().trim().max(80).optional(),
+  /** Desde dónde sigue la lista: el `nextCursor` de la página anterior. */
+  cursor: z.string().max(80).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(PLATFORM_EMAILS_PAGE),
+});
+export type PlatformEmailsQuery = z.infer<typeof platformEmailsQuerySchema>;
+
+/** Consola › Correos: los avisos por correo del periodo, del más nuevo al más viejo. */
+export interface PlatformEmailsDto {
+  /** Hay correo del sistema en el servidor: sin él, los avisos solo quedan apuntados. */
+  mailer: boolean;
+  /** El barrido que manda los de la prueba y los del cobro está encendido (BILLING_SWEEP). */
+  sweep: boolean;
+  days: number;
+  /** Del periodo y de la búsqueda, sin los filtros de estado y de familia. */
+  totals: {
+    all: number;
+    /** Salieron a todos sus destinatarios. */
+    sent: number;
+    /** No salieron, o salieron solo a algunos. */
+    failed: number;
+    /** Anteriores a que se apuntara la entrega: consta que se registraron, no a cuántos llegaron. */
+    unknown: number;
+    byGroup: Record<PlatformEmailGroup, number>;
+  };
+  rows: PlatformEmailRow[];
+  /** Para pedir la página siguiente; null si no hay más. */
+  nextCursor: string | null;
+}
+
 /** El periodo de Consola › Pagos: las dos fechas o ninguna (el mes en curso). */
 export const platformPaymentsQuerySchema = z
   .object({ from: z.coerce.date().optional(), to: z.coerce.date().optional() })

@@ -2453,6 +2453,24 @@ export async function fetchReferralState(): Promise<import("@crm/shared").Referr
   return res.json();
 }
 
+/** Elegir el código de referido de la empresa («PIERRE»). Devuelve el bloque entero, ya con el código nuevo. */
+export async function setReferralCode(code: string): Promise<import("@crm/shared").ReferralStateDto> {
+  const res = await bffFetch("/api/bff/referrals/code", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo guardar el código. Inténtalo de nuevo."));
+  return res.json();
+}
+
+/** Mientras se escribe: si ese código de referido está libre. */
+export async function checkReferralCode(code: string): Promise<import("@crm/shared").ReferralCodeCheckDto> {
+  const res = await bffFetch(`/api/bff/referrals/code-check?code=${encodeURIComponent(code)}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo comprobar el código"));
+  return res.json();
+}
+
 /** «Invitar»: Driony manda el enlace de la empresa por correo a esas direcciones. */
 export async function sendReferralInvites(input: import("@crm/shared").ReferralInviteInput): Promise<import("@crm/shared").ReferralInviteResultDto> {
   const res = await bffFetch("/api/bff/referrals/invites", {
@@ -2666,6 +2684,19 @@ export async function fetchPlatformTrials(): Promise<import("@crm/shared").Platf
   return res.json();
 }
 
+/** Consola › Correos: los avisos por correo del periodo, con sus filtros y de página en página. */
+export async function fetchPlatformEmails(p: { days: number; status?: string; group?: string; q?: string; cursor?: string; limit?: number }): Promise<import("@crm/shared").PlatformEmailsDto> {
+  const qs = new URLSearchParams({ days: String(p.days) });
+  if (p.status && p.status !== "all") qs.set("status", p.status);
+  if (p.group && p.group !== "all") qs.set("group", p.group);
+  if (p.q) qs.set("q", p.q);
+  if (p.cursor) qs.set("cursor", p.cursor);
+  if (p.limit) qs.set("limit", String(p.limit));
+  const res = await bffFetch(`/api/bff/platform/emails?${qs.toString()}`);
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron cargar los correos"));
+  return res.json();
+}
+
 /** «Ajustes del programa» de referidos: encendido y los dos importes. Queda en el diario. */
 export async function savePlatformReferralSettings(input: import("@crm/shared").ReferralSettings): Promise<import("@crm/shared").ReferralProgramDto> {
   const res = await bffFetch("/api/bff/platform/referrals/settings", {
@@ -2694,6 +2725,28 @@ export async function setPlatformReferrer(id: string, referrerOrgId: string | nu
 export async function adjustPlatformCredit(id: string, input: import("@crm/shared").AdjustCreditInput): Promise<import("@crm/shared").PlatformReferralDto> {
   const res = await bffFetch(`/api/bff/platform/orgs/${encodeURIComponent(id)}/credit`, json(input));
   if (!res.ok) throw new Error(await errorMessage(res, "No se pudo ajustar el saldo"));
+  return res.json();
+}
+
+/** El operador pone el código de referido de una empresa (el que tenía sigue valiendo). Queda en el diario. */
+export async function setPlatformReferralCode(id: string, code: string): Promise<import("@crm/shared").PlatformReferralDto> {
+  const res = await bffFetch(`/api/bff/platform/orgs/${encodeURIComponent(id)}/referral-code`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo cambiar el código"));
+  return res.json();
+}
+
+/** Retirar un código de referido de una empresa (deja de valer) o, con `retired: false`, devolvérselo. Queda en el diario. */
+export async function retirePlatformReferralCode(id: string, code: string, retired: boolean): Promise<import("@crm/shared").PlatformReferralDto> {
+  const res = await bffFetch(`/api/bff/platform/orgs/${encodeURIComponent(id)}/referral-codes/${encodeURIComponent(code)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ retired }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, retired ? "No se pudo retirar el código" : "No se pudo devolver el código"));
   return res.json();
 }
 

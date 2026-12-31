@@ -13,8 +13,11 @@ import {
   adjustCreditSchema,
   applyCredit,
   inviteMailboxKey,
+  REFERRAL_CODES_MAX,
+  cleanReferralCode,
   newReferralCode,
   normalizeReferralCode,
+  referralCodeProblem,
   parseInviteEmails,
   parseReferralSettings,
   referralInviteSchema,
@@ -75,9 +78,40 @@ test("normalizeReferralCode: acepta lo razonable e ignora lo raro", () => {
   assert.equal(normalizeReferralCode(" k7m2qxa "), "K7M2QXA");
   assert.equal(normalizeReferralCode("K7M2QX"), "K7M2QX", "6 caracteres valen");
   assert.equal(normalizeReferralCode("K7M2QXA9"), "K7M2QXA9", "8 caracteres valen");
-  for (const raw of ["", "K7M", "K7M2QXA9Z", "K7M2QX0", "K7M2QXI", "../../etc", "x".repeat(40), "K7M2Q🙂A", "K7M 2QX", null, 12, undefined, {}]) {
+  for (const raw of ["", "K7M", "../../etc", "x".repeat(40), "A".repeat(21), "K7M2Q🙂A", "PIERRE!", "a/b/c/d", null, 12, undefined, {}]) {
     assert.equal(normalizeReferralCode(raw), null, `«${String(raw)}» no es un código`);
   }
+});
+
+test("códigos a elección: de 4 a 20 letras o números, con cualquier letra, y lo dictado se limpia", () => {
+  assert.equal(normalizeReferralCode("PIERRE"), "PIERRE");
+  assert.equal(normalizeReferralCode("lola10"), "LOLA10", "con O, I, L, 0 y 1, que el azar evita");
+  assert.equal(normalizeReferralCode("ABCD"), "ABCD", "4 valen");
+  assert.equal(normalizeReferralCode("A".repeat(20)), "A".repeat(20), "20 valen");
+  // Quien lo oye en un video lo escribe como puede.
+  assert.equal(cleanReferralCode(" josé-10 "), "JOSE10");
+  assert.equal(cleanReferralCode("Peña.Tech"), "PENATECH");
+  assert.equal(cleanReferralCode("mi código"), "MICODIGO");
+  assert.equal(normalizeReferralCode("pierre blas"), "PIERREBLAS");
+  assert.equal(normalizeReferralCode("K7M 2QX"), "K7M2QX", "con un espacio en medio también");
+  // Los de siempre, al azar, siguen valiendo.
+  for (let i = 0; i < 50; i++) assert.ok(normalizeReferralCode(newReferralCode()));
+});
+
+test("referralCodeProblem: dice por qué no vale lo que se quiere elegir, o null si vale", () => {
+  assert.equal(referralCodeProblem("PIERRE"), null);
+  assert.equal(referralCodeProblem("  josé-10 "), null, "se mira ya limpio");
+  assert.match(referralCodeProblem("")!, /Escribe el código/);
+  assert.match(referralCodeProblem("---")!, /Escribe el código/);
+  assert.match(referralCodeProblem("abc")!, /muy corto.*4/);
+  assert.match(referralCodeProblem("a".repeat(21))!, /muy largo.*20/);
+  assert.match(referralCodeProblem("pierre!")!, /Solo letras y números/);
+  assert.match(referralCodeProblem("pi€rre")!, /Solo letras y números/);
+  for (const reserved of ["driony", "DrionyOficial", "admin", "Soporte", "META", "whatsapp", "gratis", "test"]) {
+    assert.match(referralCodeProblem(reserved)!, /reservado/, `«${reserved}» no se puede elegir`);
+  }
+  assert.equal(referralCodeProblem("metalurgica"), null, "solo la palabra exacta está reservada");
+  assert.equal(REFERRAL_CODES_MAX, 5);
 });
 
 test("newReferralCode: 7 caracteres del alfabeto, y es un código válido", () => {
@@ -182,4 +216,19 @@ test("referralInviteSchema: de 1 a 10 correos válidos, en minúsculas, y el idi
   assert.equal(referralInviteSchema.safeParse({ emails: Array.from({ length: 11 }, (_, i) => `a${i}@x.test`) }).success, false, "más de 10 por envío");
   assert.equal(referralInviteSchema.safeParse({ emails: ["ana@clinica.test"], locale: "fr" }).success, false);
   assert.equal(referralInviteSchema.safeParse({ emails: "ana@clinica.test" }).success, false);
+});
+
+test("el operador de Driony puede dar un código reservado, pero la forma se le exige igual", async () => {
+  const { isReservedReferralCode, normalizeReferralCode } = await import("@crm/shared");
+  for (const reservado of ["driony", "DRIONY10", "soporte", "Meta", "whatsapp"]) {
+    assert.match(referralCodeProblem(reservado)!, /reservado/, `una empresa no puede elegir «${reservado}»`);
+    assert.equal(referralCodeProblem(reservado, { reserved: false }), null, `el operador sí puede dar «${reservado}»`);
+  }
+  assert.equal(referralCodeProblem("PIERRE", { reserved: false }), null);
+  assert.match(referralCodeProblem("abc", { reserved: false })!, /muy corto/);
+  assert.match(referralCodeProblem("dri-ony!", { reserved: false })!, /Solo letras y números/);
+  assert.match(referralCodeProblem("", { reserved: false })!, /Escribe el código/);
+  assert.deepEqual(["DRIONY", "DRIONY10", "SOPORTE", "PIERRE", "DRION"].map(isReservedReferralCode), [true, true, true, false, false]);
+  // Uno reservado que el operador dio sí lleva a su empresa: el enlace y el registro solo miran la forma.
+  assert.equal(normalizeReferralCode(" driony10 "), "DRIONY10");
 });

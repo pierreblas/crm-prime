@@ -3,7 +3,6 @@ import { BILLING_PERIOD_KEYS, PAID_PLAN_KEYS, setupDraftSchema, TRIAL_DAYS, type
 import { currentOrgSlug } from "@/lib/org";
 import { AuthShell } from "@/components/AuthShell";
 import { MetaPixel } from "@/features/marketing/MetaPixel";
-import { ReferralRibbon } from "@/features/marketing/ReferralRibbon";
 import { SignupForm } from "./SignupForm";
 import { signupOptions } from "./actions";
 
@@ -39,7 +38,6 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
 
   return (
     <AuthShell side="signup" trialDays={TRIAL_DAYS} home>
-        <ReferralRibbon variant="note" />
         <SignupForm baseDomain={process.env.SAAS_BASE_DOMAIN ?? "localhost:3000"} setup={setup} emailCode={emailCode} buy={buy} />
         <MetaPixel />
     </AuthShell>

@@ -1,17 +1,22 @@
-import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
 import {
+  REFERRAL_CODES_MAX,
   REFERRAL_INVITE_MAILBOX_DAYS,
   REFERRAL_INVITE_MAX_PER_DAY,
   REFERRAL_PARAM,
+  cleanReferralCode,
   formatCents,
   inTrial,
   inviteMailboxKey,
   newReferralCode,
   normalizeReferralCode,
+  referralCodeProblem,
   referralStatus,
   type AdjustCreditInput,
   type BillingCreditKind,
+  type PlatformReferralCodeDto,
   type PlatformReferralDto,
+  type ReferralCodeCheckDto,
   type ReferralInviteInput,
   type ReferralInviteResultDto,
   type ReferralInviteSkip,
@@ -60,6 +65,12 @@ const INVITE_BATCH = 5;
  * referidos nuevos; el saldo ya dado se sigue usando y los referidos que ya
  * existen siguen dando premio.
  */
+const CODE_TAKEN = "Ese código ya lo usa otra empresa. Prueba con otro.";
+/** Uno que Driony retiró a otra empresa: no se dice de quién era ni por qué. */
+const CODE_UNAVAILABLE = "Ese código no está disponible. Elige otro.";
+const CODE_RETIRED = "Driony retiró ese código: ya no se puede usar. Elige otro.";
+const CODES_LIMIT = `Ya elegiste todos los códigos que se pueden tener (${REFERRAL_CODES_MAX}). Los anteriores siguen funcionando y puedes volver a cualquiera de ellos.`;
+
 @Injectable()
 export class ReferralsService {
   private readonly log = new Logger("Referidos");
@@ -105,12 +116,16 @@ export class ReferralsService {
     const { settings } = await readReferralSettings(this.prisma);
     const offer = { welcomeOfferCents: settings.welcomeCents, rewardCentsPerMonth: settings.rewardCentsPerMonth };
     if (!this.available()) {
-      return { enabled: false, code: null, url: null, currency, ...offer, balanceCents: 0, earnedCents: 0, welcomeCents: 0, referrals: [], emailInvites: false, invitesLeftToday: 0, invitesSent: 0 };
+      return { enabled: false, code: null, url: null, codeIsCustom: false, oldCodes: [], retiredCodes: [], codesLeft: 0, currency, ...offer, balanceCents: 0, earnedCents: 0, welcomeCents: 0, referrals: [], emailInvites: false, invitesLeftToday: 0, invitesSent: 0 };
     }
     const orgId = this.tenant.orgId();
     const sum = async (kind: string) => (await this.prisma.billingCredit.aggregate({ where: { orgId, kind }, _sum: { cents: true } }))._sum.cents ?? 0;
-    const [code, balanceCents, earnedCents, welcomeCents, invitesToday, invitesSent, rows] = await Promise.all([
-      settings.enabled ? this.ensureCode(orgId) : null,
+    const code = settings.enabled ? await this.ensureCode(orgId) : null;
+    const [codes, balanceCents, earnedCents, welcomeCents, invitesToday, invitesSent, rows] = await Promise.all([
+      // Todos los que ha tenido: el de ahora, los anteriores (que siguen valiendo) y los que Driony le retiró.
+      runUnscoped("referidos: los códigos de una empresa", () =>
+        this.prisma.referralCode.findMany({ where: { ownerId: orgId }, orderBy: { createdAt: "desc" }, select: { code: true, custom: true, retiredAt: true } }),
+      ),
       creditBalance(this.prisma, orgId),
       sum("reward"),
       sum("welcome"),
@@ -134,6 +149,10 @@ export class ReferralsService {
       enabled: settings.enabled,
       code,
       url: code ? this.link(code) : null,
+      codeIsCustom: !!code && codes.some((c) => c.code === code && c.custom),
+      oldCodes: code ? codes.filter((c) => c.code !== code && !c.retiredAt).map((c) => c.code) : [],
+      retiredCodes: codes.filter((c) => c.retiredAt).map((c) => c.code),
+      codesLeft: Math.max(0, REFERRAL_CODES_MAX - Math.max(codes.length, code ? 1 : 0)),
       currency,
       ...offer,
       balanceCents,
@@ -290,10 +309,39 @@ export class ReferralsService {
     if (!normalized) return null;
     const settings = await this.on();
     if (!settings) return null;
-    const org = await runUnscoped("referidos: de quién es un código", () =>
-      this.prisma.organization.findFirst({ where: { referralCode: normalized, isActive: true }, select: { id: true, name: true } }),
-    );
-    return org ? { orgId: org.id, name: org.name, welcomeCents: settings.welcomeCents } : null;
+    const org = await this.ownerOf(normalized);
+    return org?.isActive ? { orgId: org.id, name: org.name, welcomeCents: settings.welcomeCents } : null;
+  }
+
+  /**
+   * A qué empresa lleva un código, sea el de ahora o uno anterior: los
+   * anteriores siguen valiendo para que un enlace o un video viejo no deje de
+   * contar. Uno que el operador retiró no lleva a nadie. Si no está en la
+   * tabla, se mira el de ahora de cada empresa (uno anterior a la tabla que no
+   * hubiera pasado).
+   */
+  private ownerOf(code: string): Promise<{ id: string; name: string; isActive: boolean } | null> {
+    const who = { id: true, name: true, isActive: true } as const;
+    return runUnscoped("referidos: de quién es un código", async () => {
+      const row = await this.prisma.referralCode.findUnique({ where: { code }, select: { retiredAt: true, owner: { select: who } } });
+      if (row) return row.retiredAt ? null : row.owner;
+      return this.prisma.organization.findFirst({ where: { referralCode: code }, select: who });
+    });
+  }
+
+  /** Quién tiene apuntado un código (aunque esté retirado): para saber si se puede elegir. */
+  private holder(code: string): Promise<{ ownerId: string; retired: boolean } | null> {
+    return runUnscoped("referidos: quién tiene un código", async () => {
+      const row = await this.prisma.referralCode.findUnique({ where: { code }, select: { ownerId: true, retiredAt: true } });
+      if (row) return { ownerId: row.ownerId, retired: !!row.retiredAt };
+      const org = await this.prisma.organization.findFirst({ where: { referralCode: code }, select: { id: true } });
+      return org ? { ownerId: org.id, retired: false } : null;
+    });
+  }
+
+  /** El programa admite códigos hoy: lo pregunta el registro para ofrecer (o no) el campo del código. */
+  async open(): Promise<boolean> {
+    return !!(await this.on());
   }
 
   /** Lo que ve quien llega con un enlace: quién lo recomienda y cuánto se le descuenta. Nada más. */
@@ -302,7 +350,10 @@ export class ReferralsService {
     return found ? { name: found.name, welcomeCents: found.welcomeCents, currency: this.currency() } : null;
   }
 
-  /** El código de una empresa; se crea la primera vez que hace falta y no cambia. */
+  /**
+   * El código de una empresa; se crea la primera vez que hace falta. Luego solo
+   * lo cambia la propia empresa, al elegir el suyo (`setCode`).
+   */
   async ensureCode(orgId: string): Promise<string> {
     const current = () =>
       runUnscoped("referidos: el código de una empresa", () => this.prisma.organization.findUnique({ where: { id: orgId }, select: { referralCode: true } }));
@@ -312,19 +363,96 @@ export class ReferralsService {
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = newReferralCode();
       try {
-        // Solo si sigue sin código: dos peticiones a la vez se quedan con el mismo.
-        const r = await runUnscoped("referidos: crear el código de una empresa", () =>
-          this.prisma.organization.updateMany({ where: { id: orgId, referralCode: null }, data: { referralCode: code } }),
+        // El código queda en la tabla y en la empresa a la vez. Primero se toma
+        // la fila de la empresa: dos peticiones a la vez van una detrás de otra
+        // y la segunda se queda con el código que puso la primera. (Sin tomarla
+        // antes, las dos se bloqueaban entre sí: cada una esperaba a la otra.)
+        return await runUnscoped("referidos: crear el código de una empresa", () =>
+          this.prisma.$transaction(async (tx) => {
+            const [row] = await tx.$queryRaw<Array<{ referralCode: string | null }>>`SELECT "referralCode" FROM organizations WHERE id = ${orgId} FOR UPDATE`;
+            if (row?.referralCode) return row.referralCode;
+            await tx.referralCode.create({ data: { code, ownerId: orgId, custom: false } });
+            await tx.organization.update({ where: { id: orgId }, data: { referralCode: code } });
+            return code;
+          }),
         );
-        if (r.count === 1) return code;
-        const again = await current();
-        if (again?.referralCode) return again.referralCode;
       } catch (e) {
         // El código ya es de otra empresa: se prueba con otro.
         if ((e as { code?: string }).code !== "P2002") throw e;
       }
     }
     throw new Error("No se pudo crear el código de referido");
+  }
+
+  /**
+   * La empresa elige su código («PIERRE»), para poder decirlo en un video. El
+   * anterior no se pierde: sigue valiendo y puede volver a él. Uno que ya es de
+   * otra empresa (el suyo de ahora o uno anterior) no se puede tomar, y cada
+   * empresa tiene un tope de códigos distintos (REFERRAL_CODES_MAX). Uno de los
+   * reservados solo vale si ya es suyo (se lo dio el operador), y uno que
+   * Driony le retiró no vuelve.
+   */
+  async setCode(raw: string): Promise<ReferralStateDto> {
+    if (!this.available() || !(await this.on())) throw new BadRequestException("El programa de referidos no está activo.");
+    const shape = referralCodeProblem(raw, { reserved: false });
+    if (shape) throw new BadRequestException(shape);
+    const reserved = referralCodeProblem(raw);
+    const code = cleanReferralCode(raw);
+    const orgId = this.tenant.orgId();
+    await this.ensureCode(orgId);
+    try {
+      await runUnscoped("referidos: elegir el código de una empresa", () =>
+        this.prisma.$transaction(async (tx) => {
+          // Una petición a la vez por empresa: el tope se cuenta sin carreras.
+          await tx.$queryRaw`SELECT id FROM organizations WHERE id = ${orgId} FOR UPDATE`;
+          const org = await tx.organization.findUnique({ where: { id: orgId }, select: { referralCode: true } });
+          if (!org) throw new NotFoundException("Empresa no encontrada");
+          if (org.referralCode === code) return;
+          // El de ahora queda guardado como anterior (por si venía de antes de la tabla).
+          if (org.referralCode) {
+            await tx.referralCode.upsert({ where: { code: org.referralCode }, create: { code: org.referralCode, ownerId: orgId, custom: false }, update: {} });
+          }
+          const taken = await tx.referralCode.findUnique({ where: { code }, select: { ownerId: true, retiredAt: true } });
+          if (reserved && taken?.ownerId !== orgId) throw new BadRequestException(reserved);
+          if (taken && taken.ownerId !== orgId) throw new ConflictException(taken.retiredAt ? CODE_UNAVAILABLE : CODE_TAKEN);
+          if (taken?.retiredAt) throw new ConflictException(CODE_RETIRED);
+          if (!taken) {
+            const other = await tx.organization.findFirst({ where: { referralCode: code, id: { not: orgId } }, select: { id: true } });
+            if (other) throw new ConflictException(CODE_TAKEN);
+            if ((await tx.referralCode.count({ where: { ownerId: orgId } })) >= REFERRAL_CODES_MAX) throw new BadRequestException(CODES_LIMIT);
+            await tx.referralCode.create({ data: { code, ownerId: orgId, custom: true } });
+          }
+          await tx.organization.update({ where: { id: orgId }, data: { referralCode: code } });
+        }),
+      );
+    } catch (e) {
+      // Otra empresa lo tomó entre la comprobación y el guardado.
+      if ((e as { code?: string }).code === "P2002") throw new ConflictException(CODE_TAKEN);
+      throw e;
+    }
+    this.log.log(`La empresa ${orgId} eligió el código de referido ${code}`);
+    return this.state();
+  }
+
+  /** Mientras lo escribe: si ese código se puede elegir y, si no, por qué. No reserva nada. */
+  async checkCode(raw: string): Promise<ReferralCodeCheckDto> {
+    const code = cleanReferralCode(raw);
+    const shape = referralCodeProblem(raw, { reserved: false });
+    if (shape) return { code, available: false, problem: shape };
+    const orgId = this.tenant.orgId();
+    const [held, mine] = await Promise.all([
+      this.holder(code),
+      runUnscoped("referidos: cuántos códigos lleva una empresa", () => this.prisma.referralCode.count({ where: { ownerId: orgId } })),
+    ]);
+    const own = held?.ownerId === orgId;
+    // Uno reservado solo vale si ya es suyo: se lo dio el operador.
+    const reserved = referralCodeProblem(raw);
+    if (reserved && !own) return { code, available: false, problem: reserved };
+    if (held && !own) return { code, available: false, problem: held.retired ? CODE_UNAVAILABLE : CODE_TAKEN };
+    if (held?.retired) return { code, available: false, problem: CODE_RETIRED };
+    // Uno suyo (el de ahora o uno anterior) no gasta cupo.
+    if (!held && mine >= REFERRAL_CODES_MAX) return { code, available: false, problem: CODES_LIMIT };
+    return { code, available: true, problem: null };
   }
 
   /**
@@ -450,15 +578,34 @@ export class ReferralsService {
     return runUnscoped("consola de plataforma: referidos de una empresa", async () => {
       const org = await this.prisma.organization.findUnique({
         where: { id: orgId },
-        select: { referralCode: true, referredBy: { select: { byOperator: true, referrer: { select: { id: true, name: true } } } } },
+        select: { referralCode: true, createdAt: true, referredBy: { select: { byOperator: true, referrer: { select: { id: true, name: true } } } } },
       });
       if (!org) throw new NotFoundException("Empresa no encontrada");
-      const [referredCount, invitesSent, balanceCents, rows] = await Promise.all([
+      const [referredCount, invitesSent, balanceCents, rows, codeRows, signups] = await Promise.all([
         this.prisma.referral.count({ where: { referrerOrgId: orgId } }),
         this.prisma.referralInvite.count({ where: { orgId } }),
         creditBalance(this.prisma, orgId),
         this.prisma.billingCredit.findMany({ where: { orgId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }),
+        this.prisma.referralCode.findMany({ where: { ownerId: orgId }, orderBy: [{ createdAt: "desc" }, { code: "asc" }] }),
+        this.prisma.referral.groupBy({ by: ["code"], where: { referrerOrgId: orgId }, _count: { _all: true } }),
       ]);
+      const signupsOf = new Map(signups.map((s) => [s.code, s._count._all]));
+      const codes: PlatformReferralCodeDto[] = codeRows.map((c) => ({
+        code: c.code,
+        current: c.code === org.referralCode,
+        custom: c.custom,
+        createdAt: c.createdAt.toISOString(),
+        signups: signupsOf.get(c.code) ?? 0,
+        retiredAt: c.retiredAt?.toISOString() ?? null,
+        retiredBy: c.retiredBy,
+      }));
+      // Uno anterior a la tabla que no hubiera pasado: se enseña igual.
+      if (org.referralCode && !codes.some((c) => c.current)) {
+        codes.push({ code: org.referralCode, current: true, custom: false, createdAt: org.createdAt.toISOString(), signups: signupsOf.get(org.referralCode) ?? 0, retiredAt: null, retiredBy: null });
+      }
+      // El de ahora primero, luego los que valen y al final los retirados.
+      const rank = (c: PlatformReferralCodeDto) => (c.current ? 0 : c.retiredAt ? 2 : 1);
+      codes.sort((a, b) => rank(a) - rank(b));
       const ids = [...new Set(rows.map((r) => r.referralId).filter((id): id is string => !!id))];
       const refs = ids.length
         ? await this.prisma.referral.findMany({
@@ -471,6 +618,7 @@ export class ReferralsService {
       return {
         code: org.referralCode,
         url: org.referralCode ? this.link(org.referralCode) : null,
+        codes,
         referredBy: org.referredBy ? { id: org.referredBy.referrer.id, name: org.referredBy.referrer.name, byOperator: !!org.referredBy.byOperator } : null,
         referredCount,
         invitesSent,
@@ -488,6 +636,110 @@ export class ReferralsService {
         })),
       };
     });
+  }
+
+  /**
+   * Toma la fila de la empresa (una petición a la vez sobre sus códigos) y deja
+   * apuntado su código de ahora, por si venía de antes de la tabla. Devuelve
+   * ese código, o null si aún no tiene.
+   */
+  private async lockCodes(tx: Prisma.TransactionClient, orgId: string): Promise<string | null> {
+    const [org] = await tx.$queryRaw<Array<{ referralCode: string | null }>>`SELECT "referralCode" FROM organizations WHERE id = ${orgId} FOR UPDATE`;
+    if (!org) throw new NotFoundException("Empresa no encontrada");
+    if (org.referralCode) {
+      await tx.referralCode.upsert({ where: { code: org.referralCode }, create: { code: org.referralCode, ownerId: orgId, custom: false }, update: {} });
+    }
+    return org.referralCode;
+  }
+
+  /**
+   * El operador pone el código de una empresa: un cliente que lo pide por
+   * soporte, o uno «oficial» para una campaña propia. Puede dar uno de los
+   * reservados y no tiene el tope de códigos de la empresa. Lo que no puede es
+   * quitárselo a otra: uno que es o fue de otra empresa sigue siendo de ella.
+   * Si era uno suyo retirado, vuelve a valer. El que tenía sigue valiendo como
+   * anterior. Funciona con el programa apagado (para dejarlo listo antes de
+   * encenderlo). Queda en el diario; poner el que ya tiene no escribe nada.
+   */
+  async operatorSetCode(orgId: string, raw: string, actor: string): Promise<PlatformReferralDto> {
+    const problem = referralCodeProblem(raw, { reserved: false });
+    if (problem) throw new BadRequestException(problem);
+    const code = cleanReferralCode(raw);
+    const ofOther = (name: string, retired: boolean) =>
+      new ConflictException(`Ese código es de «${name}»${retired ? " (retirado)" : ""}: no se puede dar a otra empresa.`);
+    try {
+      await runUnscoped("consola de plataforma: poner el código de una empresa", () =>
+        this.prisma.$transaction(async (tx) => {
+          const from = await this.lockCodes(tx, orgId);
+          if (from === code) return;
+          const row = await tx.referralCode.findUnique({ where: { code }, select: { ownerId: true, retiredAt: true, owner: { select: { name: true } } } });
+          if (row && row.ownerId !== orgId) throw ofOther(row.owner.name, !!row.retiredAt);
+          if (!row) {
+            const other = await tx.organization.findFirst({ where: { referralCode: code, id: { not: orgId } }, select: { name: true } });
+            if (other) throw ofOther(other.name, false);
+            await tx.referralCode.create({ data: { code, ownerId: orgId, custom: true } });
+          } else if (row.retiredAt) {
+            await tx.referralCode.update({ where: { code }, data: { retiredAt: null, retiredBy: null } });
+          }
+          await tx.organization.update({ where: { id: orgId }, data: { referralCode: code } });
+          await tx.platformAuditLog.create({ data: { actorEmail: actor, action: "referral_code_set", orgId, details: { from, to: code } } });
+        }),
+      );
+    } catch (e) {
+      // Otra empresa lo tomó entre la comprobación y el guardado.
+      if ((e as { code?: string }).code === "P2002") throw new ConflictException("Ese código acaba de tomarlo otra empresa.");
+      throw e;
+    }
+    return this.forOperator(orgId);
+  }
+
+  /**
+   * Retirar un código de una empresa (uno ofensivo, o que suplanta a otra
+   * marca): deja de llevar a nadie y nadie puede elegirlo. Es la única
+   * excepción a «los códigos anteriores valen para siempre», por eso solo la
+   * hace el operador y queda en el diario. Si era el de ahora, la empresa
+   * vuelve a su último código al azar que siga valiendo, o se le da uno nuevo.
+   * Los referidos que ya entraron con él no cambian.
+   *
+   * Con `retired: false` se devuelve: vuelve a valer como anterior, sin pasar
+   * a ser el de ahora. Repetir lo que ya está hecho no escribe nada.
+   */
+  async operatorRetireCode(orgId: string, raw: string, retired: boolean, actor: string): Promise<PlatformReferralDto> {
+    const code = normalizeReferralCode(raw);
+    const missing = () => new NotFoundException("Esa empresa no tiene ese código.");
+    if (!code) throw missing();
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await runUnscoped("consola de plataforma: retirar o devolver un código", () =>
+          this.prisma.$transaction(async (tx) => {
+            const current = await this.lockCodes(tx, orgId);
+            const row = await tx.referralCode.findUnique({ where: { code }, select: { ownerId: true, retiredAt: true } });
+            if (!row || row.ownerId !== orgId) throw missing();
+            if (!!row.retiredAt === retired) return;
+            if (!retired) {
+              await tx.referralCode.update({ where: { code }, data: { retiredAt: null, retiredBy: null } });
+              await tx.platformAuditLog.create({ data: { actorEmail: actor, action: "referral_code_restored", orgId, details: { code } } });
+              return;
+            }
+            await tx.referralCode.update({ where: { code }, data: { retiredAt: new Date(), retiredBy: actor } });
+            let now: string | null = null;
+            if (current === code) {
+              const back = await tx.referralCode.findFirst({ where: { ownerId: orgId, custom: false, retiredAt: null }, orderBy: { createdAt: "desc" }, select: { code: true } });
+              now = back?.code ?? newReferralCode();
+              if (!back) await tx.referralCode.create({ data: { code: now, ownerId: orgId, custom: false } });
+              await tx.organization.update({ where: { id: orgId }, data: { referralCode: now } });
+            }
+            await tx.platformAuditLog.create({ data: { actorEmail: actor, action: "referral_code_retired", orgId, details: { code, ...(now ? { now } : {}) } } });
+          }),
+        );
+        break;
+      } catch (e) {
+        // El código al azar nuevo ya era de otra empresa: se prueba con otro.
+        if ((e as { code?: string }).code !== "P2002" || attempt >= 4) throw e;
+      }
+    }
+    this.log.log(`${retired ? "Retirado" : "Devuelto"} el código de referido ${code} de la empresa ${orgId}`);
+    return this.forOperator(orgId);
   }
 
   /**

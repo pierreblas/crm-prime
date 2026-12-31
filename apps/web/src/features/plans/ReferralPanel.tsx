@@ -8,6 +8,7 @@ import { NavIcon } from "@/components/NavIcons";
 import { fetchReferralState } from "@/lib/bff";
 import { toast } from "@/lib/toast";
 import { InviteDialog } from "./InviteDialog";
+import { ReferralCodeEditor } from "./ReferralCodeEditor";
 import { inviteShareText } from "./inviteFormat";
 import { REFERRALS_KEY } from "./referralQuery";
 
@@ -81,6 +82,7 @@ export function ReferralPanel() {
       )}
       {url ? (
         <>
+          <ReferralCodeEditor state={data} />
           <div className="plan-ref__link">
             <span className="plan-ref__label">Tu enlace</span>
             <code data-referral-url>{url}</code>
@@ -97,7 +99,7 @@ export function ReferralPanel() {
             )}
           </div>
           <p className="plan-ref__how">
-            Quien cree su cuenta con tu enlace paga {welcome} menos en su primer pago. Tú ganas {monthly} de saldo por cada mes que esa empresa pague su plan. El saldo se
+            Quien cree su cuenta con tu enlace o con tu código paga {welcome} menos en su primer pago. Tú ganas {monthly} de saldo por cada mes que esa empresa pague su plan. El saldo se
             descuenta solo de tu plan. <Link href="/docs/planes#recomienda-driony">Condiciones</Link>
           </p>
         </>

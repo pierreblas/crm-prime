@@ -124,7 +124,11 @@ Se cobra el precio publicado, en dólares, sin cargos aparte. Si tu tarjeta es d
 
 ## Recomienda Driony
 
-Cada empresa tiene un enlace propio para recomendar Driony. Está en **Ajustes › Plan**, en **Recomienda Driony**, con botones para copiarlo o enviarlo por WhatsApp. Lo ven los administradores.
+Cada empresa tiene un enlace y un código propios para recomendar Driony. Están en **Ajustes › Plan**, en **Recomienda Driony**, con botones para copiar el enlace o enviarlo por WhatsApp. Los ven los administradores.
+
+**Tu código.** Al principio es uno al azar (por ejemplo `K7M2QXA`). Con **Elegir el mío** pones el que quieras, de 4 a 20 letras o números (`PIERRE`, `LOLA10`): mientras lo escribes te dice si está libre. Sirve para decirlo en un video o en persona: quien lo oye lo escribe al registrarse, en **¿Tienes un código de invitación?**, y cuenta igual que si hubiera entrado con tu enlace. Si lo cambias, **el anterior sigue valiendo** (los enlaces y videos que ya compartiste no se pierden) y puedes volver a él; en total puedes tener hasta 5 códigos distintos.
+
+Driony puede retirar un código que suplante a otra marca o que sea ofensivo. Un código retirado deja de valer y nadie puede volver a elegirlo; si era el tuyo de ahora, pasas a otro de tus códigos y lo ves en esta misma sección. Las empresas que ya se registraron con él siguen siendo tus referidas.
 
 También está en el botón **Invitar** de la barra de arriba, en cualquier pantalla. Desde ahí copias el enlace, lo mandas por WhatsApp o escribes los correos de tus conocidos y Driony les manda la invitación con tu enlace: hasta 10 correos por envío y 20 al día.
 
@@ -133,7 +137,7 @@ También está en el botón **Invitar** de la barra de arriba, en cualquier pant
 
 Los importes de hoy, tanto la bienvenida como lo que ganas por mes, están junto a tu enlace en **Ajustes › Plan**; quien llega con tu enlace ve el suyo antes de registrarse.
 
-El enlace sirve en cualquier página pública (por ejemplo `driony.com/precios?ref=TUCODIGO`) y se recuerda 30 días: cuenta aunque la persona se registre días después. Si alguien usa varios enlaces, vale el último.
+El enlace lleva tu código y sirve en cualquier página pública (por ejemplo `driony.com/precios?ref=TUCODIGO`) y se recuerda 30 días: cuenta aunque la persona se registre días después. Si alguien usa varios enlaces, vale el último.
 
 **El saldo se descuenta solo.** Al pagar o renovar tu plan se usa todo el saldo que quepa y se cobra el resto; antes de pagar ves el precio, el saldo y lo que pagas. Si el saldo cubre el periodo entero, se renueva solo, sin cobro y sin tarjeta. Si sobra, queda para el siguiente pago. Si un pago no se completa, el saldo que tenía apartado vuelve entero.
 

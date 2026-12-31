@@ -2,10 +2,14 @@ import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, UseGuards } fro
 import type { Request } from "express";
 import {
   adjustCreditSchema,
+  platformRetireReferralCodeSchema,
+  platformSetReferralCodeSchema,
   referralSettingsSchema,
   setReferrerSchema,
   type AdjustCreditInput,
   type PlatformReferralDto,
+  type PlatformRetireReferralCodeInput,
+  type PlatformSetReferralCodeInput,
   type ReferralProgramDto,
   type ReferralReportDto,
   type ReferralSettings,
@@ -49,6 +53,23 @@ export class PlatformReferralsController {
   @HttpCode(200)
   setReferrer(@Param("id") id: string, @Body(new ZodValidationPipe(setReferrerSchema)) body: SetReferrerInput, @Req() req: Request): Promise<PlatformReferralDto> {
     return this.referrals.setReferrer(id, body.referrerOrgId, this.actor(req));
+  }
+
+  /** Poner el código de referido de una empresa (el que tenía sigue valiendo). */
+  @Put("orgs/:id/referral-code")
+  setCode(@Param("id") id: string, @Body(new ZodValidationPipe(platformSetReferralCodeSchema)) body: PlatformSetReferralCodeInput, @Req() req: Request): Promise<PlatformReferralDto> {
+    return this.referrals.operatorSetCode(id, body.code, this.actor(req));
+  }
+
+  /** Retirar un código de una empresa (deja de valer) o devolvérselo. */
+  @Put("orgs/:id/referral-codes/:code")
+  retireCode(
+    @Param("id") id: string,
+    @Param("code") code: string,
+    @Body(new ZodValidationPipe(platformRetireReferralCodeSchema)) body: PlatformRetireReferralCodeInput,
+    @Req() req: Request,
+  ): Promise<PlatformReferralDto> {
+    return this.referrals.operatorRetireCode(id, code, body.retired, this.actor(req));
   }
 
   /** «Ajustar saldo». */

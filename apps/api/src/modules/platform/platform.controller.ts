@@ -20,6 +20,7 @@ import {
   updatePlatformOrgSchema,
   grantAiPackSchema,
   updatePlatformFeedbackSchema,
+  platformEmailsQuerySchema,
   platformPaymentsQuerySchema,
   feedbackKinds,
   feedbackStatuses,
@@ -37,6 +38,8 @@ import {
   type PlatformOrg,
   type PlatformOrgDetail,
   type PlatformOverview,
+  type PlatformEmailsDto,
+  type PlatformEmailsQuery,
   type PlatformPaymentsDto,
   type PlatformPaymentsQuery,
   type PlatformTrialsDto,
@@ -208,6 +211,13 @@ export class PlatformController {
   @UseGuards(PlatformAdminGuard)
   trials(): Promise<PlatformTrialsDto> {
     return this.platform.trials();
+  }
+
+  /** La pestaña «Correos»: los avisos por correo que salieron (o no) a las empresas. */
+  @Get("emails")
+  @UseGuards(PlatformAdminGuard)
+  emails(@Query(new ZodValidationPipe(platformEmailsQuerySchema)) query: PlatformEmailsQuery): Promise<PlatformEmailsDto> {
+    return this.platform.emails(query);
   }
 
   @Post("orgs/:id/billing/cancel")

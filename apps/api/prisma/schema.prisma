@@ -153,7 +153,8 @@ model Organization {
   // Prueba de Pro al darse de alta en la nube (ver TRIAL_DAYS en @crm/shared).
   trialEndsAt   DateTime?
   platformNotes String?
-  // El código de su enlace para recomendar Driony (se crea la primera vez que hace falta).
+  // El código de su enlace para recomendar Driony (se crea la primera vez que
+  // hace falta). Es el de AHORA: los anteriores siguen en `referral_codes`.
   referralCode  String?   @unique
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -231,6 +232,7 @@ model Organization {
   billingCredits       BillingCredit[]
   // Referidos: las empresas que trajo y quién la trajo a ella.
   referralsMade        Referral[]       @relation("ReferralsMade")
+  referralCodes        ReferralCode[]
   referredBy           Referral?        @relation("ReferredBy")
   referralInvites      ReferralInvite[]
   supportThreads       SupportThread[]
@@ -2814,6 +2816,8 @@ model BillingEvent {
 
   @@unique([orgId, dedupeKey])
   @@index([orgId, createdAt])
+  // Consola › Correos lista los avisos de todas las empresas, del más nuevo al más viejo.
+  @@index([kind, createdAt])
   @@map("billing_events")
 }
 
@@ -2856,6 +2860,31 @@ model ReferralSettings {
 /// Quién recomendó a quién: una fila por empresa referida, como mucho. Une dos
 /// empresas, así que es de la plataforma (sin RLS), como marketing_conversions:
 /// solo la leen el servicio de referidos y el cobro, que acotan a mano.
+// Todos los códigos de referido que ha tenido una empresa: el de ahora (que
+// está también en `organizations.referralCode`) y los anteriores. Los
+// anteriores siguen valiendo: un enlace o un video viejo no deja de contar. La
+// clave es el propio código, así que uno no puede ser de dos empresas ni
+// volver a repartirse. Tabla de la plataforma, sin aislamiento por empresa:
+// quien llega con un código aún no es de ninguna.
+// El operador puede retirar uno (uno ofensivo, o que suplanta a otro): deja de
+// llevar a nadie y nadie puede elegirlo, pero la fila se queda para que no se
+// vuelva a repartir y para poder devolverlo.
+model ReferralCode {
+  code      String   @id
+  ownerId   String
+  /// Lo eligió alguien: la empresa o el operador (false: se lo dio Driony al azar).
+  custom    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  /// Retirado por el operador desde la consola, y quién lo hizo.
+  retiredAt DateTime?
+  retiredBy String?
+
+  owner Organization @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@map("referral_codes")
+}
+
 model Referral {
   id            String    @id @default(cuid())
   referrerOrgId String

@@ -25,6 +25,8 @@ import {
   type PlatformOrgDetail,
   type PlatformOverview,
   type PlatformPaymentsDto,
+  type PlatformEmailsDto,
+  type PlatformEmailsQuery,
   type PlatformTrialsDto,
   type PlatformPaymentsQuery,
   type UpdatePlatformOrgInput,
@@ -530,6 +532,12 @@ export class PlatformService {
   async trials(): Promise<PlatformTrialsDto> {
     if (!this.billing) throw new NotFoundException("Las pruebas solo existen en la nube");
     return this.billing.operatorTrials();
+  }
+
+  /** Consola › Correos: los avisos por correo del cobro (prueba, pagos, plan y referidos) y cómo salió cada uno. */
+  async emails(query: PlatformEmailsQuery): Promise<PlatformEmailsDto> {
+    if (!this.billing) throw new NotFoundException("Los avisos por correo solo existen en la nube");
+    return this.billing.operatorEmails(query);
   }
 
   /** Cancelar la renovación de una empresa que paga en línea (sigue hasta lo pagado). */

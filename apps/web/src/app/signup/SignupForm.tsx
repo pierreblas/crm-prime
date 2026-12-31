@@ -22,6 +22,7 @@ import { PasswordStrength } from "@/components/PasswordStrength";
 import { NavIcon } from "@/components/NavIcons";
 import { AGENT_GOAL_INFO, AGENT_TONE_INFO, BUSINESS_TYPES, type SetupDraft } from "@crm/shared";
 import { checkSlug, registerOrg, requestSignupCode, type Campo } from "./actions";
+import { ReferralCodeBox } from "@/features/marketing/ReferralCodeBox";
 import { newEventId, trackMeta } from "@/lib/meta-pixel";
 import { paisProbable } from "@/lib/country-guess";
 import { DRIONY_COMMUNITY_URL } from "@/lib/community";
@@ -360,6 +361,9 @@ export function SignupForm({
       <style>{css}</style>
 
       <Progreso paso={paso} pideCodigo={pideCodigo} />
+
+      {/* Quién lo recomienda, o dónde escribir el código que oyó en un video. Hasta crear la cuenta. */}
+      {paso !== "listo" && <ReferralCodeBox />}
 
       {setup && paso === "empresa" && (
         <p style={notaAgente} data-signup-setup>

@@ -12,7 +12,8 @@ export const TRIAL_EMAIL_LABEL: Record<TrialEmailKind, string> = {
   trial_ended: "3 días después",
 };
 
-const STAGE_LABEL: Record<TrialEmailStage, string> = {
+/** La versión de un correo de la prueba, según lo que la empresa llegó a usar. */
+export const TRIAL_STAGE_LABEL: Record<TrialEmailStage, string> = {
   used: "con sus resultados",
   no_chats: "versión «sin chats»",
   no_channel: "versión «sin canal»",
@@ -53,7 +54,7 @@ export interface TrialEmailCell {
 export function trialEmailCell(r: PlatformTrialRow, kind: TrialEmailKind, now: Date = new Date()): TrialEmailCell {
   const mail = r.emails.find((e) => e.kind === kind);
   if (mail) {
-    const version = mail.stage ? STAGE_LABEL[mail.stage] : "";
+    const version = mail.stage ? TRIAL_STAGE_LABEL[mail.stage] : "";
     // Avisos anteriores a que se apuntara la entrega: consta que se registró, no a cuántos llegó.
     if (mail.sent === null) return { tone: "none", label: `Registrado · ${dateTime(mail.at)}`, detail: "sin detalle de la entrega" };
     if (mail.sent === 0) return { tone: "fail", label: `No salió · ${dateTime(mail.at)}`, detail: mail.error ?? "sin motivo apuntado" };

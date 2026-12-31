@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException, Optional } from "@nestjs/common";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import {
   AI_PACK_MONTHS,
   BILLING_CARD_NOTICE_DAYS,
@@ -7,6 +7,7 @@ import {
   BILLING_LINK_REMINDER_DAYS,
   PLANS,
   PLATFORM_PAYMENTS_LIMIT,
+  PLATFORM_EMAIL_GROUPS,
   PLATFORM_TRIALS_DAYS,
   PLATFORM_TRIALS_LIMIT,
   TRIAL_EMAIL_KINDS,
@@ -37,6 +38,10 @@ import {
   type PlanKey,
   type PlatformPaymentsDto,
   type PlatformTrialEmail,
+  type PlatformEmailGroup,
+  type PlatformEmailRow,
+  type PlatformEmailsDto,
+  type PlatformEmailsQuery,
   type PlatformTrialRow,
   type PlatformTrialsDto,
   type StartCheckoutInput,
@@ -1065,6 +1070,89 @@ export class BillingService {
     });
   }
 
+  /**
+   * Consola › Correos: los avisos que el cobro mandó por correo a los
+   * administradores de las empresas en los últimos `days` días (la prueba, los
+   * pagos, el plan y los referidos), del más nuevo al más viejo: a cuántos iba
+   * cada uno, a cuántos salió y, si falló, por qué. Las cifras son del periodo
+   * y de la búsqueda, sin los filtros de estado y de familia. De página en
+   * página: `nextCursor` es desde dónde sigue.
+   */
+  async operatorEmails(query: PlatformEmailsQuery, now: Date = new Date()): Promise<PlatformEmailsDto> {
+    const cursor = readEmailCursor(query.cursor);
+    // Las fechas van como texto y se leen como «sin zona»: así están guardadas (en UTC), tenga la zona que tenga la sesión.
+    const from = new Date(now.getTime() - query.days * DAY_MS).toISOString();
+    const like = query.q ? `%${query.q.replace(/[\\%_]/g, "\\$&")}%` : null;
+    // Los números de la entrega se sacan con CASE: un aviso viejo no los trae, y uno raro no rompe la lista.
+    const source = Prisma.sql`
+      SELECT e.id, e."createdAt" AS sent_at, e.details, o.id AS org_id, o.name AS org_name, o.slug AS org_slug,
+             e.details->>'kind' AS notice,
+             CASE WHEN jsonb_typeof(e.details->'sent') = 'number' THEN (e.details->>'sent')::numeric END AS sent_n,
+             CASE WHEN jsonb_typeof(e.details->'failed') = 'number' THEN (e.details->>'failed')::numeric END AS failed_n
+      FROM billing_events e JOIN organizations o ON o.id = e."orgId"
+      WHERE e.kind = 'notice' AND e."createdAt" >= ${from}::timestamp
+      ${like ? Prisma.sql`AND (o.name ILIKE ${like} OR o.slug ILIKE ${like})` : Prisma.empty}`;
+    const whole = Prisma.sql`sent_n > 0 AND coalesce(failed_n, 0) = 0`;
+    const broken = Prisma.sql`sent_n IS NOT NULL AND (sent_n = 0 OR failed_n > 0)`;
+    const inGroup = (g: PlatformEmailGroup) => Prisma.sql`notice IN (${Prisma.join([...PLATFORM_EMAIL_GROUPS[g]])})`;
+    const where = [Prisma.sql`TRUE`];
+    if (query.status === "sent") where.push(whole);
+    if (query.status === "failed") where.push(broken);
+    if (query.group !== "all") where.push(inGroup(query.group));
+    if (cursor) where.push(Prisma.sql`(sent_at, id) < (${cursor.at}::timestamp, ${cursor.id})`);
+
+    return runUnscoped("consola de plataforma: correos", async () => {
+      const [[totals], found] = await Promise.all([
+        this.prisma.$queryRaw<Array<{ total: number; sent: number; failed: number; unknown: number; trial: number; billing: number; referral: number }>>(Prisma.sql`
+          WITH n AS (${source})
+          SELECT count(*)::int AS total,
+                 count(*) FILTER (WHERE ${whole})::int AS sent,
+                 count(*) FILTER (WHERE ${broken})::int AS failed,
+                 count(*) FILTER (WHERE sent_n IS NULL)::int AS unknown,
+                 count(*) FILTER (WHERE ${inGroup("trial")})::int AS trial,
+                 count(*) FILTER (WHERE ${inGroup("billing")})::int AS billing,
+                 count(*) FILTER (WHERE ${inGroup("referral")})::int AS referral
+          FROM n`),
+        this.prisma.$queryRaw<Array<{ id: string; sent_at: Date; details: unknown; org_id: string; org_name: string; org_slug: string }>>(Prisma.sql`
+          WITH n AS (${source})
+          SELECT id, sent_at, details, org_id, org_name, org_slug FROM n
+          WHERE ${Prisma.join(where, " AND ")}
+          ORDER BY sent_at DESC, id DESC
+          LIMIT ${query.limit + 1}`),
+      ]);
+      const page = found.slice(0, query.limit);
+      const rows: PlatformEmailRow[] = page.map((r) => {
+        const d = (r.details && typeof r.details === "object" ? r.details : {}) as Record<string, unknown>;
+        return {
+          id: r.id,
+          at: r.sent_at.toISOString(),
+          org: { id: r.org_id, name: r.org_name, slug: r.org_slug },
+          kind: typeof d.kind === "string" ? d.kind : "",
+          to: numberOrNull(d.to),
+          sent: numberOrNull(d.sent),
+          failed: numberOrNull(d.failed),
+          error: typeof d.error === "string" ? d.error : null,
+          stage: (TRIAL_EMAIL_STAGES as readonly unknown[]).includes(d.stage) ? (d.stage as TrialEmailStage) : null,
+        };
+      });
+      const last = page.at(-1);
+      return {
+        mailer: !!this.mailer?.enabled(),
+        sweep: env("BILLING_SWEEP") !== "off",
+        days: query.days,
+        totals: {
+          all: totals?.total ?? 0,
+          sent: totals?.sent ?? 0,
+          failed: totals?.failed ?? 0,
+          unknown: totals?.unknown ?? 0,
+          byGroup: { trial: totals?.trial ?? 0, billing: totals?.billing ?? 0, referral: totals?.referral ?? 0 },
+        },
+        rows,
+        nextCursor: found.length > query.limit && last ? `${last.sent_at.toISOString()}~${last.id}` : null,
+      };
+    });
+  }
+
   private async remindersFor(sub: Prisma.BillingSubscriptionGetPayload<object>, now: Date): Promise<number> {
     const hasCard = !!(await this.customer(sub.orgId))?.cardLast4;
     const plan = (sub.pendingPlan ?? sub.plan) as PlanKey;
@@ -1443,4 +1531,16 @@ export class BillingService {
       paidAt: p.paidAt?.toISOString() ?? null,
     };
   }
+}
+
+const numberOrNull = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+/** Desde dónde sigue Consola › Correos: «instante~id» del último aviso de la página anterior. */
+function readEmailCursor(raw: string | undefined): { at: string; id: string } | null {
+  if (!raw) return null;
+  const cut = raw.indexOf("~");
+  const at = raw.slice(0, cut);
+  const id = raw.slice(cut + 1);
+  if (cut < 0 || Number.isNaN(Date.parse(at)) || !/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new BadRequestException("cursor: no es de esta lista");
+  return { at: new Date(at).toISOString(), id };
 }

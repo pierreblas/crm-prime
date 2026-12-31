@@ -1430,3 +1430,194 @@ test("sin pasarela en el servidor, la consola sigue viendo los pagos que hubo y 
   assert.equal(r.available, false);
   assert.equal(r.rows.length, 1);
 });
+
+// ── Consola › Correos ───────────────────────────────────────
+
+const TODO = { days: 30, status: "all", group: "all", limit: 50 } as const;
+let nAviso = 0;
+/** Un aviso apuntado en la bitácora, hace `minutesAgo` minutos. `details: null` = sin nada apuntado. */
+const aviso = (orgId: string, kind: string, minutesAgo: number, details: Record<string, unknown> | null, now: Date) =>
+  base.billingEvent.create({
+    data: {
+      orgId,
+      kind: "notice",
+      dedupeKey: `notice:${kind}:prueba-${++nAviso}`,
+      ...(details === null ? {} : { details: { kind, ...details } }),
+      createdAt: new Date(now.getTime() - minutesAgo * 60_000),
+    },
+  });
+const OK1 = { to: 1, sent: 1, failed: 0 };
+
+test("consola › Correos: cada aviso con a cuántos iba, a cuántos salió y por qué falló, del más nuevo al más viejo", async () => {
+  const { svc } = setup();
+  const now = new Date();
+  await aviso(A, "trial_ending", 10, { ...OK1, stage: "used", fit: "starter" }, now);
+  await aviso(B, "charge_failed", 20, { to: 2, sent: 0, failed: 2, error: "Connection timeout" }, now);
+  await aviso(A, "paid", 30, { to: 3, sent: 2, failed: 1, error: "550 buzón lleno" }, now);
+  await aviso(B, "referral_first_paid", 40, { to: 0, sent: 0, failed: 0, error: "Este servidor no tiene correo del sistema." }, now);
+  await aviso(A, "trial_ended", 50, {}, now); // anterior a que se apuntara la entrega
+  // Lo que NO es un aviso por correo no entra: el resto de la bitácora del cobro.
+  await base.billingEvent.create({ data: { orgId: A, kind: "payment_created", details: { sent: 1 } } });
+
+  const d = await svc.operatorEmails(TODO, now);
+  assert.deepEqual(
+    d.rows.map((r) => [r.org.name, r.kind, r.to, r.sent, r.failed, r.error, r.stage]),
+    [
+      ["Acme", "trial_ending", 1, 1, 0, null, "used"],
+      ["Globex", "charge_failed", 2, 0, 2, "Connection timeout", null],
+      ["Acme", "paid", 3, 2, 1, "550 buzón lleno", null],
+      ["Globex", "referral_first_paid", 0, 0, 0, "Este servidor no tiene correo del sistema.", null],
+      ["Acme", "trial_ended", null, null, null, null, null],
+    ],
+  );
+  assert.deepEqual(d.rows[0]!.org, { id: A, name: "Acme", slug: "acme-b" });
+  assert.equal(d.rows[0]!.at, new Date(now.getTime() - 10 * 60_000).toISOString());
+  assert.deepEqual(d.totals, { all: 5, sent: 1, failed: 3, unknown: 1, byGroup: { trial: 2, billing: 2, referral: 1 } }, "el que salió a medias cuenta como fallo");
+  assert.deepEqual([d.days, d.nextCursor, d.mailer, d.sweep], [30, null, false, true]);
+});
+
+test("consola › Correos: los filtros de estado y de familia acotan la lista, no las cifras", async () => {
+  const { svc } = setup();
+  const now = new Date();
+  await aviso(A, "trial_ending", 10, OK1, now);
+  await aviso(B, "charge_failed", 20, { to: 1, sent: 0, failed: 1, error: "x" }, now);
+  await aviso(A, "paid", 30, { to: 3, sent: 2, failed: 1 }, now);
+  await aviso(B, "trial_last_day", 40, {}, now);
+  const kinds = async (q: Record<string, unknown>) => (await svc.operatorEmails({ ...TODO, ...q } as any, now)).rows.map((r) => r.kind);
+  assert.deepEqual(await kinds({ status: "sent" }), ["trial_ending"], "solo los que salieron a todos");
+  assert.deepEqual(await kinds({ status: "failed" }), ["charge_failed", "paid"], "los que no salieron y los que salieron a medias");
+  assert.deepEqual(await kinds({ group: "trial" }), ["trial_ending", "trial_last_day"]);
+  assert.deepEqual(await kinds({ group: "billing" }), ["charge_failed", "paid"]);
+  assert.deepEqual(await kinds({ group: "referral" }), []);
+  assert.deepEqual(await kinds({ group: "billing", status: "sent" }), []);
+  const filtrado = await svc.operatorEmails({ ...TODO, status: "failed", group: "billing" }, now);
+  assert.deepEqual(filtrado.totals, { all: 4, sent: 1, failed: 2, unknown: 1, byGroup: { trial: 2, billing: 2, referral: 0 } }, "las cifras siguen siendo las del periodo");
+});
+
+test("consola › Correos: el periodo, y buscar por nombre o subdominio de la empresa", async () => {
+  const { svc } = setup();
+  const now = new Date();
+  const HORA = 60;
+  await aviso(A, "paid", 7 * 24 * HORA - 60, OK1, now); // hace 7 días menos una hora
+  await aviso(A, "canceled", 7 * 24 * HORA + 60, OK1, now); // hace 7 días y una hora
+  await aviso(B, "downgraded", 40 * 24 * HORA, OK1, now);
+  await aviso(B, "pay_due", 100 * 24 * HORA, OK1, now);
+  const kinds = async (q: Record<string, unknown>) => (await svc.operatorEmails({ ...TODO, ...q } as any, now)).rows.map((r) => r.kind);
+  assert.deepEqual(await kinds({ days: 7 }), ["paid"]);
+  assert.deepEqual(await kinds({ days: 30 }), ["paid", "canceled"]);
+  assert.deepEqual(await kinds({ days: 90 }), ["paid", "canceled", "downgraded"]);
+  // Buscar: nombre o subdominio, sin distinguir mayúsculas; las cifras son de lo buscado.
+  assert.deepEqual(await kinds({ days: 90, q: "ACME" }), ["paid", "canceled"]);
+  assert.deepEqual(await kinds({ days: 90, q: "globex-b" }), ["downgraded"]);
+  assert.equal((await svc.operatorEmails({ ...TODO, days: 90, q: "glob" }, now)).totals.all, 1);
+  // Los comodines escritos se buscan tal cual: no traen todo.
+  for (const q of ["%", "_", "a%e", "\\"]) assert.deepEqual(await kinds({ days: 90, q }), [], `«${q}»`);
+  assert.deepEqual(await kinds({ days: 90, q: "no-existe" }), []);
+});
+
+test("consola › Correos: de página en página, sin repetir ni saltarse ninguno aunque varios tengan la misma hora", async () => {
+  const { svc } = setup();
+  const now = new Date();
+  for (let i = 0; i < 7; i++) await aviso(i % 2 ? A : B, "paid", i < 4 ? 15 : 15 + i, OK1, now); // cuatro con la misma hora exacta
+  const todos = (await svc.operatorEmails(TODO, now)).rows.map((r) => r.id);
+  assert.equal(todos.length, 7);
+  const vistos: string[] = [];
+  let cursor: string | undefined;
+  let paginas = 0;
+  do {
+    const p = await svc.operatorEmails({ ...TODO, limit: 3, cursor }, now);
+    vistos.push(...p.rows.map((r) => r.id));
+    assert.equal(p.totals.all, 7, "las cifras no dependen de la página");
+    cursor = p.nextCursor ?? undefined;
+    paginas++;
+  } while (cursor && paginas < 10);
+  assert.equal(paginas, 3);
+  assert.deepEqual(vistos, todos, "el mismo orden y los mismos avisos que de una vez");
+  // Con lo justo para una página no se ofrece otra.
+  assert.equal((await svc.operatorEmails({ ...TODO, limit: 7 }, now)).nextCursor, null);
+  // Un cursor que no es de esta lista se rechaza: no vuelve a la primera página en silencio.
+  for (const malo of ["x", "2026-12-31~", "~abc", "no-es-fecha~abc", "2026-12-31T00:00:00.000Z~a b"]) {
+    await assert.rejects(svc.operatorEmails({ ...TODO, cursor: malo }, now), (e: any) => e.getStatus?.() === 400, `«${malo}»`);
+  }
+});
+
+test("consola › Correos: un aviso con datos raros o sin datos no rompe la lista", async () => {
+  const { svc } = setup();
+  const now = new Date();
+  await aviso(A, "paid", 10, null, now);
+  await aviso(A, "paid", 20, { to: "3", sent: "3", failed: "cero", error: 42, stage: "inventada" }, now);
+  await base.billingEvent.create({ data: { orgId: B, kind: "notice", dedupeKey: "notice:raro", details: ["no", "es", "un", "objeto"], createdAt: new Date(now.getTime() - 30 * 60_000) } });
+  const d = await svc.operatorEmails(TODO, now);
+  assert.deepEqual(
+    d.rows.map((r) => [r.kind, r.to, r.sent, r.failed, r.error, r.stage]),
+    [
+      ["", null, null, null, null, null],
+      ["paid", null, null, null, null, null],
+      ["", null, null, null, null, null],
+    ],
+  );
+  assert.deepEqual(d.totals, { all: 3, sent: 0, failed: 0, unknown: 3, byGroup: { trial: 0, billing: 1, referral: 0 } });
+  assert.deepEqual((await svc.operatorEmails({ ...TODO, status: "failed" }, now)).rows, []);
+});
+
+test("consola › Correos: el periodo y las páginas no dependen de la zona horaria del servidor de la base", async () => {
+  const { PrismaClient } = await import("@prisma/client");
+  const { tenantScopeExtension } = await import("../src/infra/tenant/tenant-scope");
+  const lima = new PrismaClient({ datasources: { db: { url: `${DB}${DB.includes("?") ? "&" : "?"}options=-c%20timezone%3DAmerica%2FLima` } } });
+  try {
+    assert.equal((await lima.$queryRaw<Array<{ tz: string }>>`SELECT current_setting('TimeZone') AS tz`)[0]!.tz, "America/Lima");
+    const svc = new BillingService(lima.$extends(tenantScopeExtension) as any, tenant, null);
+    const now = new Date();
+    await aviso(A, "paid", 7 * 24 * 60 - 60, OK1, now);
+    await aviso(A, "canceled", 7 * 24 * 60 + 60, OK1, now);
+    await aviso(B, "downgraded", 5, OK1, now);
+    const d = await svc.operatorEmails({ ...TODO, days: 7 }, now);
+    assert.deepEqual(d.rows.map((r) => r.kind), ["downgraded", "paid"], "ni entra el de hace 7 días y una hora ni se cae el de hace 7 días menos una hora");
+    assert.equal(d.rows[0]!.at, new Date(now.getTime() - 5 * 60_000).toISOString(), "la hora sale la que se guardó");
+    const p1 = await svc.operatorEmails({ ...TODO, days: 7, limit: 1 }, now);
+    const p2 = await svc.operatorEmails({ ...TODO, days: 7, limit: 1, cursor: p1.nextCursor! }, now);
+    assert.deepEqual([p1.rows[0]!.kind, p2.rows[0]!.kind, p2.nextCursor], ["downgraded", "paid", null]);
+  } finally {
+    await lima.$disconnect();
+  }
+});
+
+test("consola › Correos: lo que manda el barrido de verdad aparece con su resultado, salga o falle", async () => {
+  const { SystemMailer } = await import("../src/modules/auth/system-mailer");
+  const now = new Date();
+  await base.organization.update({ where: { id: A }, data: { trialEndsAt: new Date(now.getTime() + 2.5 * DAY) } });
+  const broken = new BillingService(prisma, tenant, null, new SystemMailer({ sendMail: async () => Promise.reject(new Error("SMTP caído")) }));
+  await new BillingRenewalsService(prisma, broken).sweep(now);
+  let d = await broken.operatorEmails(TODO);
+  assert.deepEqual(d.rows.map((r) => [r.org.id, r.kind, r.to, r.sent, r.failed, r.error, r.stage]), [[A, "trial_ending", 1, 0, 1, "SMTP caído", "no_channel"]]);
+  assert.deepEqual([d.mailer, d.totals.failed, d.totals.sent], [true, 1, 0]);
+
+  await base.$executeRawUnsafe("DELETE FROM billing_events");
+  const box = mailbox();
+  const ok = new BillingService(prisma, tenant, null, new SystemMailer(box.transport));
+  await new BillingRenewalsService(prisma, ok).sweep(now);
+  d = await ok.operatorEmails(TODO);
+  assert.deepEqual(d.rows.map((r) => [r.kind, r.to, r.sent, r.failed, r.error]), [["trial_ending", 1, 1, 0, null]]);
+  assert.deepEqual([d.totals.sent, d.totals.failed, d.totals.byGroup.trial], [1, 0, 1]);
+  assert.equal(box.sent.length, 1);
+});
+
+test("consola › Correos: todo aviso que el cobro sabe mandar está en una familia, y lo que llega en la dirección se valida", async () => {
+  const { BILLING_NOTICE_KINDS } = await import("../src/modules/billing/billing-emails");
+  const { PLATFORM_EMAIL_GROUPS, platformEmailGroupOf, platformEmailsQuerySchema, platformEmailStatus } = await import("@crm/shared");
+  for (const k of BILLING_NOTICE_KINDS) assert.ok(platformEmailGroupOf(k), `«${k}» no está en ninguna familia de Consola › Correos`);
+  const enFamilias = Object.values(PLATFORM_EMAIL_GROUPS).flat();
+  assert.equal(new Set(enFamilias).size, enFamilias.length, "ninguno en dos familias");
+  assert.deepEqual([...enFamilias].sort(), [...BILLING_NOTICE_KINDS].sort(), "y ninguna familia nombra un aviso que no existe");
+  assert.equal(platformEmailGroupOf("inventado"), null);
+
+  assert.deepEqual(platformEmailsQuerySchema.parse({}), { days: 30, status: "all", group: "all", limit: 50 });
+  assert.deepEqual(platformEmailsQuerySchema.parse({ days: "7", status: "failed", group: "trial", q: "  acme ", limit: "20", cursor: "c" }), { days: 7, status: "failed", group: "trial", q: "acme", limit: 20, cursor: "c" });
+  for (const malo of [{ days: 5 }, { days: "abc" }, { status: "raro" }, { group: "otra" }, { limit: 0 }, { limit: 201 }, { q: "x".repeat(81) }]) {
+    assert.equal(platformEmailsQuerySchema.safeParse(malo).success, false, JSON.stringify(malo));
+  }
+  assert.deepEqual(
+    [{ sent: null, failed: null }, { sent: 0, failed: 0 }, { sent: 0, failed: 2 }, { sent: 2, failed: 1 }, { sent: 2, failed: 0 }, { sent: 1, failed: null }].map(platformEmailStatus),
+    ["unknown", "failed", "failed", "partial", "sent", "sent"],
+  );
+});

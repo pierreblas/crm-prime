@@ -8,6 +8,7 @@ import { ResetLinkBox } from "@/components/ResetLinkBox";
 import { confirmDialog } from "@/lib/confirm";
 import { toast } from "@/lib/toast";
 import { ThreadList } from "./SupportPanel";
+import { OrgReferralCodes } from "./OrgReferralCodes";
 import {
   adjustPlatformCredit,
   cancelPlatformBilling,
@@ -685,7 +686,8 @@ const CREDIT_KIND: Record<string, string> = {
 };
 
 /**
- * Referidos de la empresa: su enlace, quién la recomendó (se puede poner o
+ * Referidos de la empresa: su enlace, sus códigos (el operador puede ponerle
+ * otro, retirar uno o devolverlo), quién la recomendó (se puede poner o
  * quitar a mano, para ventas cerradas por fuera), a cuántas recomendó, su saldo
  * con sus movimientos y «Ajustar saldo». Lo que se cambia aquí queda en el diario.
  */
@@ -753,6 +755,8 @@ function ReferralSection({ orgId }: { orgId: string }) {
         </span>{" "}
         · Saldo: <strong data-org-credit>{money(d.balanceCents)}</strong>
       </p>
+
+      <OrgReferralCodes orgId={orgId} detail={d} onDone={done} />
 
       <p style={{ margin: "0 0 10px", fontSize: 13 }}>
         {d.referredBy ? (

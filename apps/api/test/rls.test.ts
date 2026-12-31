@@ -3926,6 +3926,7 @@ test("referidos: «Invitar» funciona con el rol restringido: aparta con el cand
       await prisma.platformAuditLog.deleteMany({ where: { action: "referral_settings_changed" } });
       await prisma.referralSettings.deleteMany({});
       await prisma.user.deleteMany({ where: { id: { in: ["inv_admin_o_a", "inv_admin_o_b"] } } });
+      await prisma.referralCode.deleteMany({});
       await prisma.organization.updateMany({ where: { id: { in: ["o_a", "o_b"] } }, data: { referralCode: null } });
     });
   }
@@ -4038,7 +4039,98 @@ test("referidos: con el rol restringido funcionan el pago con saldo, el premio a
       await prisma.platformAuditLog.deleteMany({ where: { action: { in: ["credit_adjusted", "referral_settings_changed"] } } });
       await prisma.referralSettings.deleteMany({});
       await prisma.user.deleteMany({ where: { id: { in: ["ref_admin_o_a", "ref_admin_o_b"] } } });
+      await prisma.referralCode.deleteMany({});
       await prisma.organization.updateMany({ where: { id: { in: ["o_a", "o_b"] } }, data: { plan: "free", planExpiresAt: null, referralCode: null } });
     });
+  }
+});
+
+test("referidos: elegir, poner, retirar y devolver códigos funciona con el rol restringido, sin decirle a una empresa de quién es un código", async () => {
+  const { ReferralsService } = await import("../src/modules/referrals/referrals.service");
+  const tenant = { orgId: () => ctx.currentOrgId()! } as any;
+  const referrals = new ReferralsService(prisma, tenant, { enabled: () => true, currency: () => "USD" } as any);
+  const OP = "op@driony.test";
+  try {
+    await referrals.updateSettings({ enabled: true, welcomeCents: 500, rewardCentsPerMonth: 500 }, OP);
+    // La empresa crea su código al azar (dos peticiones a la vez dejan uno solo) y elige el suyo: con el candado de su fila, bajo RLS.
+    const [x, y] = await Promise.all([ctx.runInOrg("o_a", () => referrals.ensureCode("o_a")), ctx.runInOrg("o_a", () => referrals.ensureCode("o_a"))]);
+    assert.equal(x, y);
+    const a = await ctx.runInOrg("o_a", () => referrals.setCode("acme 2027"));
+    assert.deepEqual([a.code, a.codeIsCustom, a.oldCodes, a.retiredCodes], ["ACME2027", true, [x], []]);
+    // Otra empresa no puede tomarlo, y el motivo no dice de quién es.
+    await assert.rejects(ctx.runInOrg("o_b", () => referrals.setCode("acme2027")), (e: any) => e.getStatus?.() === 409 && !/Acme/i.test(e.message));
+    assert.deepEqual(await ctx.runInOrg("o_b", () => referrals.checkCode("acme2027")), { code: "ACME2027", available: false, problem: "Ese código ya lo usa otra empresa. Prueba con otro." });
+    // Quien llega sin sesión lo resuelve (es lo que hace el registro), y también desde el contexto de otra empresa.
+    assert.equal((await referrals.lookup("acme2027"))?.orgId, "o_a");
+    assert.equal((await ctx.runInOrg("o_b", () => referrals.lookup(x)))?.orgId, "o_a", "el anterior sigue llevando a ella");
+
+    // El operador: pone uno reservado, no puede dar el de otra, retira y devuelve.
+    assert.equal((await referrals.operatorSetCode("o_b", "driony10", OP)).code, "DRIONY10");
+    await assert.rejects(referrals.operatorSetCode("o_b", "acme2027", OP), (e: any) => e.getStatus?.() === 409 && /es de «Acme»/.test(e.message));
+    const ficha = await referrals.operatorRetireCode("o_a", "ACME2027", true, OP);
+    assert.equal(ficha.code, x, "vuelve a su código al azar");
+    assert.deepEqual(ficha.codes.map((c) => [c.code, c.current, !!c.retiredAt]), [[x, true, false], ["ACME2027", false, true]]);
+    assert.equal(await referrals.lookup("ACME2027"), null);
+    assert.deepEqual((await ctx.runInOrg("o_a", () => referrals.state())).retiredCodes, ["ACME2027"]);
+    await assert.rejects(ctx.runInOrg("o_a", () => referrals.setCode("acme2027")), (e: any) => e.getStatus?.() === 409 && /Driony retiró/.test(e.message));
+    assert.equal((await referrals.operatorRetireCode("o_a", "ACME2027", false, OP)).codes.find((c) => c.code === "ACME2027")!.retiredAt, null);
+    assert.equal((await referrals.lookup("ACME2027"))?.orgId, "o_a");
+
+    const diario: any[] = await ctx.runUnscoped("prueba: diario de códigos", () => prisma.platformAuditLog.findMany({ where: { action: { startsWith: "referral_code_" } }, orderBy: { createdAt: "asc" } }));
+    assert.deepEqual(diario.map((d) => [d.action, d.orgId, d.actorEmail]), [
+      ["referral_code_set", "o_b", OP],
+      ["referral_code_retired", "o_a", OP],
+      ["referral_code_restored", "o_a", OP],
+    ]);
+  } finally {
+    await ctx.runUnscoped("prueba: limpiar", async () => {
+      await prisma.platformAuditLog.deleteMany({ where: { OR: [{ action: { startsWith: "referral_code_" } }, { action: "referral_settings_changed" }] } });
+      await prisma.referralSettings.deleteMany({});
+      await prisma.referralCode.deleteMany({});
+      await prisma.organization.updateMany({ where: { id: { in: ["o_a", "o_b"] } }, data: { referralCode: null } });
+    });
+  }
+});
+
+test("consola › Correos funciona con el rol restringido: trae los avisos de todas las empresas, y una empresa por su cuenta solo ve los suyos", async () => {
+  const { BillingService } = await import("../src/modules/billing/billing.service");
+  const tenant = { orgId: () => ctx.currentOrgId()! } as any;
+  const svc = new BillingService(prisma, tenant, null);
+  const key = `rls-${Date.now().toString(36)}`;
+  const TODO = { days: 7, status: "all", group: "all", limit: 200 } as const;
+  try {
+    for (const [org, kind, details] of [
+      ["o_a", "trial_ending", { to: 1, sent: 1, failed: 0, stage: "used" }],
+      ["o_b", "charge_failed", { to: 1, sent: 0, failed: 1, error: "SMTP caído" }],
+      ["o_a", "paid", { to: 2, sent: 1, failed: 1, error: "550" }],
+    ] as const) {
+      await ctx.runInOrg(org, () => prisma.billingEvent.create({ data: { orgId: org, kind: "notice", dedupeKey: `notice:${kind}:${key}`, details: { kind, ...details, key } } }));
+    }
+    const mine = (rows: any[]) => rows.filter((r) => r.org.id === "o_a" || r.org.id === "o_b");
+    const d = await svc.operatorEmails(TODO);
+    assert.deepEqual(
+      mine(d.rows).map((r) => [r.org.name, r.kind, r.sent, r.failed]).sort(),
+      [
+        ["Acme", "paid", 1, 1],
+        ["Acme", "trial_ending", 1, 0],
+        ["Globex", "charge_failed", 0, 1],
+      ],
+      "la consola cruza empresas a propósito",
+    );
+    assert.ok(d.totals.all >= 3 && d.totals.failed >= 2 && d.totals.sent >= 1);
+    // Los filtros y la búsqueda, con consultas a mano bajo RLS.
+    assert.deepEqual(mine((await svc.operatorEmails({ ...TODO, status: "failed" })).rows).map((r) => r.kind).sort(), ["charge_failed", "paid"]);
+    assert.deepEqual((await svc.operatorEmails({ ...TODO, q: "globex", group: "billing" })).rows.map((r) => [r.org.id, r.kind]), [["o_b", "charge_failed"]]);
+    // De página en página.
+    const p1 = await svc.operatorEmails({ ...TODO, q: "acme", limit: 1 });
+    const p2 = await svc.operatorEmails({ ...TODO, q: "acme", limit: 1, cursor: p1.nextCursor! });
+    assert.deepEqual([p1.rows.length, p2.rows.length, new Set([p1.rows[0]!.id, p2.rows[0]!.id]).size, p2.nextCursor], [1, 1, 2, null]);
+    // Y una empresa, por su cuenta, solo ve su bitácora: lo protege la base, no el código.
+    await ctx.runInOrg("o_b", async () => {
+      const filas: any[] = await prisma.$queryRawUnsafe(`SELECT DISTINCT "orgId" FROM billing_events WHERE details->>'key' = '${key}'`);
+      assert.deepEqual(filas.map((f) => f.orgId), ["o_b"]);
+    });
+  } finally {
+    await ctx.runUnscoped("prueba: limpiar", () => prisma.billingEvent.deleteMany({ where: { dedupeKey: { endsWith: `:${key}` } } }));
   }
 });

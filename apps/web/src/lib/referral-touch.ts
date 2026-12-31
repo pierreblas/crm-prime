@@ -10,12 +10,22 @@ export const REF_COOKIE = "drn_ref";
 export const REF_COOKIE_DAYS = 30;
 /** Igual que REFERRAL_PARAM de @crm/shared. */
 export const REF_PARAM = "ref";
-/** La forma de un código: 6 a 8 letras y números de REFERRAL_CODE_ALPHABET (sin 0, O, 1, I ni L). */
-const CODE_SHAPE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6,8}$/;
+/**
+ * La forma de un código: de 4 a 20 letras o números (REFERRAL_CODE_MIN y
+ * REFERRAL_CODE_MAX). Caben los que da Driony al azar y los que elige cada
+ * empresa («PIERRE»).
+ */
+const CODE_SHAPE = /^[A-Z0-9]{4,20}$/;
 
+/** Igual que normalizeReferralCode de @crm/shared: sin tildes, espacios, guiones ni puntos, en mayúsculas. */
 function normalize(raw: string | null | undefined): string | null {
-  const code = raw?.trim().toUpperCase();
-  return code && CODE_SHAPE.test(code) ? code : null;
+  if (!raw || raw.length > 64) return null;
+  const code = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\s\-_.·]/g, "")
+    .toUpperCase();
+  return CODE_SHAPE.test(code) ? code : null;
 }
 
 /**

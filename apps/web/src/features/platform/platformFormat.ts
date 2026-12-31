@@ -272,6 +272,12 @@ export function describeAudit(e: PlatformAuditEntry): string {
       const cents = Number(d.cents ?? 0);
       return `${cents < 0 ? "Restó" : "Sumó"} ${formatCents(Math.abs(cents), "USD")} de saldo${d.note ? `: ${d.note}` : ""}`;
     }
+    case "referral_code_set":
+      return d.from ? `Cambió su código de referido de ${d.from} a ${d.to}` : `Le puso el código de referido ${d.to}`;
+    case "referral_code_retired":
+      return `Retiró su código de referido ${d.code}${d.now ? ` (ahora usa ${d.now})` : ""}`;
+    case "referral_code_restored":
+      return `Devolvió su código de referido ${d.code}`;
     case "referral_settings_changed": {
       const from = (d.from ?? {}) as Record<string, unknown>;
       const to = (d.to ?? {}) as Record<string, unknown>;

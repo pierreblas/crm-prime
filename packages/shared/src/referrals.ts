@@ -27,19 +27,113 @@ export const REFERRAL_COOKIE_DAYS = 30;
 /** El parámetro del enlace: `https://driony.com/?ref=K7M2QXA`. */
 export const REFERRAL_PARAM = "ref";
 
-/** Letras y números del código, sin los que se confunden al dictarlo (0 y O, 1, I y L). */
+/**
+ * Letras y números del código que Driony da al azar, sin los que se confunden
+ * al dictarlo (0 y O, 1, I y L). El que elige la empresa puede llevar cualquiera.
+ */
 export const REFERRAL_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const REFERRAL_CODE_LENGTH = 7;
-const CODE_SHAPE = new RegExp(`^[${REFERRAL_CODE_ALPHABET}]{6,8}$`);
+/**
+ * Un código elegido por la empresa («PIERRE», «LOLA10»): de 4 a 20 letras o
+ * números. Sirve para decirlo en un video: quien lo oye lo escribe al crear su
+ * cuenta. Los que da Driony (7, al azar) caben en la misma forma.
+ */
+export const REFERRAL_CODE_MIN = 4;
+export const REFERRAL_CODE_MAX = 20;
+const CODE_SHAPE = new RegExp(`^[A-Z0-9]{${REFERRAL_CODE_MIN},${REFERRAL_CODE_MAX}}$`);
+/**
+ * Cuántos códigos puede tener una empresa en total: el que se le dio y los que
+ * eligió. Los anteriores siguen valiendo siempre (un video viejo no deja de
+ * contar), así que sin tope una sola empresa podría quedarse con muchos nombres.
+ */
+export const REFERRAL_CODES_MAX = 5;
+
+/**
+ * Lo que alguien escribe o dicta, llevado a la forma de un código: en
+ * mayúsculas y sin tildes, espacios, guiones ni puntos. «josé-10» → «JOSE10».
+ */
+export function cleanReferralCode(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\s\-_.·]/g, "")
+    .toUpperCase();
+}
 
 /**
  * El código tal como se guarda, o null si lo que llegó no tiene forma de
- * código. Llega de una dirección que cualquiera puede escribir: nunca lanza.
+ * código. Llega de una dirección o de un campo que cualquiera puede escribir:
+ * nunca lanza.
  */
 export function normalizeReferralCode(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const code = raw.trim().toUpperCase();
+  if (typeof raw !== "string" || raw.length > 64) return null;
+  const code = cleanReferralCode(raw);
   return CODE_SHAPE.test(code) ? code : null;
+}
+
+/**
+ * Códigos que nadie puede elegir: parecerían oficiales de Driony o de las
+ * redes, o son de relleno. Los que empiezan por DRIONY, tampoco.
+ */
+const RESERVED_REFERRAL_CODES = new Set([
+  "ADMIN",
+  "ADMINISTRADOR",
+  "SOPORTE",
+  "SUPPORT",
+  "AYUDA",
+  "HELP",
+  "OFICIAL",
+  "OFFICIAL",
+  "META",
+  "WHATSAPP",
+  "FACEBOOK",
+  "INSTAGRAM",
+  "TIKTOK",
+  "MESSENGER",
+  "GRATIS",
+  "FREE",
+  "PRUEBA",
+  "TEST",
+  "NULL",
+  "UNDEFINED",
+  "CODIGO",
+  "CODE",
+]);
+
+/**
+ * Por qué no vale lo que la empresa quiere como código, en una frase para
+ * enseñársela, o null si vale. Recibe lo que escribió, tal cual. Que esté
+ * libre lo decide la base: esto solo mira la forma.
+ *
+ * `reserved: false` es para el operador de Driony, que sí puede dar uno de los
+ * reservados (uno «oficial» para una campaña propia): la forma se le exige igual.
+ */
+export function referralCodeProblem(raw: string, opts: { reserved?: boolean } = {}): string | null {
+  const code = cleanReferralCode(raw);
+  if (!code) return "Escribe el código que quieres usar.";
+  if (!/^[A-Z0-9]+$/.test(code)) return "Solo letras y números, sin símbolos.";
+  if (code.length < REFERRAL_CODE_MIN) return `Es muy corto: usa al menos ${REFERRAL_CODE_MIN} letras o números.`;
+  if (code.length > REFERRAL_CODE_MAX) return `Es muy largo: como mucho ${REFERRAL_CODE_MAX} letras o números.`;
+  if (opts.reserved !== false && isReservedReferralCode(code)) return "Ese código está reservado. Elige otro.";
+  return null;
+}
+
+/** ¿Es de los que una empresa no puede elegir por su cuenta? Recibe el código ya en su forma. */
+export function isReservedReferralCode(code: string): boolean {
+  return RESERVED_REFERRAL_CODES.has(code) || code.startsWith("DRIONY");
+}
+
+/** Lo que manda la empresa para elegir su código. La forma la decide `referralCodeProblem`. */
+export const setReferralCodeSchema = z.object({ code: z.string().max(64) });
+export type SetReferralCodeInput = z.infer<typeof setReferralCodeSchema>;
+
+/** Si un código se puede elegir, y si no, por qué. */
+export interface ReferralCodeCheckDto {
+  /** El código ya en su forma («JOSE10»). */
+  code: string;
+  available: boolean;
+  /** Por qué no, en una frase; null si se puede. */
+  problem: string | null;
 }
 
 export function newReferralCode(random: () => number = Math.random): string {
@@ -222,6 +316,14 @@ export interface ReferralStateDto {
   enabled: boolean;
   code: string | null;
   url: string | null;
+  /** El código de ahora lo eligió la empresa (false: es el que le dio Driony). */
+  codeIsCustom: boolean;
+  /** Sus códigos anteriores: siguen valiendo, y puede volver a cualquiera de ellos. */
+  oldCodes: string[];
+  /** Los que Driony le retiró: ya no valen y no puede volver a elegirlos. */
+  retiredCodes: string[];
+  /** Cuántos códigos nuevos puede elegir todavía (ver REFERRAL_CODES_MAX). */
+  codesLeft: number;
   currency: string;
   /** Lo que se ofrece hoy: la bienvenida de quien llegue con el enlace y lo que se gana por cada mes que pague. */
   welcomeOfferCents: number;
@@ -266,10 +368,35 @@ export interface CreditMovementDto {
   paymentId: string | null;
 }
 
+/** Un código de referido de una empresa, tal como lo ve el operador. */
+export interface PlatformReferralCodeDto {
+  code: string;
+  /** Es el de ahora: el que va en su enlace. */
+  current: boolean;
+  /** Lo eligió alguien (la empresa o el operador); false: se lo dio Driony al azar. */
+  custom: boolean;
+  createdAt: string;
+  /** Empresas que se registraron con él. */
+  signups: number;
+  /** Retirado por el operador: ya no lleva a nadie ni se puede elegir. */
+  retiredAt: string | null;
+  retiredBy: string | null;
+}
+
+/** Lo que manda el operador para poner el código de una empresa. La forma la decide `referralCodeProblem`. */
+export const platformSetReferralCodeSchema = z.object({ code: z.string().max(64) });
+export type PlatformSetReferralCodeInput = z.infer<typeof platformSetReferralCodeSchema>;
+
+/** Retirar (true) o devolver (false) un código de una empresa. */
+export const platformRetireReferralCodeSchema = z.object({ retired: z.boolean() });
+export type PlatformRetireReferralCodeInput = z.infer<typeof platformRetireReferralCodeSchema>;
+
 /** El bloque «Referidos» de la ficha de una empresa. */
 export interface PlatformReferralDto {
   code: string | null;
   url: string | null;
+  /** Todos los códigos que ha tenido, del más nuevo al más viejo: el de ahora, los anteriores y los retirados. */
+  codes: PlatformReferralCodeDto[];
   referredBy: { id: string; name: string; byOperator: boolean } | null;
   referredCount: number;
   /** Invitaciones por correo que ha mandado desde su panel. */
