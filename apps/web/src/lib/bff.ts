@@ -1778,6 +1778,20 @@ export async function fetchContactDirectory(
   return res.json();
 }
 
+/** Un tramo de la exportación de contactos (solo administradores). */
+export async function fetchContactExportPage(
+  params: { search?: string; after?: string | null },
+  signal?: AbortSignal,
+): Promise<import("@crm/shared").ContactExportPage> {
+  const sp = new URLSearchParams();
+  if (params.search) sp.set("search", params.search);
+  if (params.after) sp.set("after", params.after);
+  const qs = sp.toString();
+  const res = await bffFetch(`/api/bff/contacts/export${qs ? `?${qs}` : ""}`, { signal });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudieron leer los contactos"));
+  return res.json();
+}
+
 /** Ficha de un contacto (lo mismo que una fila del directorio). */
 export async function fetchContact(id: string): Promise<ContactListItem> {
   const res = await bffFetch(`/api/bff/contacts/${id}`);

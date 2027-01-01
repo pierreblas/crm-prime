@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  Logger,
   NotFoundException,
   Param,
   Patch,
@@ -15,6 +16,7 @@ import {
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import {
   CONTACT_EMAIL_KEY,
+  CONTACT_EXPORT_PAGE_SIZE,
   CONTACT_PAGE_SIZES,
   contactCurrency,
   countryFromPhone,
@@ -30,6 +32,7 @@ import {
   type ContactDeleteImpact,
   type ContactDirectoryPage,
   type ContactDto,
+  type ContactExportPage,
   type ContactListItem,
   type ContactTagsDto,
   type CreateContactInput,
@@ -80,6 +83,8 @@ type ContactRow = Prisma.ContactGetPayload<{ include: typeof LIST_INCLUDE }>;
 @Controller("contacts")
 @UseGuards(JwtAuthGuard)
 export class ContactsController {
+  private readonly logger = new Logger(ContactsController.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenant: TenantService,
@@ -140,6 +145,43 @@ export class ContactsController {
       total,
       page,
       pageSize,
+    };
+  }
+
+  /**
+   * Exportar: todos los contactos (o los que coinciden con la búsqueda) por
+   * tramos, con lo mismo que una fila del directorio. El archivo lo arma el
+   * navegador. Solo un administrador: es la cartera entera de la empresa.
+   * Va en todos los planes, también en Gratis: los datos son del cliente.
+   */
+  @Get("export")
+  @UseGuards(RolesGuard)
+  @Roles(Role.ADMIN)
+  async exportPage(
+    @CurrentUser() user: AccessTokenClaims,
+    @Query("search") search?: string,
+    @Query("after") afterParam?: string,
+  ): Promise<ContactExportPage> {
+    const after = afterParam?.slice(0, 64) || null;
+    const scope = await this.perms.contactWhere(user.sub);
+    const where: Prisma.ContactWhereInput = { AND: [search ? this.searchWhere(search) : {}, scope ?? {}] };
+    // Por id y no por número de página: si entra o se borra un contacto a
+    // mitad de la exportación, ninguno se repite ni se salta.
+    const rows = await this.prisma.contact.findMany({
+      where: after ? { AND: [where, { id: { gt: after } }] } : where,
+      orderBy: { id: "asc" },
+      take: CONTACT_EXPORT_PAGE_SIZE + 1,
+      include: LIST_INCLUDE,
+    });
+    const more = rows.length > CONTACT_EXPORT_PAGE_SIZE;
+    const items = more ? rows.slice(0, CONTACT_EXPORT_PAGE_SIZE) : rows;
+    const total = after ? null : await this.prisma.contact.count({ where });
+    // Queda en el registro quién se llevó la lista y cuándo.
+    if (!after) this.logger.log(`Exportación de contactos: usuario ${user.sub}, empresa ${this.tenant.orgId()}, ${total} contactos${search ? " (con búsqueda)" : ""}`);
+    return {
+      items: items.map((c) => this.toListItem(c)),
+      next: more ? items[items.length - 1]!.id : null,
+      total,
     };
   }
 

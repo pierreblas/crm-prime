@@ -14,6 +14,7 @@ import {
   fieldKeyFromLabel,
   guessContactColumns,
   importInBatches,
+  isContactExportInfoHeader,
   parseCsv,
   sheetToTable,
   toContactImportRow,
@@ -48,6 +49,13 @@ function browserCountry(): string {
   }
   return "";
 }
+
+/**
+ * Qué se propone para una columna que no es de las fijas ni de un campo que
+ * ya existe: crear un campo. Salvo las informativas de un archivo exportado
+ * desde aquí («Creado», «Llegó por», «utm_source»…), que se dejan fuera.
+ */
+const defaultTarget = (header: string): string => (isContactExportInfoHeader(header) ? SKIP : NEW);
 
 /** Columna del archivo → campo existente, si el título coincide con su clave o su nombre. */
 function matchField(header: string, fields: CustomFieldDto[]): string | null {
@@ -165,7 +173,7 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
       const cols = guessContactColumns(table.headers);
       const used = new Set(Object.values(cols).filter(Boolean) as string[]);
       const t: Record<string, string> = {};
-      for (const h of table.headers) if (!used.has(h)) t[h] = matchField(h, fields) ?? NEW;
+      for (const h of table.headers) if (!used.has(h)) t[h] = matchField(h, fields) ?? defaultTarget(h);
       setParsed({ fileName: file.name, headers: table.headers, records });
       setColumns(cols);
       setTargets(t);
@@ -194,7 +202,7 @@ export function ImportContactsDialog({ onClose }: { onClose: () => void }) {
     setColumns(next);
     // La columna que deja de ser fija vuelve a la lista de campos.
     const prev = columns[k];
-    if (prev && !Object.values(next).includes(prev)) setTargets((t) => ({ ...t, [prev]: t[prev] ?? matchField(prev, fields) ?? NEW }));
+    if (prev && !Object.values(next).includes(prev)) setTargets((t) => ({ ...t, [prev]: t[prev] ?? matchField(prev, fields) ?? defaultTarget(prev) }));
   };
 
   if (typeof document === "undefined") return null;

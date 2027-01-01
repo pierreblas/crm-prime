@@ -95,6 +95,16 @@ Cada campo tiene una **clave** fija (`ciudad`, `presupuesto`…) que ves y copia
 
 En **Contactos › Importar**: el teléfono es obligatorio; nombre, etiquetas y fuente se reconocen por el título de la columna. El resto de columnas va a un campo existente, a un campo nuevo (con su clave a la vista antes de importar) o se ignora. Los números sin prefijo reciben el del país que elijas. Si el teléfono ya existe, el contacto se completa sin tocar su consentimiento. Los importados no disparan flujos de «lead nuevo»: para escribirles, usa una difusión.
 
+### Exportar a Excel o CSV
+
+En **Contactos › Exportar** descargas tu lista en un archivo: todos los contactos, o solo los que coinciden con la búsqueda que tengas puesta. Lo ve el administrador de la cuenta y está en **todos los planes**, también en Gratis.
+
+- **Excel (.xlsx)** se abre con doble clic y guarda los teléfonos como texto, con su «+». **CSV** sirve para llevar la lista a otra herramienta.
+- Las primeras columnas son **teléfono, nombre, etiquetas y fuente**, y después van tus campos (también los datos que llegaron sin campo definido). Son las mismas columnas que lee «Importar»: el archivo se puede volver a subir tal cual.
+- Al final van unas columnas informativas: si acepta mensajes, por dónde llegó, país, campaña (`utm_…`), anuncio, cuándo se creó y su último mensaje. Al importar el archivo, esas columnas se proponen como «No importar».
+- Quien escribe por Instagram, Messenger o TikTok, o con su usuario de WhatsApp sin compartir el número, sale sin teléfono, con su usuario y la red por la que escribe.
+- El archivo lleva los contactos, no las conversaciones: esas se leen por la API (`/conversations`).
+
 ## Oportunidades
 
 ```bash

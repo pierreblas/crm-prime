@@ -17,6 +17,7 @@ import { NavIcon } from "@/components/NavIcons";
 import { Pagination } from "@/components/Pagination";
 import { CustomFieldsEditor } from "./CustomFieldsEditor";
 import { ImportContactsDialog } from "./ImportContactsDialog";
+import { ExportContactsDialog } from "./ExportContactsDialog";
 import { contactFieldsOnly } from "@/lib/custom-fields";
 import { useCan } from "@/lib/use-can";
 import { confirmAndDeleteContacts, refreshAfterContactDeletion } from "./delete-contacts";
@@ -31,6 +32,7 @@ import {
   createDeal,
   fetchContactDirectory,
   fetchCustomFields,
+  fetchMe,
   fetchSources,
   setContactSource,
   updateContact,
@@ -43,6 +45,10 @@ export function ContactsManager() {
   const [showFields, setShowFields] = useState(false);
   const [showWebhook, setShowWebhook] = useState(false);
   const [importing, setImporting] = useState(false);
+  // Exportar la lista entera es cosa del administrador (la API lo comprueba igual).
+  const [exporting, setExporting] = useState(false);
+  const { data: me } = useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
+  const isAdmin = me?.role === "ADMIN";
   const [openId, setOpenId] = useState<string | null>(null);
 
   // Por páginas: una empresa con miles de contactos (importados, de anuncios)
@@ -135,11 +141,18 @@ export function ContactsManager() {
           <NavIcon name="arrow-up" size={15} />
           Importar
         </button>
+        {isAdmin && (
+          <button onClick={() => setExporting(true)} style={toolBtn} data-open-export>
+            <NavIcon name="arrow-down" size={15} />
+            Exportar
+          </button>
+        )}
         <button onClick={() => setCreating((v) => !v)} style={primaryBtn}>
           Nuevo contacto
         </button>
       </div>
       {importing && <ImportContactsDialog onClose={() => setImporting(false)} />}
+      {exporting && <ExportContactsDialog search={search} matching={total} onClose={() => setExporting(false)} />}
 
       {showWebhook && <WebhookInfo />}
       {showFields && (
