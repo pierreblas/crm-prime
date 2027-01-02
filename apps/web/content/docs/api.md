@@ -103,7 +103,25 @@ En **Contactos › Exportar** descargas tu lista en un archivo: todos los contac
 - Las primeras columnas son **teléfono, nombre, etiquetas y fuente**, y después van tus campos (también los datos que llegaron sin campo definido). Son las mismas columnas que lee «Importar»: el archivo se puede volver a subir tal cual.
 - Al final van unas columnas informativas: si acepta mensajes, por dónde llegó, país, campaña (`utm_…`), anuncio, cuándo se creó y su último mensaje. Al importar el archivo, esas columnas se proponen como «No importar».
 - Quien escribe por Instagram, Messenger o TikTok, o con su usuario de WhatsApp sin compartir el número, sale sin teléfono, con su usuario y la red por la que escribe.
-- El archivo lleva los contactos, no las conversaciones: esas se leen por la API (`/conversations`).
+- El archivo lleva los contactos, no las conversaciones: esas van en la copia completa, aquí abajo.
+
+### Copia de tus datos
+
+En **Ajustes › Copia de tus datos** el administrador descarga, en un solo archivo comprimido (`copia-driony-AAAA-MM-DD.zip`), lo que la empresa tiene en Driony. Está en **todos los planes**, también en Gratis y con la prueba terminada: los datos son tuyos.
+
+Eliges qué incluir y si las tablas van en Excel o en CSV. Dentro viene:
+
+- **`LEEME.txt`**: la fecha de corte, qué trae cada archivo y los identificadores de tus números de WhatsApp conectados (el del número y el de la cuenta de WhatsApp Business).
+- **`contactos`**: el mismo archivo de «Contactos › Exportar», que se puede volver a importar.
+- **`conversaciones`**: un mensaje por fila, un chat detrás de otro y cada uno en orden, con fecha y hora, quién lo escribió (el cliente, tu equipo o el agente de IA), el canal, el tipo, el texto, el estado del envío y, en audios e imágenes, lo que Driony entendió. Una cuenta con más de 100.000 mensajes los recibe en varios archivos, por fechas.
+- **`notas`**: las notas internas de los chats, con quién las escribió.
+- **`oportunidades`** y **`oportunidades-historial`**: cada oportunidad con su embudo, etapa, situación, valor, vendedor y campos del lead; y cada movimiento (cambios de etapa, de vendedor, de valor, motivo de pérdida) con quién lo hizo.
+- **`documentos/`**: el texto de cada documento de conocimiento, en un archivo por documento.
+- **`flujos/`**: cada flujo en el mismo archivo que da «Exportar» en Flujos; se vuelve a subir con «Importar».
+
+Las horas son las del reloj del equipo desde el que se descarga. La columna «Código del chat» (y «Código» en las oportunidades) es la misma en todos los archivos, para juntar mensajes, notas e historial.
+
+Lo que **no** va: los archivos adjuntos (fotos, audios, documentos), aunque cada mensaje indica si tenía uno y si sigue guardado; las plantillas de WhatsApp, que están en tu cuenta de Meta; y ninguna contraseña, token ni clave. De vuelta a Driony solo se importan los contactos y los flujos: el resto es una copia para guardar o llevar a otra herramienta.
 
 ## Oportunidades
 

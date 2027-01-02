@@ -220,7 +220,11 @@ export function ExportContactsDialog({
 
               <p className="imp__note">
                 Lleva teléfono, nombre, etiquetas, fuente y tus campos, en las mismas columnas que lee «Importar»: puedes volver a
-                subirlo aquí. Las conversaciones no van en este archivo.
+                subirlo aquí. Las conversaciones no van en este archivo: la copia completa está en{" "}
+                <a href="/settings?tab=data" style={linkStyle}>
+                  Ajustes › Copia de tus datos
+                </a>
+                .
               </p>
 
               {running && (

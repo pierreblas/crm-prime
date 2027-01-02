@@ -1792,6 +1792,25 @@ export async function fetchContactExportPage(
   return res.json();
 }
 
+/** Copia de datos: cuánto hay de cada cosa (solo administradores). */
+export async function fetchAccountExportSummary(): Promise<import("@crm/shared").AccountExportSummary> {
+  const res = await bffFetch("/api/bff/export/summary");
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo leer qué hay para copiar"));
+  return res.json();
+}
+
+/** Copia de datos: un tramo de una de las listas (solo administradores). */
+export async function fetchAccountExportPage<T>(
+  kind: import("@crm/shared").AccountExportKind,
+  after: string | null,
+  signal?: AbortSignal,
+): Promise<import("@crm/shared").AccountExportPage<T>> {
+  const qs = after ? `?after=${encodeURIComponent(after)}` : "";
+  const res = await bffFetch(`/api/bff/export/${kind}${qs}`, { signal });
+  if (!res.ok) throw new Error(await errorMessage(res, "No se pudo leer una parte de los datos"));
+  return res.json();
+}
+
 /** Ficha de un contacto (lo mismo que una fila del directorio). */
 export async function fetchContact(id: string): Promise<ContactListItem> {
   const res = await bffFetch(`/api/bff/contacts/${id}`);

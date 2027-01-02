@@ -82,7 +82,7 @@ Los límites cuentan **al añadir**: al conectar otro número, crear otro usuari
 
 Contactos y oportunidades son **límites blandos**: quien te escribe por WhatsApp entra siempre y su oportunidad se crea igual, aunque estés al tope. Lo que se frena al llegar es crear o importar a mano y la API pública. Las oportunidades cuentan solo las **abiertas**: ganar, perder o descartar libera sitio.
 
-Tus contactos son tuyos en cualquier plan: **Contactos › Exportar** los descarga en Excel o CSV también en Gratis, y al terminar la prueba.
+Tus datos son tuyos en cualquier plan, también en Gratis y al terminar la prueba: **Contactos › Exportar** descarga los contactos en Excel o CSV, y **Ajustes › Copia de tus datos** descarga todo junto (contactos, conversaciones, notas, oportunidades con su historial, documentos de conocimiento y flujos).
 
 Las características (Coexistencia, Difusiones, API) se comprueban al usarlas. En las pantallas donde no están incluidas verás un aviso con el plan que las incluye.
 

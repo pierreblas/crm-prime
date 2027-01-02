@@ -12,6 +12,7 @@ import { WhatsappModule } from "./modules/whatsapp/whatsapp.module";
 import { RealtimeModule } from "./modules/realtime/realtime.module";
 import { PipelineModule } from "./modules/pipeline/pipeline.module";
 import { ContactsModule } from "./modules/contacts/contacts.module";
+import { ExportModule } from "./modules/export/export.module";
 import { UsersModule } from "./modules/users/users.module";
 import { AiModule } from "./modules/ai/ai.module";
 import { KnowledgeModule } from "./modules/knowledge/knowledge.module";
@@ -66,6 +67,7 @@ import { HealthController } from "./health.controller";
     RealtimeModule,
     PipelineModule,
     ContactsModule,
+    ExportModule,
     UsersModule,
     KnowledgeModule,
     AiModule,

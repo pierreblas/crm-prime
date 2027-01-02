@@ -50,7 +50,8 @@
     "test:botattends": "tsx --test test/bot-attends.test.ts",
     "test:speechparts": "tsx --test test/speech-parts.test.ts",
     "test:relay": "tsx --test test/relay.test.ts",
-    "test:contactexport": "tsx --test test/contact-export.test.ts"
+    "test:contactexport": "tsx --test test/contact-export.test.ts",
+    "test:accountexport": "tsx --test test/account-export.test.ts"
   },
   "dependencies": {
     "@crm/shared": "*",

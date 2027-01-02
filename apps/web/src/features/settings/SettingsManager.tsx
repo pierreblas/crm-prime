@@ -16,6 +16,7 @@ import { PipelinesSettings } from "./PipelinesSettings";
 import { CustomFieldsSettings, SourcesSettings } from "./SettingsPanels";
 import { AgendaSettings } from "@/features/agenda/AgendaSettings";
 import { EmailSettings } from "@/features/email/EmailSettings";
+import { DataExportSettings } from "./DataExportSettings";
 
 type TabKey =
   | "plan"
@@ -31,7 +32,8 @@ type TabKey =
   | "aiUsage"
   | "apiKeys"
   | "integrations"
-  | "webhooksOut";
+  | "webhooksOut"
+  | "data";
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "plan", label: "Plan", icon: "trophy" },
@@ -48,6 +50,7 @@ const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "apiKeys", label: "Claves de API", icon: "key" },
   { key: "integrations", label: "Integraciones", icon: "plug" },
   { key: "webhooksOut", label: "Webhooks salientes", icon: "antenna" },
+  { key: "data", label: "Copia de tus datos", icon: "arrow-down" },
 ];
 
 /** `hub`: SaaS. Las conexiones con Meta se hacen en el dominio raíz, no en el subdominio. */
@@ -101,6 +104,7 @@ export function SettingsManager({ hub = false }: { hub?: boolean }) {
         {tab === "apiKeys" && <ApiKeysSettings />}
         {tab === "integrations" && <IntegrationsSettings />}
         {tab === "webhooksOut" && <WebhooksOutSettings />}
+        {tab === "data" && <DataExportSettings />}
       </div>
     </div>
   );

@@ -609,6 +609,17 @@ export class PipelineService implements OnModuleInit, OnModuleDestroy {
   // ── Historial ───────────────────────────────────────────────
   async dealEvents(dealId: string): Promise<DealEventDto[]> {
     const rows = await this.prisma.dealEvent.findMany({ where: { dealId }, orderBy: { createdAt: "desc" }, take: 100 });
+    return this.describeDealEvents(rows);
+  }
+
+  /**
+   * Los movimientos con nombres en vez de códigos (etapas, personas, flujos),
+   * en el mismo orden en que llegan. Lo usan la ficha de la oportunidad y la
+   * copia de datos de la empresa.
+   */
+  async describeDealEvents(
+    rows: ReadonlyArray<{ id: string; kind: string; fromStageId: string | null; toStageId: string | null; meta: unknown; actor: string | null; createdAt: Date }>,
+  ): Promise<DealEventDto[]> {
     const stageIds = new Set<string>();
     const userIds = new Set<string>();
     const flowIds = new Set<string>();
